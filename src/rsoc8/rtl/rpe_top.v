@@ -54,7 +54,7 @@ module rpe_core (
     wire       io_core, io_host, io_re, io_we, io_unlock;
     wire [7:0] io_wdata, io_wmask;
     wire [7:0] rd_ports, rd_evt, rd_tim, rd_clk, rd_host, rd_prot;
-    wire       prot_ports, prot_ck, prot_pm;
+    wire       prot_ports, prot_ck, prot_pm, prot_host;
 
     // ---------------------------------------------------------------- memories
     wire [9:0]  a0, a1;
@@ -87,7 +87,7 @@ module rpe_core (
         .dm_addr(dm_addr), .dm_re(dm_re), .dm_we(dm_we), .dm_wdata(dm_wdata), .dm_rdata(dm_rdata),
         .io_addr(io_addr), .io_core(io_core), .io_re(io_re), .io_we(io_we), .io_wdata(io_wdata), .io_wmask(io_wmask),
         .io_rdata(rd_ports | rd_evt | rd_tim | rd_clk | rd_host | rd_prot), .io_unlock(io_unlock),
-        .io_prot(prot_ports | prot_ck | prot_pm),
+        .io_prot(prot_ports | prot_ck | prot_pm | prot_host),
         .evt(evt), .irq0(irq0), .irq1(irq1), .irq_ack0(ack0), .irq_ack1(ack1),
         .halt_req(halt_req), .brk_clr(brk_clr), .brk_flag(brk_flag), .core_en(core_en), .core_wait(core_wait),
         .core_cen(core_cen), .bus_hold(bus_hold), .dbg_pc0(pc0), .dbg_pc1(pc1), .idle(idle),
@@ -96,21 +96,22 @@ module rpe_core (
         .inj_cmd(inj_cmd), .inj_core(inj_core), .inj_word(inj_word), .inj_busy(inj_busy), .inj_fail(inj_fail));
 
     // ---------------------------------------------------------------- host link, program protection
-    wire miso, mbx;
-    rhost host (.clk(clk), .rst_n(rst_sys_n), .sck(in_pins[0]), .cs_n(in_pins[1]), .mosi(in_pins[2]), .miso(miso),
+    wire miso, miso_oe, ow_oe, mbx;
+    rhost host (.clk(clk), .rst_n(rst_sys_n), .sck(in_pins[0]), .cs_n(in_pins[1]), .mosi(in_pins[2]),
+        .miso(miso), .miso_oe(miso_oe), .ow_in(uio_in[7]), .ow_oe(ow_oe),
         .h_acc(h_acc), .h_we(h_we), .h_core(h_core), .h_addr(h_addr), .h_wdata(h_wdata), .h_rdata(h_rdata),
         .h_quiet(h_quiet), .inj_cmd(inj_cmd), .inj_core(inj_core), .inj_word(inj_word), .inj_busy(inj_busy),
         .inj_fail(inj_fail), .rst_core_n(rst_c), .halt_req(halt_req), .brk_clr(brk_clr), .brk_flag(brk_flag),
         .core_en(core_en), .core_wait(core_wait), .pc0(pc0), .pc1(pc1),
         .io_addr(io_addr), .io_host(io_host), .io_re(io_re), .io_we(io_we), .io_wdata(io_wdata),
-        .io_rdata(rd_host), .mbx(mbx));
+        .io_rdata(rd_host), .io_unlock(io_unlock), .io_prot(prot_host), .mbx(mbx));
     rprot prot (.clk(clk), .rst_n(rst_c), .io_addr(io_addr), .io_host(io_host), .io_we(io_we), .io_wdata(io_wdata),
         .io_rdata(rd_prot), .io_unlock(io_unlock), .io_prot(prot_pm), .cm0_addr(a0), .cm1_addr(a1),
         .cm0_we(we0), .cm1_we(we1), .cm0_wother(wo0), .cm1_wother(wo1), .cm_host(cm_host),
         .cm0_we_ok(we0_ok), .cm1_we_ok(we1_ok));
 
     // ---------------------------------------------------------------- pins and line cells
-    wire [7:0] pins_sync;
+    wire [7:0] pins_sync, uio_out_p, uio_oe_p;
     wire [1:0] lc_own, ref_evt, acc_evt, smp_evt, rxs, rxb, rxf, txs, txb;
     wire [3:0] lc_evt;
     wire       pc_evt, capt_evt, oca_evt, ocb_evt, ovf_evt, trim_evt, cko_en, cko, dbg_en, dbg;
@@ -118,10 +119,12 @@ module rpe_core (
     rlcports ports (.clk(clk), .rst_n(rst_c), .rst_sys_n(rst_sys_n), .ptick(ptick),
         .io_addr(io_addr), .io_core(io_core), .io_host(io_host), .io_re(io_re), .io_we(io_we), .io_wdata(io_wdata),
         .io_wmask(io_wmask), .io_rdata(rd_ports), .io_unlock(io_unlock), .io_prot(prot_ports),
-        .uio_in(uio_in), .uio_out(uio_out), .uio_oe(uio_oe), .in_pins(in_pins), .out_pins(out_pins),
-        .ovr_en({pwm_en, 2'd0, dbg_en, cko_en, 1'b1}), .ovr_val({pwm_out, 2'd0, dbg, cko, miso}),
+        .uio_in(uio_in), .uio_out(uio_out_p), .uio_oe(uio_oe_p), .in_pins(in_pins), .out_pins(out_pins),
+        .ovr_en({pwm_en, 2'd0, dbg_en, cko_en, miso_oe}), .ovr_val({pwm_out, 2'd0, dbg, cko, miso}),
         .lc_own(lc_own), .lc_evt(lc_evt), .pc_evt(pc_evt), .ref_evt(ref_evt), .acc_evt(acc_evt), .smp_evt(smp_evt),
         .rx_strobe(rxs), .rx_frame(rxf), .rx_bit(rxb), .tx_strobe(txs), .tx_bit(txb), .pins_sync(pins_sync));
+    assign uio_out = ow_oe ? {1'b0, uio_out_p[6:0]} : uio_out_p;
+    assign uio_oe  = ow_oe ? {1'b1, uio_oe_p[6:0]}  : uio_oe_p;
 
     // ---------------------------------------------------------------- event flags, timers, CRC
     revents events (.clk(clk), .rst_n(rst_c), .ptick(ptick),

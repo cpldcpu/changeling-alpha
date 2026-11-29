@@ -16,11 +16,11 @@ module tb_host;
     reg [7:0] mem [0:65535]; reg [7:0] rdq; wire [7:0] h_rdata = rdq;
     reg quiet = 0, busy = 0, fail = 0; reg [1:0] brk = 0, en = 0, wt = 0; reg [10:0] pc0 = 0; reg [9:0] pc1 = 0;
     reg [8:0] io_addr = 0; reg io_host = 0, io_re = 0, io_we = 0; reg [7:0] io_wdata = 0; wire [7:0] io_rdata;
-    rhost dut (.clk(clk), .rst_n(rst_n), .sck(sck), .cs_n(cs_n), .mosi(mosi), .miso(miso), .h_acc(h_acc), .h_we(h_we), .h_core(h_core),
+    rhost dut (.clk(clk), .rst_n(rst_n), .sck(sck), .cs_n(cs_n), .mosi(mosi), .miso(miso), .ow_in(1'b1), .h_acc(h_acc), .h_we(h_we), .h_core(h_core),
         .h_addr(h_addr), .h_wdata(h_wdata), .h_rdata(h_rdata), .h_quiet(quiet), .inj_cmd(inj_cmd), .inj_core(inj_core), .inj_word(inj_word),
         .inj_busy(busy), .inj_fail(fail), .rst_core_n(rst_core_n), .halt_req(halt_req), .brk_clr(brk_clr), .brk_flag(brk), .core_en(en),
         .core_wait(wt), .pc0(pc0), .pc1(pc1), .io_addr(io_addr), .io_host(io_host), .io_re(io_re), .io_we(io_we), .io_wdata(io_wdata),
-        .io_rdata(io_rdata), .mbx(mbx));
+        .io_rdata(io_rdata), .io_unlock(1'b0), .mbx(mbx));
     integer fi, fo, i, nb, ph; reg [1023:0] fin, fout;
     reg [31:0] a [0:31];
     reg [7:0] got; integer bi; reg [7:0] mb [0:31];

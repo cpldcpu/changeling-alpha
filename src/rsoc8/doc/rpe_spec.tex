@@ -2721,7 +2721,7 @@ not disturb each other's 16-bit accesses.
 copy.
 \item \textbf{Protected registers} accept a write only if the same core wrote the signature \texttt{0xD8} to
 \reg{CCP} within the preceding four instructions. They are: \reg{CLKCTL}, \reg{CLKCDIV}, \reg{ARB},
-\reg{LCOWN}, \reg{PMCR} and \reg{PMLIM}. The host link can write them without the signature.
+\reg{LCOWN}, \reg{PMCR}, \reg{PMLIM} and \reg{HOSTCTL}. The host link can write them without the signature.
 \item \textbf{Pin positions} in \reg{PINB} and \reg{PORTC} are provisional until the pin assignment follows the
 Tiny Tapeout conventions.
 \end{itemize}
@@ -2836,9 +2836,9 @@ Register & Bits & Meaning \\
 \hline
 Register & Addr. & 7 & 6 & 5 & 4 & 3 & 2 & 1 & 0 \\ \hline
 \texttt{PINB} & \texttt{0x03} & \texttt{IN7} & \texttt{IN6} & \texttt{IN5} & \texttt{REF} & \texttt{STRAP} & \texttt{HMOSI} & \texttt{HCS} & \texttt{HSCK} \\ \hline
-\texttt{PORTC} & \texttt{0x04} & \texttt{OUT7} & \texttt{OUT6} & \texttt{OUT5} & \texttt{OUT4} & \texttt{OUT3} & \texttt{DBG} & \texttt{CKO} & \textcolor{black!45}{--} \\ \hline
+\texttt{PORTC} & \texttt{0x04} & \texttt{OUT7} & \texttt{OUT6} & \texttt{OUT5} & \texttt{OUT4} & \texttt{OUT3} & \texttt{DBG} & \texttt{CKO} & \texttt{OUT0} \\ \hline
 \end{tabular}
-\caption{Provisional pin positions. \reg{OUT5} to \reg{OUT7} carry PWM channels 0 to 2 when enabled. \reg{CKO} and \reg{DBG} are port bits until the clock output or the debug signal is enabled. Bit 0 of the output pins is the host link data output.}
+\caption{Provisional pin positions. \reg{OUT5} to \reg{OUT7} carry PWM channels 0 to 2 when enabled. \reg{CKO} and \reg{DBG} are port bits until the clock output or the debug signal is enabled. Bit 0 of the output pins carries the host link data output only while SPI chip select is active and \reg{HOSTCTL.SPIDIS} = 0; otherwise it shows \reg{PORTC[0]}.}
 \end{table}
 
 \subsection{Configuration page}
@@ -2860,10 +2860,10 @@ Offset & Block & Registers \\
 \texttt{0x60} to \texttt{0x6F} & Receive cell 1 & 14 configuration registers \\
 \texttt{0x70} to \texttt{0x7F} & Transmit cell 1 & 14 configuration registers \\
 \texttt{0x50} to \texttt{0x54} & System & \reg{ARB}, \reg{LCOWN}, \reg{DBGSEL}, \reg{ODE}, \reg{PCMSK} \\
-\texttt{0x58} to \texttt{0x59} & Program protection & \reg{PMCR}, \reg{PMLIM} \\
+\texttt{0x58} to \texttt{0x5A} & Program protection \& host & \reg{PMCR}, \reg{PMLIM}, \reg{HOSTCTL} \\
 \bottomrule
 \end{tabularx}
-\caption{Configuration page. 93 of 256 addresses are used; the rest is reserved. The blocks of the cells of pair 1 are listed before the system registers; the addresses are in ascending order within each block.}
+\caption{Configuration page. 94 of 256 addresses are used; the rest is reserved. The blocks of the cells of pair 1 are listed before the system registers; the addresses are in ascending order within each block.}
 \end{table}
 
 \subsection{Line cell configuration}
@@ -3060,6 +3060,7 @@ Register & Addr. & 7 & 6 & 5 & 4 & 3 & 2 & 1 & 0 \\ \hline
 \texttt{PCMSK} & \texttt{0x54} & \multicolumn{8}{c|}{\texttt{pin-change mask per pin}} \\ \hline
 \texttt{PMCR} & \texttt{0x58} & \texttt{LOCK} & \multicolumn{5}{c|}{\textcolor{black!45}{--}} & \texttt{XWE} & \texttt{PWE} \\ \hline
 \texttt{PMLIM} & \texttt{0x59} & \multicolumn{8}{c|}{\texttt{limit}} \\ \hline
+\texttt{HOSTCTL} & \texttt{0x5A} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} & \texttt{SPIDIS} & \texttt{OWDIS} \\ \hline
 \end{tabular}
 \caption{System and program protection registers.}
 \end{table}
@@ -3077,6 +3078,7 @@ Register & Reset & Meaning \\
 \reg{PCMSK} & \texttt{0x00} & Bidirectional port: pins that set the pin-change flag \\
 \reg{PMCR} & \texttt{0x00} & \reg{PWE}: a core's stores to its own code memory are accepted. \reg{XWE}: stores to the other core's code memory are accepted. \reg{LOCK}: no program write until reset; can be set but not cleared \\
 \reg{PMLIM} & \texttt{0x00} & Stores to word addresses below four times this value, in either code memory, are ignored \\
+\reg{HOSTCTL} & \texttt{0x00} & Protected; reset on system reset. \reg{OWDIS} (bit 0): disables the 1-wire host link on \texttt{uio[7]}. \reg{SPIDIS} (bit 1): disables the SPI host link and frees \texttt{uo\_out[0]} \\
 \bottomrule
 \end{tabularx}
 \caption{System and program protection fields.}
@@ -3093,11 +3095,11 @@ the falling edge.
 \item A bidirectional pin outputs the value of a line cell output that selects it, by rule O3 of the line cell, and
 otherwise its bit in \reg{PORT}.
 \item It is driven if a line cell output that selects it is driven by rule O2, and otherwise if its bit in
-\reg{DDR} is set. If its bit in \reg{ODE} is set, it is driven only while the output value is low.
+\reg{DDR} is set. If its bit in \reg{ODE} is set, it is driven only while the output value is low. When the 1-wire host link in \texttt{rhost} transmits a response byte, it overrides \texttt{uio[7]} as an open-drain pull-down.
 \item \textbf{Pin change.} The flag \reg{PC} is set when the synchronised level of a bidirectional pin changes
 while its bit in \reg{PCMSK} is set.
 \item \textbf{Output pins.} An output pin shows its bit in \reg{PORTC}, with these exceptions: bit 0 is the data
-output of the host link; bit 1 is the clock output while \reg{CLKOUT.EN} is set; bit 2 is the debug signal while
+output of the host link while SPI chip select is active and \reg{HOSTCTL.SPIDIS} = 0 (otherwise \reg{PORTC[0]}); bit 1 is the clock output while \reg{CLKOUT.EN} is set; bit 2 is the debug signal while
 \reg{DBGSEL.EN} is set; bits 5 to 7 are the PWM channels 0 to 2 while their enable bits are set.
 \item After reset all bidirectional pins are inputs and all port registers are zero.
 \end{enumerate}
@@ -3404,23 +3406,15 @@ during a switch.
 
 \section{Host link and debug}\label{sec:host}
 
-The host link is an SPI slave on fixed pins. It is the loader, the debug interface and the run-time data
-channel. There is no boot ROM and no loader firmware.
+The host link provides dual transports on shared command logic: a 4-pin SPI slave and a 1-wire auto-baud open-drain UART on \texttt{uio[7]}. It is the loader, the debug interface and the run-time data channel. There is no boot ROM and no loader firmware.
 
 \subsection{Interface}
 
 \begin{enumerate}[label=\textbf{L\arabic*},leftmargin=2.6em]
-\item SPI mode 0, most significant bit first, chip select active low. A rising chip select ends a command.
-\item \textbf{Sampling.} The three input pins are sampled with the system clock, and the data output changes
-on the system clock. There is no logic on the host clock. The host clock must not be faster than one eighth
-of the system clock: 7.5\,MHz at 60\,MHz, and 1.25\,MHz with an untrimmed oscillator of 10\,MHz\est.
-\item \textbf{Core reset.} A control bit holds both cores and the peripherals in reset. It is set by the reset input.
-After power-up the chip therefore waits until the host has loaded a program and cleared the bit. The memories,
-the clocking registers and the host link are not affected by it.
-\item \textbf{Access condition.} Memory and register access through the host link is carried out only while the
-core reset is set or every enabled core is halted, because it uses the memory ports and the register
-bus. A core is halted by its halt request or by its break flag. Otherwise a write is ignored, a read returns
-zero, and the error bit is set.
+\item \textbf{SPI transport and priority.} SPI mode 0, most significant bit first, chip select active low. While \texttt{cs\_n} is low and \reg{HOSTCTL.SPIDIS} = 0, SPI is active, claims \texttt{uo\_out[0]} (\reg{miso\_oe} = 1) and resets the 1-wire state machine; rising chip select ends an SPI command and returns \texttt{uo\_out[0]} to \reg{PORTC[0]}.
+\item \textbf{1-wire auto-baud UART transport.} Active whenever SPI is inactive (\texttt{cs\_n} = 1 or \reg{HOSTCTL.SPIDIS} = 1) and \reg{HOSTCTL.OWDIS} = 0. Uses 8N1 LSB-first open-drain framing on \texttt{uio[7]}. A session starts with a \texttt{BREAK} ($\ge 256$ system clock cycles low, or any stop-bit framing error), release high, and sync byte \texttt{0x55}, from which the receiver measures 8 bit times across four falling edges (accepted range 16 to 4\,095 system clock cycles per bit, rounded). Reply transmissions release the bus after a 0.5-bit final stop interval.
+\item \textbf{Sampling and lockout.} All host inputs are sampled on the system clock; the SPI clock must not exceed one eighth of the system clock. After system reset both \reg{OWDIS} and \reg{SPIDIS} in \reg{HOSTCTL} (\texttt{0x3F5A}) are 0 (both interfaces enabled); firmware (with \reg{CCP}) or the host may disable either interface until system reset or re-enable.
+\item \textbf{Core reset and access condition.} A control bit holds both cores and the peripherals in reset. It is set by the system reset input; memory, clocking registers, \reg{HOSTCTL} and the host link are unaffected by core reset. Memory and register access through the host link is carried out only while core reset is set or every enabled core is halted; otherwise writes are ignored, reads return zero, and the error bit is set.
 \end{enumerate}
 
 \subsection{Commands}
@@ -3431,15 +3425,17 @@ zero, and the error bit is set.
 \toprule
 Code & Command & Bytes after the code \\
 \midrule
-\texttt{0x02} & Write & Address high, address low, then data bytes. The address is a data address as decoded by the cores, and it increments after each byte: the code memory of core 0 is at \texttt{0x4000}, that of core 1 at \texttt{0x4800}. Writes to the code memories are not subject to the protection, and writes to protected registers need no unlock \\
-\texttt{0x03} & Read & Address high, address low, one unused byte, then data bytes are returned. In the memories the address increments. A register is read once per command; further bytes repeat the value \\
-\texttt{0x04} & Control & One byte: bit 7 core reset, bit 4 the core that the host looks at, bits 1 and 0 halt requests for cores 1 and 0 \\
-\texttt{0x05} & Status & One unused byte, then four bytes are returned (table~\ref{tab:hstat}) \\
-\texttt{0x06} & Inject & Two bytes of one instruction, high byte first. The selected core executes it and returns to its position \\
+\texttt{0x02} & Write & Address high, address low, [in 1-wire mode: count minus one (0--255 for 1--256 B),] then data bytes. Code memory 0 is at \texttt{0x4000}, code memory 1 at \texttt{0x4800}; writes to protected memories/registers need no unlock \\
+\texttt{0x03} & Read & Address high, address low, then in SPI one unused byte (or in 1-wire count minus one), then data bytes are returned. Memories increment; registers repeat \\
+\texttt{0x04} & Control & One byte: bit 7 core reset, bit 4 selected core, bits 1 and 0 halt requests for cores 1 and 0 \\
+\texttt{0x05} & Status & [SPI: one unused byte;] four bytes returned (table~\ref{tab:hstat}) \\
+\texttt{0x06} & Inject & Two bytes of one instruction, high byte first. The selected halted core executes it and returns \\
 \texttt{0x07} & Mailbox write & One byte to the firmware. Sets \reg{MBSTAT.RXF}. Refused with the error bit while \reg{RXF} is set \\
-\texttt{0x08} & Mailbox read & One unused byte, then the mailbox status and the byte written by the firmware are returned. Clocking the second byte sets \reg{MBSTAT.TXE} \\
+\texttt{0x08} & Mailbox read & [SPI: one unused byte;] returns mailbox status and firmware byte. Clocking the second byte sets \reg{MBSTAT.TXE} \\
 \texttt{0x09} & Execute & Like inject, without the return. For jumps: the core continues at the target \\
 \texttt{0x0A} & Step & No further bytes. The selected core executes one instruction or one interrupt entry \\
+\texttt{0x0C} & Mailbox xchg & One byte to firmware (like \texttt{0x07}); returns mailbox status and firmware byte (like \texttt{0x08}) \\
+\texttt{0x9F} & Chip ID & [SPI: one unused byte;] returns fixed signature \texttt{0xCA}, \texttt{0x01} \\
 \bottomrule
 \end{tabularx}
 \caption{Host link commands. Data out is zero where nothing is returned.}
@@ -3578,11 +3574,11 @@ Tiny Tapeout signal & Bits & Function \\
 \texttt{ui\_in} & 0, 1, 2 & Host link: clock, chip select, data in \\
  & 3, 4 & Clock source strap, reference input \\
  & 5 to 7 & Plain inputs \\
-\texttt{uo\_out} & 0 & Host link: data out \\
+\texttt{uo\_out} & 0 & Host link: data out while SPI \texttt{cs\_n} = 0 and \reg{HOSTCTL.SPIDIS} = 0; otherwise \reg{PORTC[0]} \\
  & 1, 2 & Clock output, debug signal; plain outputs while not enabled \\
  & 3, 4 & Plain outputs \\
  & 5 to 7 & Plain outputs, or PWM channels 0 to 2 \\
-\texttt{uio} & 0 to 7 & Bidirectional port; line cells attach here \\
+\texttt{uio} & 0 to 7 & Bidirectional port; line cells attach here (\texttt{uio[7]} also carries the 1-wire open-drain host link when enabled) \\
 \bottomrule
 \end{tabularx}
 \caption{Pin assignment of \texttt{tt\_um\_cpldcpu\_rpe}. The positions are provisional and are to follow the Tiny Tapeout conventions for SPI and

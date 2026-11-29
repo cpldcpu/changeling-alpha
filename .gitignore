@@ -14,6 +14,7 @@ test/gate_level_netlist.v
 
 # test & rsoc8: generated files
 src/rsoc8/build
+examples/*/build/
 test/build
 test/blocks/*/build
 test/formal/build

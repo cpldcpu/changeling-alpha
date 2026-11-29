@@ -15,8 +15,12 @@ framing with parity or a ninth bit, start and stop conditions of a two-wire bus.
 the cells and handles frames, so a new protocol is a new program and a new set of register values.
 A 16-bit timer, three PWM outputs, a CRC unit, 16 event flags and a host link complete the chip.
 
-The cores are programmed in C with GCC. Programs are loaded through the host link, an SPI slave on three
-input pins and one output pin, which also gives debug access (halt, single step, memory and register access).
+The cores are programmed in C with GCC. Programs are loaded through a dual-mode host link: either a 4-pin SPI
+slave (`ui[0]` SCK, `ui[1]` CS\_N, `ui[2]` MOSI, `uo[0]` MISO — freeing `uo[0]` for `PORTC[0]` whenever `CS_N`
+is high) or an auto-baud open-drain 1-wire UART on `uio[7]` (active while `ui[1]` is high after a `BREAK` +
+`0x55` sync). Either interface can be deactivated by firmware after boot via `HOSTCTL` (`0x3F5A`). The host link
+also provides a chip ID command (`0x9F` returning `0xCA 0x01`), full-duplex mailbox exchange (`0x0C`), halt, single
+step, instruction injection, and memory/register access.
 
 Documentation:
 
@@ -30,9 +34,13 @@ Documentation:
 ## How to test
 
 1. Apply the 60 MHz clock and reset. Keep `ui[3]` low (external clock).
-2. Load a program into the code memory of core 0 through the host link (`ui[0]` clock, `ui[1]` chip select,
-   `ui[2]` data in, `uo[0]` data out): command `0x02`, address `0x40 0x00`, then the program bytes, low byte
-   of each word first. The code memory of core 1 is at address `0x4800`.
+2. Load a program into the code memory of core 0 (`0x4000`, core 1 is at `0x4800`, little-endian 16-bit words):
+   - **4-pin SPI** (`ui[0]` SCK, `ui[1]` CS\_N, `ui[2]` MOSI, `uo[0]` MISO): send `0x02 0x40 0x00`, then the
+     program bytes.
+   - **1-wire UART** (`uio[7]` with pull-up, `ui[1]` tied high): send `BREAK` + `0x55`, then `0x02 0x40 0x00` +
+     `(len - 1)` + program bytes.
+   - Or run `python3 sdk/tools/chload.py --mode 1w --port /dev/ttyUSB0 load examples/00_template/build/app.hex`
+     (use `--mode spi` for SPI).
 3. Release the core reset with the control command: `0x04 0x00`.
 4. With the example `test/fw/uart_echo.hex` the chip returns every UART character received on `uio[4]` on
    `uio[5]` (1 Mbit/s, 8 data bits, 1 stop bit).
@@ -46,6 +54,8 @@ the core reset is still set, so a loaded program can be checked before it runs.
 None for the chip itself. Depending on the protocol:
 
 - I2C: pull-up resistors on the two bus lines.
+- 1-wire host link: a pull-up resistor (4.7–10 kOhm) on `uio[7]` (plus a 1 kOhm series resistor on TX when using
+  a standard USB-UART adapter), and `ui[1]` tied high.
 - Low-speed USB: a 1.5 kOhm pull-up on D- to 3.3 V and series resistors.
 - 10BASE-T: line driver or transformer for transmit, a comparator or receiver for receive.
 - WS2812: level shifter to the supply of the LEDs, if that is 5 V.

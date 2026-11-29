@@ -41,7 +41,7 @@
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.3pt}
 \fancyhead[L]{\small rcore8 protocol emulator: datasheet}
-\fancyhead[R]{\small Preliminary, revision 0.4}
+\fancyhead[R]{\small Preliminary, revision 0.5}
 \fancyfoot[C]{\small\thepage}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcommand{\est}{\textsuperscript{e}}
@@ -75,7 +75,7 @@
 {\large Two-core 8-bit RISC microcontroller with programmable line cells for serial protocols}\\[6pt]
 {\large Preliminary datasheet}\\[8pt]
 Tim S.\ B.\ (GitHub: cpldcpu)\\[2pt]
-{\small Revision 0.4, 25 November 2026. Based on specification draft 0.37. Drafted with Claude (Anthropic).}
+{\small Revision 0.5, 28 November 2026. Based on specification draft 0.37. Drafted with Claude (Anthropic).}
 \end{center}
 
 \noindent\fcolorbox{accent}{fillA}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
@@ -93,12 +93,12 @@ pins, package and ordering information are not available yet and are marked \tbd
 core cycle. The cores run at half the system clock after reset (30\,MHz at 60\,MHz). Programmed in C with GCC (section~\ref{sec:tools}).
 \item \textbf{Memory:} 2\,KB of code memory per core (1\,024 words of 16 bit, SRAM), 2\,KB of shared data memory.
 A program for one core can use both code memories (4\,KB).
-\item \textbf{Program loaded by a host} through an SPI host link after reset; no non-volatile memory on the chip.
-The host link also gives halt, single step, instruction injection, memory and register access, and a mailbox.
+\item \textbf{Program loaded by a host} through either a 4-pin SPI host link or a 1-wire auto-baud open-drain UART on \texttt{uio[7]} after reset (lockable at run time via \reg{HOSTCTL}); no non-volatile memory on the chip.
+The host link also provides chip ID (\texttt{0x9F}), halt, single step, instruction injection, memory and register access, and a mailbox.
 \item \textbf{Two pairs of line cells.} Each pair has a receive cell and a transmit cell that handle the bit level
 of a serial protocol: timing, line code, bit stuffing, framing with parity or a ninth bit, start and stop conditions of a two-wire bus, clocked or self-timed operation. Configurations
 exist for UART, SPI master and slave, I2C slave, WS2812 controller and LED, USB low-speed, 10BASE-T.
-\item \textbf{8 bidirectional pins} for the line cells or as port pins, 8 input pins, 7 output pins.
+\item \textbf{8 bidirectional pins} for the line cells or as port pins (\texttt{uio[7]} shared with the 1-wire host link when enabled), 8 input pins, 8 output pins (\texttt{uo\_out[0]} serves as SPI data out while chip select is active and \reg{HOSTCTL.SPIDIS} = 0, otherwise \reg{PORTC[0]}).
 \item \textbf{16-bit timer} with two compare values and capture from a pin or a line cell event; \textbf{three PWM
 channels}; \textbf{CRC unit} with programmable polynomial up to 32 bit, fed by software or by a line cell.
 \item \textbf{Event system:} 16 event flags per core, wait for a set of flags without polling, 16 interrupt
@@ -140,12 +140,12 @@ Pin & Name & Direction & Function \\
 \texttt{ui\_in[3]} & STRAP & in & clock source after reset: 0 external clock, 1 internal oscillator \\
 \texttt{ui\_in[4]} & REF & in & reference input for the trim counter; input pin \\
 \texttt{ui\_in[7:5]} & IN5 to IN7 & in & input pins \\
-\texttt{uo\_out[0]} & HDO & out & host link data out \\
+\texttt{uo\_out[0]} & HDO / OUT0 & out & host link SPI data out while \texttt{HCS}=0 and \reg{HOSTCTL.SPIDIS}=0; otherwise \reg{PORTC[0]} \\
 \texttt{uo\_out[1]} & CKO & out & clock output, or output pin \\
 \texttt{uo\_out[2]} & DBG & out & debug signal, or output pin \\
 \texttt{uo\_out[4:3]} & OUT3, OUT4 & out & output pins \\
 \texttt{uo\_out[7:5]} & PWM0 to PWM2 & out & PWM outputs, or output pins \\
-\texttt{uio[7:0]} & P0 to P7 & in/out & bidirectional port; inputs and outputs of the line cells; pin change event \\
+\texttt{uio[7:0]} & P0 to P7 & in/out & bidirectional port; line cells; \texttt{uio[7]} also serves as 1-wire open-drain host link when enabled \\
 \bottomrule
 \end{tabularx}
 \caption{Pins of the competition chip (names of the Tiny Tapeout template in the first column). Positions on the
@@ -201,8 +201,9 @@ Supply current, ring at 60\,MHz & & & 72.2 & & $\mu$A \\
 Supply current, relaxation oscillator & & & 4.2 & & $\mu$A \\
 \midrule
 \multicolumn{6}{@{}l}{\textit{Host link}} \\
-Host clock frequency & $f_{HCK}$ & & & $f_{SYS}/8$ & \\
+SPI host clock frequency & $f_{HCK}$ & & & $f_{SYS}/8$ & \\
 Set-up and hold of HDI and HCS to HCK & & \tbd & & & ns \\
+1-wire UART auto-baud range (at 60\,MHz) & $R_{1W}$ & 14.7\,kbaud & & 3.75\,Mbaud & ($f_{SYS}/4095$ to $f_{SYS}/16$) \\
 \bottomrule
 \end{tabularx}
 \caption{Electrical characteristics. The core supply of 1.2\,V is the nominal value of the technology. The limit
@@ -445,8 +446,8 @@ link releases it (section~\ref{sec:host}).
 
 \subsection{Protected registers}
 
-Six registers accept a write only if the same core has written the value \texttt{0xD8} to \reg{CCP} within the
-preceding four instructions: \reg{CLKCTL}, \reg{CLKCDIV}, \reg{ARB}, \reg{LCOWN}, \reg{PMCR} and \reg{PMLIM}. The
+Seven registers accept a write only if the same core has written the value \texttt{0xD8} to \reg{CCP} within the
+preceding four instructions: \reg{CLKCTL}, \reg{CLKCDIV}, \reg{ARB}, \reg{LCOWN}, \reg{PMCR}, \reg{PMLIM} and \reg{HOSTCTL}. The
 macro \texttt{PROT\_WRITE(reg, value)} of the header file produces the sequence.
 
 \subsection{Compilers}\label{sec:compiler}
@@ -512,8 +513,7 @@ The chip has three groups of pins. The bidirectional port P0 to P7 has a directi
 register and a pin register. A pin is an output if its bit in \reg{DDR} is set. With its bit in \reg{ODE} set, a pin
 is only driven low: this gives open-drain outputs, and an open-drain line can also be made by keeping the
 output bit at zero and switching the direction bit. The input pins are read in \reg{PINB}; three of them are the
-host link and two are the strap and the reference input. The output pins are written in \reg{PORTC}; five of
-them have a second function (clock output, debug signal, three PWM channels) when that function is enabled.
+host link and two are the strap and the reference input. The output pins are written in \reg{PORTC}; bit 0 is available as \reg{OUT0} whenever SPI chip select is high or \reg{HOSTCTL.SPIDIS} = 1, and bits 1, 2, and 5 to 7 have a second function (clock output, debug signal, three PWM channels) when enabled.
 
 All inputs pass a two-stage synchroniser; a level is visible in the pin registers two clock cycles after it is
 at the pin. A change of a pin of the bidirectional port whose bit is set in \reg{PCMSK} sets the event flag
@@ -1289,10 +1289,13 @@ The example was compiled (385 bytes) and not simulated in this form; both uses a
 
 \subsection{Host link}
 
-The host link is an SPI slave on the pins HCK, HCS, HDI and HDO: mode 0, most significant bit first, chip
-select active low, one command per chip select period. The pins are sampled with the system clock, so the host
-clock is at most one eighth of the system clock. The host link works while the cores are in reset and needs no
-firmware.
+The host link provides two transports sharing a common command engine, needs no firmware, and works while the cores are in reset:
+
+\begin{itemize}
+\item \textbf{4-pin SPI} (\texttt{HCK}, \texttt{HCS}, \texttt{HDI}, \texttt{HDO}): mode 0, MSB first, active-low chip select, one command per chip select period. \texttt{HCK} is sampled by the system clock and must be $\le f_{SYS}/8$. Whenever \texttt{HCS} is low and \reg{HOSTCTL.SPIDIS} = 0, SPI takes priority, claims \texttt{uo\_out[0]} and resets the 1-wire receiver; when \texttt{HCS} is high, \texttt{uo\_out[0]} returns to \reg{PORTC[0]}.
+\item \textbf{1-wire auto-baud UART} (\texttt{uio[7]}, open-drain): active while SPI is idle or disabled (\texttt{HCS} = 1 or \reg{HOSTCTL.SPIDIS} = 1) and \reg{HOSTCTL.OWDIS} = 0. Uses 8N1 LSB-first framing. Send a \texttt{BREAK} ($\ge 256$ system clocks low, or trigger a framing error), release high, then send sync byte \texttt{0x55} (accepted bit period $16..4095$ system clocks). In 1-wire mode, \texttt{0x02} and \texttt{0x03} take a count byte \texttt{LEN} ($0..255$ for $1..256$\,B) immediately after the 16-bit address.
+\item \textbf{Runtime lockout} (\reg{HOSTCTL} at \texttt{0x3F5A}): resets to \texttt{0x00} (both interfaces enabled on system reset). Firmware (via \reg{CCP}) or the host can set \reg{OWDIS} (bit 0) or \reg{SPIDIS} (bit 1) to lock out either interface until the next system reset or write to \reg{HOSTCTL}.
+\end{itemize}
 
 \begin{table}[H]
 \centering\small
@@ -1300,15 +1303,17 @@ firmware.
 \toprule
 Code & Bytes after the code & Function \\
 \midrule
-\texttt{0x02} & address high, address low, data \ldots & Write. The address is a data address and increments in the memories. Code memory 0 is at \texttt{0x4000}, code memory 1 at \texttt{0x4800} \\
-\texttt{0x03} & address high, address low, one unused byte; then data is returned & Read. In the memories the address increments; a register is read once and its value is repeated \\
+\texttt{0x02} & address high, address low, [1W: count$-$1,] data \ldots & Write. The address is a data address and increments in the memories. Code memory 0 is at \texttt{0x4000}, code memory 1 at \texttt{0x4800} \\
+\texttt{0x03} & address high, address low, [SPI: 1 dummy; 1W: count$-$1]; then data returned & Read. In the memories the address increments; a register is read once and its value is repeated \\
 \texttt{0x04} & control byte & Bit 7: core reset. Bit 4: core that the following commands refer to. Bits 1, 0: halt core 1, core 0 \\
-\texttt{0x05} & one unused byte; then four bytes are returned & Status (table~\ref{tab:hstat}) \\
+\texttt{0x05} & [SPI: one unused byte;] then four bytes returned & Status (table~\ref{tab:hstat}) \\
 \texttt{0x06} & instruction, high byte first & Inject: the selected halted core executes the instruction and returns to its position \\
 \texttt{0x07} & one byte & Mailbox write to the firmware; refused while the last byte has not been read \\
-\texttt{0x08} & one unused byte; then mailbox status and one byte are returned & Mailbox read from the firmware \\
+\texttt{0x08} & [SPI: one unused byte;] then mailbox status and one byte returned & Mailbox read from the firmware \\
 \texttt{0x09} & instruction, high byte first & Execute: like inject, without the return; used to set the program counter with a jump \\
 \texttt{0x0A} & -- & Step: the selected core executes one instruction or one interrupt entry \\
+\texttt{0x0C} & one byte; then mailbox status and one byte returned (SPI: after 1 dummy) & Full-duplex mailbox exchange: writes byte (like \texttt{0x07}) and returns status + firmware byte (like \texttt{0x08}) \\
+\texttt{0x9F} & [SPI: one unused byte;] returns \texttt{0xCA}, \texttt{0x01} & Chip ID signature \\
 \bottomrule
 \end{tabularx}
 \caption{Host link commands. Unknown codes are ignored.}
@@ -1356,7 +1361,7 @@ not directly visible; they are read by injected instructions.
 \subsection{Mailbox}
 
 The mailbox passes single bytes between host and firmware while the cores run. It holds one byte in each
-direction. The firmware reads a byte from the host in \reg{MBDATA} when \reg{MBSTAT.RXF} is set; the event flag
+direction: \texttt{0x07} writes, \texttt{0x08} reads, and \texttt{0x0C} exchanges both directions in a single command. The firmware reads a byte from the host in \reg{MBDATA} when \reg{MBSTAT.RXF} is set; the event flag
 \reg{MBX} follows this bit. It writes a byte for the host to \reg{MBDATA} when \reg{MBSTAT.TXE} is set. In
 simulation the host link carried one byte per 152 clock cycles with blind writes and one per 280 to 496
 cycles with status polling.
@@ -1396,8 +1401,9 @@ in a loop when the other core has deadlines; large buffers are placed in the sec
 
 \subsection{Loading a program from the host}\label{sec:load}
 
-The listing shows the sequence for a host with an SPI interface. It is a sketch of the command sequence and
-has not been run against the simulation in this form; the testbench contains the same sequence in Verilog.
+The listing shows the sequence for a host with an SPI interface. The host CLI tool \texttt{sdk/tools/chload.py}
+implements both SPI and 1-wire auto-baud UART (\texttt{uio[7]}) programming and live mailbox exchange; the
+testbenches contain the same sequences in Verilog.
 
 \begin{lstlisting}[language=Python]
 def cmd(*b):            # one host link command: chip select low, bytes out, bytes back
@@ -1505,6 +1511,7 @@ Revision & Date & Changes \\
 0.2 & 21 November 2026 & table of contents; chapter order changed to memory, clocking, core, peripherals \\
 0.3 & 21 November 2026 & line cells: additional frame bit (parity, ninth bit), start at the shift edge, bus condition detector and edge count; registers \reg{LCX} and \reg{LCEC}, status bit \reg{FERR} \\
 0.4 & 25 November 2026 & core divider 2 after reset and limit for divider 1; ring oscillator for 60\,MHz and relaxation oscillator with simulated data; \reg{RELAXEN}, \reg{REFSEL} = 3, debug signal 15; clock example \\
+0.5 & 28 November 2026 & dual-mode 1-wire auto-baud UART host link on \texttt{uio[7]}, \texttt{0x9F} chip ID, \texttt{0x0C} mailbox exchange, \texttt{uo\_out[0]} output sharing, and \reg{HOSTCTL} (\texttt{0x3F5A}) lockout bits \\
 \bottomrule
 \end{tabularx}
 \end{table}

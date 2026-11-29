@@ -14,7 +14,7 @@
 \texttt{CLKSTAT} & \texttt{0x0F} & \texttt{STRAP} & \textcolor{black!45}{--} & \texttt{MVALID} & \texttt{MDONE} & \texttt{TRIMD} & \texttt{EXTP} & \texttt{OSCRUN} & \texttt{SRC} \\ \hline
 \texttt{SREG} & \texttt{0x3F} & \texttt{I} & \texttt{T} & \texttt{H} & \texttt{S} & \texttt{V} & \texttt{N} & \texttt{Z} & \texttt{C} \\ \hline
 \texttt{PINB} & \texttt{0x03} & \texttt{IN7} & \texttt{IN6} & \texttt{IN5} & \texttt{REF} & \texttt{STRAP} & \texttt{HMOSI} & \texttt{HCS} & \texttt{HSCK} \\ \hline
-\texttt{PORTC} & \texttt{0x04} & \texttt{OUT7} & \texttt{OUT6} & \texttt{OUT5} & \texttt{OUT4} & \texttt{OUT3} & \texttt{DBG} & \texttt{CKO} & \textcolor{black!45}{--} \\ \hline
+\texttt{PORTC} & \texttt{0x04} & \texttt{OUT7} & \texttt{OUT6} & \texttt{OUT5} & \texttt{OUT4} & \texttt{OUT3} & \texttt{DBG} & \texttt{CKO} & \texttt{OUT0} \\ \hline
 \end{tabular}\par}
 
 \paragraph{Configuration page} (addresses are offsets from \texttt{0x3F00}).
@@ -51,4 +51,5 @@
 \texttt{PCMSK} & \texttt{0x54} & \multicolumn{8}{c|}{\texttt{pin-change mask per pin}} \\ \hline
 \texttt{PMCR} & \texttt{0x58} & \texttt{LOCK} & \multicolumn{5}{c|}{\textcolor{black!45}{--}} & \texttt{XWE} & \texttt{PWE} \\ \hline
 \texttt{PMLIM} & \texttt{0x59} & \multicolumn{8}{c|}{\texttt{limit}} \\ \hline
+\texttt{HOSTCTL} & \texttt{0x5A} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} & \texttt{SPIDIS} & \texttt{OWDIS} \\ \hline
 \end{tabular}\par}

@@ -44,7 +44,7 @@ pinout:
   ui[7]: "input 7"
 
   # Outputs
-  uo[0]: "host link data out"
+  uo[0]: "host link data out (or output 0 when HCS=1)"
   uo[1]: "clock output"
   uo[2]: "debug signal"
   uo[3]: "output 3"
@@ -61,7 +61,7 @@ pinout:
   uio[4]: "port pin 4, line cells"
   uio[5]: "port pin 5, line cells"
   uio[6]: "port pin 6, line cells"
-  uio[7]: "port pin 7, line cells"
+  uio[7]: "port pin 7, line cells, or 1-wire host link"
 
 # Do not change!
 yaml_version: 6

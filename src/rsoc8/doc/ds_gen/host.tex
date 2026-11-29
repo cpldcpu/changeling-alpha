@@ -25,6 +25,26 @@ Bits & Field & Description \\
 \end{minipage}\par
 
 \par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{HOSTCTL}{0x3F5A}{R/W, protected}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} & \texttt{SPIDIS} & \texttt{OWDIS} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{1} & \reg{SPIDIS} & Disable SPI host link when 1 (frees \reg{HDO} / \texttt{uo\_out[0]} for \reg{PORTC.OUT0}) \\
+\texttt{0} & \reg{OWDIS} & Disable 1-wire auto-baud UART host link on \texttt{uio[7]} when 1 \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
 \reghead{DBGSEL}{0x3F52}{R/W}{\texttt{0x00}}
 \vspace{2pt}
 {\centering\footnotesize\setlength{\tabcolsep}{2pt}%

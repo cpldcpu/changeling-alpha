@@ -139,7 +139,8 @@ CFG = {
  'sys':   [('0x3F50', 'ARB', 'R/W, protected', '\\texttt{0x00}', 'Arbiter mode'), ('0x3F51', 'LCOWN', 'R/W, protected', '\\texttt{0x02}', 'Owner core of each pair of line cells'),
            ('0x3F52', 'DBGSEL', 'R/W', '\\texttt{0x00}', 'Debug pin enable and signal selection'), ('0x3F53', 'ODE', 'R/W', '\\texttt{0x00}', 'Open-drain enable per pin of the bidirectional port'),
            ('0x3F54', 'PCMSK', 'R/W', '\\texttt{0x00}', 'Pin-change mask per pin of the bidirectional port'),
-           ('0x3F58', 'PMCR', 'R/W, protected', '\\texttt{0x00}', 'Write enables and lock of the code memories'), ('0x3F59', 'PMLIM', 'R/W, protected', '\\texttt{0x00}', 'Write-protected part of the code memories')],
+           ('0x3F58', 'PMCR', 'R/W, protected', '\\texttt{0x00}', 'Write enables and lock of the code memories'), ('0x3F59', 'PMLIM', 'R/W, protected', '\\texttt{0x00}', 'Write-protected part of the code memories'),
+           ('0x3F5A', 'HOSTCTL', 'R/W, protected', '\\texttt{0x00}', 'Host link disable bits (1-wire UART and SPI)')],
 }
 def cfg(block, *names): return [r for r in CFG[block] if not names or r[1] in names]
 
@@ -260,12 +261,12 @@ w('ports', "\n\n".join([
                  ("2:0", "HMOSI, HCS, HSCK", "Host link data in, chip select and clock pins (\\texttt{ui\\_in[2:0]})"),
              ]),
     regblock('PORTC', '0x04', 'R/W', '\\texttt{0x00}',
-             [("\\textbf{Field}", [(1,"OUT7"),(1,"OUT6"),(1,"OUT5"),(1,"OUT4"),(1,"OUT3"),(1,"DBG"),(1,"CKO"),(1,None)])],
+             [("\\textbf{Field}", [(1,"OUT7"),(1,"OUT6"),(1,"OUT5"),(1,"OUT4"),(1,"OUT3"),(1,"DBG"),(1,"CKO"),(1,"OUT0")])],
              [
                  ("7:3", "OUT7..OUT3", "Dedicated output pins \\texttt{uo\\_out[7:3]} (overridden when PWM is enabled on \\texttt{OUT5..7})"),
                  ("2", "DBG", "Debug pin \\texttt{uo\\_out[2]} when \\reg{DBGSEL.EN} = 0"),
                  ("1", "CKO", "Clock output pin \\texttt{uo\\_out[1]} when \\reg{CLKOUT.EN} = 0"),
-                 ("0", "", "Reserved (driven by host link MISO \\texttt{uo\\_out[0]})"),
+                 ("0", "OUT0", "Output pin \\texttt{uo\\_out[0]} when SPI \\reg{HCS} is high or \\reg{HOSTCTL.SPIDIS} = 1; otherwise host link \\reg{HDO}"),
              ]),
     simple_reg('ODE, PCMSK', '0x3F53, 0x3F54', 'R/W', '\\texttt{0x00}',
                '\\reg{ODE}: open-drain enable per pin (bit $k=1$: driven low only, high releases the pin). \\reg{PCMSK}: pin-change mask (edges on unmasked pins set \\reg{IFRL.PC})'),
@@ -367,6 +368,12 @@ w('host', "\n\n".join([
              ]),
     simple_reg('MBDATA', '0x0D', 'R/W', '--',
                'Read: receives a byte written by the host (clears \\reg{RXF}). Write: sends a byte to the host (clears \\reg{TXE})'),
+    regblock('HOSTCTL', '0x3F5A', 'R/W, protected', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(6,None),(1,"SPIDIS"),(1,"OWDIS")])],
+             [
+                 ("1", "SPIDIS", "Disable SPI host link when 1 (frees \\reg{HDO} / \\texttt{uo\\_out[0]} for \\reg{PORTC.OUT0})"),
+                 ("0", "OWDIS", "Disable 1-wire auto-baud UART host link on \\texttt{uio[7]} when 1"),
+             ]),
     regblock('DBGSEL', '0x3F52', 'R/W', '\\texttt{0x00}',
              [("\\textbf{Field}", [(1,"EN"),(3,None),(4,"SEL")])],
              [
@@ -399,7 +406,7 @@ w('app_cfg', '\n'.join(ap) + '\n')
 ft = bycap('Fast I/O tier').replace('\\begin{table}[H]', '\\begin{table}[H]')
 w('app_fast', ft + '\n')
 w('app_bits', "\\paragraph{Fast I/O registers.}\n\n" + bittab(['LOCK', 'IFRL', 'IFRH', 'LRnSTAT', 'LTnSTAT', 'MBSTAT', 'CORECTL', 'CLKSTAT', 'SREG', 'PINB', 'PORTC'])
-  + "\n\\paragraph{Configuration page} (addresses are offsets from \\texttt{0x3F00}).\n\n" + bittab(['CLKCTL', 'OSCTRIM', 'CLKCDIV', 'CLKPDIV', 'TRINT', 'TRCNTL/H', 'TRTGTL/H', 'TRWIN', 'CLKOUT', 'TCR', 'TCAP', 'OCRAL/H', 'OCRBL/H', 'PWMC', 'PWMTOP', 'PWM0..2', 'CRCCTL', 'CRCLEN', 'CRCPOLY0..3', 'CRCVAL0..3', 'CRCREF0..3', 'ARB', 'LCOWN', 'DBGSEL', 'ODE', 'PCMSK', 'PMCR', 'PMLIM']))
+  + "\n\\paragraph{Configuration page} (addresses are offsets from \\texttt{0x3F00}).\n\n" + bittab(['CLKCTL', 'OSCTRIM', 'CLKCDIV', 'CLKPDIV', 'TRINT', 'TRCNTL/H', 'TRTGTL/H', 'TRWIN', 'CLKOUT', 'TCR', 'TCAP', 'OCRAL/H', 'OCRBL/H', 'PWMC', 'PWMTOP', 'PWM0..2', 'CRCCTL', 'CRCLEN', 'CRCPOLY0..3', 'CRCVAL0..3', 'CRCREF0..3', 'ARB', 'LCOWN', 'DBGSEL', 'ODE', 'PCMSK', 'PMCR', 'PMLIM', 'HOSTCTL']))
 
 # ---- instruction table
 I = []

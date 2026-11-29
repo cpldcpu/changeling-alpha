@@ -33,7 +33,7 @@ Bits & Field & Description \\
 \begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
 \hline
 \rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
-\textbf{Field} & \texttt{OUT7} & \texttt{OUT6} & \texttt{OUT5} & \texttt{OUT4} & \texttt{OUT3} & \texttt{DBG} & \texttt{CKO} & \textcolor{black!45}{--} \\ \hline
+\textbf{Field} & \texttt{OUT7} & \texttt{OUT6} & \texttt{OUT5} & \texttt{OUT4} & \texttt{OUT3} & \texttt{DBG} & \texttt{CKO} & \texttt{OUT0} \\ \hline
 \end{tabular}\par}
 \vspace{2pt}
 {\small\begin{tabularx}{\linewidth}{@{}llL@{}}
@@ -43,7 +43,7 @@ Bits & Field & Description \\
 \texttt{7:3} & \reg{OUT7..OUT3} & Dedicated output pins \texttt{uo\_out[7:3]} (overridden when PWM is enabled on \texttt{OUT5..7}) \\
 \texttt{2} & \reg{DBG} & Debug pin \texttt{uo\_out[2]} when \reg{DBGSEL.EN} = 0 \\
 \texttt{1} & \reg{CKO} & Clock output pin \texttt{uo\_out[1]} when \reg{CLKOUT.EN} = 0 \\
-\texttt{0} & \textcolor{black!45}{--} & Reserved (driven by host link MISO \texttt{uo\_out[0]}) \\
+\texttt{0} & \reg{OUT0} & Output pin \texttt{uo\_out[0]} when SPI \reg{HCS} is high or \reg{HOSTCTL.SPIDIS} = 1; otherwise host link \reg{HDO} \\
 \bottomrule
 \end{tabularx}\par}
 \end{minipage}\par
