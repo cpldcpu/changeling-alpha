@@ -1,0 +1,31 @@
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{PWMC}{0x3F38}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \textcolor{black!45}{--} & \multicolumn{3}{c|}{\texttt{PPS}} & \textcolor{black!45}{--} & \texttt{PEN2} & \texttt{PEN1} & \texttt{PEN0} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{6:4} & \reg{PPS} & PWM prescaler: divides the peripheral clock by $2^{\mathtt{PPS}}$ (1 to 128) \\
+\texttt{2:0} & \reg{PEN2..PEN0} & Channel enables for PWM0, PWM1, PWM2 on dedicated outputs \reg{OUT5}, \reg{OUT6}, \reg{OUT7} \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{PWMTOP}{0x3F39}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent Common period minus one: shared counter wraps from \reg{PWMTOP} to 0 (period = $\mathtt{PWMTOP}+1$ ticks)\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{PWM0..PWM2}{0x3F3A--3C}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent High time of channels 0 to 2 in timer ticks (output is high while counter $<$ \reg{PWMn})\par}
+\end{minipage}\par

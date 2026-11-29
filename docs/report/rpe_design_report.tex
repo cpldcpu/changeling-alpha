@@ -1,0 +1,520 @@
+% SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
+% SPDX-License-Identifier: Apache-2.0
+\documentclass[10pt,a4paper]{article}
+\pdfminorversion=5
+\pdfobjcompresslevel=3
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=24mm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[section]{placeins}
+\usepackage{float}
+\usepackage{xurl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{ink}{HTML}{1F2933}
+\definecolor{accent}{HTML}{1D5C8A}
+\definecolor{muted}{HTML}{52606D}
+\definecolor{fillA}{HTML}{E6EEF5}
+\definecolor{fillB}{HTML}{EBF3E8}
+\definecolor{fillC}{HTML}{FBF3E4}
+\definecolor{fillD}{HTML}{F6EBEA}
+\color{ink}
+
+\setlist{itemsep=1pt,topsep=3pt,leftmargin=1.4em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.7em}{}
+\titlespacing*{\section}{0pt}{14pt}{4pt}
+\titlespacing*{\subsection}{0pt}{9pt}{2pt}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.3pt}
+\fancyhead[L]{\small Changeling-alpha (\texttt{rcore8}): implementation and die-size report}
+\fancyhead[R]{\small Issue 1, for specification draft 0.38}
+\fancyfoot[C]{\small\thepage}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\est}{\textsuperscript{e}}
+\newcommand{\reg}[1]{\texttt{#1}}
+\setcounter{tocdepth}{1}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries\color{accent} Changeling-alpha (\texttt{rcore8})}\\[4pt]
+{\large Design Implementation and Die-Size Estimation Report}\\[8pt]
+Tim S.\ B.\ (GitHub: cpldcpu)\\[2pt]
+{\small Issue 1, 29 November 2026, for specification draft 0.38 and the repository \texttt{cpldcpu/changeling-alpha}, branch \texttt{integration}. Written by Gemini 4 Neon in Antigravity.}
+\end{center}
+
+\vspace{2pt}
+\noindent\fcolorbox{accent}{fillA}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
+\textbf{Summary.} Changeling-alpha is a dual-core 8-bit programmable protocol emulator implemented in IHP \texttt{ihp-sg13cmos5l} ($130\text{\,nm}$, $1.20\text{\,V}$ core) on an $8\times 4$ Tiny Tapeout tile array ($1724.16 \times 710.64\,\mu\text{m}$, $1.208\,\text{mm}^2$ core area). It combines two AVR-class RISC cores (\texttt{rcore8d}), three $1024\times 16$ single-port SRAM macros ($6\text{\,KB}$ total), two hardware line-cell pairs for bit-level serial framing, shared timer/PWM/CRC peripherals, a dual-mode SPI and auto-baud 1-wire host link, and a hardened custom analog dual-oscillator macro (\texttt{rpe\_clk\_analog}). Physical hardening (LibreLane 3.1.0.dev4) closes static timing at $60\text{\,MHz}$ across all corners with clean DRC, LVS, antenna, and Tiny Tapeout precheck, backed by a freestanding C/ASM SDK and eight end-to-end examples. On current Draft~0.38 RTL, pre-PnR logic measures $238\,465\,\mu\text{m}^2$ ($15\,067$ standard cells, $2\,149$ flip-flops), expanding by $\sim 1.85\times$ post-PnR alongside $304\,682\,\mu\text{m}^2$ of kept-out macros; thus $8\times 4$ ($32$ tiles) is the minimum safe $60\text{\,MHz}$ Tiny Tapeout footprint. A reduced single-core derivative (half line core, single $4\text{\,KB}$ SRAM, 1-wire-only host) cuts synthesis logic by $34.3\%$ to $\sim 157\,\text{k}\mu\text{m}^2$ and fits safely in $5\times 4$ ($20$ tiles) at $60\text{\,MHz}$. Beyond Tiny Tapeout, a commercial full-custom $8$-pad MCU layout achieves $\sim 1.2$--$1.3\,\text{mm}^2$ (dual-core) and $\sim 0.82$--$0.91\,\text{mm}^2$ (single-core) on IHP $130\text{\,nm}$, or $\sim 1.42$--$1.45\,\text{mm}^2$ (single-core, commercial $3.3\text{\,V}$ SRAM) on a native $3.3\text{\,V}$ $180\text{\,nm}$ process without an LDO. Throughout this report, \est{} marks estimated values derived from measured synthesis, LEF, and PnR data.}}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lLl@{}}
+\toprule
+Topic & Key Result & Basis \\
+\midrule
+Target & Dual 8-bit RISC protocol emulator, $60\text{\,MHz}$ periph.\ / $30\text{\,MHz}$ core & Draft~0.38 RTL, \texttt{src/rsoc8/rtl/} \\
+Draft 0.38 synth.\ logic & $238\,465\,\mu\text{m}^2$ ($15\,067$ cells, $2\,149$ FFs, $87$ CGs) & Measured (\texttt{yosys}, \texttt{sg13cmos5l}) \\
+Hard macros (current) & $3\times 1024\times 16$ SRAM + \texttt{rpe\_clk\_analog} ($262\,517\,\mu\text{m}^2$ raw) & Measured (PDK LEF \& analog GDS) \\
+Hardened TT sign-off & $8\times 4$ tiles ($1.208\,\text{mm}^2$ core); slow $+2.76\text{\,ns}$, hold $+0.15\text{\,ns}$, 0 DRC/LVS & Measured (LibreLane / CI runs) \\
+Tiny Tapeout estimates\est & Current as-is: $8\times 4$ ($32$ tiles); Reduced single-core: $5\times 4$ ($20$ tiles) & Scaled from $1.85\times$ PnR, $\le 50\%$ util \\
+Standalone 8-pad die\est & IHP $130\text{\,nm}$ CUP: $1.27\,\text{mm}^2$ (dual) / $0.87\,\text{mm}^2$ (single); $180\text{\,nm}$ $3.3\text{\,V}$: $2.09$ / $1.42\,\text{mm}^2$ & Sealring + 8 pad islands + 5-metal PnR \\
+\bottomrule
+\end{tabularx}
+\caption{Implementation and die-size metrics at a glance.}
+\end{table}
+
+{\small\tableofcontents}
+
+% =============================================================================
+\section{System architecture and design overview}
+% =============================================================================
+
+\subsection{Architecture and major blocks}
+
+Changeling-alpha (\texttt{rsoc8}) replaces fixed hardware serial peripherals with two software-scheduled 8-bit RISC cores assisted by configurable hardware line cells. All digital RTL resides in \texttt{src/rsoc8/rtl/} ($2\,848$ lines across ten modules), wrapped for Tiny Tapeout in \texttt{src/tt\_um\_cpldcpu\_changeling\_alpha.v}. Figure~\ref{fig:soc_arch} illustrates the system architecture.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\scriptsize,
+  blk/.style={draw=accent,line width=0.6pt,fill=fillA,rounded corners=2pt,minimum height=0.95cm,align=center,inner sep=4pt},
+  mem/.style={draw=accent,line width=0.6pt,fill=fillB,rounded corners=2pt,minimum height=0.95cm,align=center,inner sep=4pt},
+  ana/.style={draw=accent,line width=0.6pt,fill=fillC,rounded corners=2pt,minimum height=0.95cm,align=center,inner sep=4pt},
+  io/.style={draw=ink!70,line width=0.5pt,fill=white,rounded corners=2pt,minimum height=0.85cm,align=center,inner sep=4pt},
+  bus/.style={-{Stealth[length=1.8mm]},line width=0.55pt,draw=ink!85},
+  bbus/.style={{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]},line width=0.55pt,draw=ink!85}
+]
+  % Top row: Memories and Clock
+  \node[mem,minimum width=2.45cm] (m0) {\textbf{Code SRAM 0}\\$1024\times 16$ ($2\text{\,KB}$)};
+  \node[mem,minimum width=2.45cm,right=0.6cm of m0] (md) {\textbf{Data SRAM}\\$1024\times 16$ ($2\text{\,KB}$)};
+  \node[mem,minimum width=2.45cm,right=0.6cm of md] (m1) {\textbf{Code SRAM 1}\\$1024\times 16$ ($2\text{\,KB}$)};
+  \node[ana,minimum width=3.0cm,right=1.35cm of m1] (osc) {\textbf{\texttt{rpe\_clk\_analog}}\\60\,MHz CCO + 99\,kHz};
+
+  % Second row: Cores, arbiter, clock control
+  \node[blk,minimum width=8.55cm,below=0.75cm of md] (dual) {\textbf{\texttt{rdual}: Dual \texttt{rcore8d} Cores (0 \& 1), Arbiter \& Host Port}\\16 regs/core $\cdot$ \reg{CLKCDIV}=1 ($30\text{\,MHz}$) $\cdot$ locks $\cdot$ 62 two-cycle FFs};
+  \node[blk,minimum width=3.0cm,below=0.75cm of osc] (clk) {\textbf{\texttt{rclock} + \texttt{rprot}}\\Mux, dividers, trim,\\code protection};
+
+  % Third row: Register bus peripherals (aligned cleanly under dual and clk)
+  \node[blk,minimum width=2.65cm,below=0.85cm of dual.south west,anchor=north west] (host) {\textbf{\texttt{rhost}}\\SPI + 1-wire UART\\Mailbox + \reg{HOSTCTL}};
+  \node[blk,minimum width=2.85cm,right=0.35cm of host] (lc) {\textbf{Line Cells (\texttt{rlinecells})}\\$2\times$ \texttt{rlc\_rx} + $2\times$ \texttt{rlc\_tx}\\NRZI, stuff, diff, 10BASE-T};
+  \node[blk,minimum width=2.35cm,right=0.35cm of lc] (tim) {\textbf{\texttt{rtimers}+\texttt{revents}}\\Timer, $3\times$ PWM,\\CRC, 16 IRQs};
+  \node[io,minimum width=3.0cm,below=0.85cm of clk] (ports) {\textbf{\texttt{rlcports} (Pins)}\\8\,in, 8\,out, 8\,\texttt{uio}\\pos/neg sync + pin mux};
+
+  % Connections
+  \draw[bbus] (m0.south) -- (dual.north -| m0.south);
+  \draw[bbus] (md.south) -- (dual.north -| md.south);
+  \draw[bbus] (m1.south) -- (dual.north -| m1.south);
+  \draw[bus] (osc.south) -- node[right,font=\scriptsize]{\texttt{clk\_osc}, \texttt{clk\_slow}} (clk.north);
+  \draw[bus] (clk.west) -- node[above,font=\scriptsize]{\texttt{cke}} (dual.east);
+  \draw[bus] (dual.south) -- ++(0,-0.32) -| (host.north);
+  \draw[bus] (dual.south) -- ++(0,-0.32) -| (lc.north);
+  \draw[bus] (dual.south) -- ++(0,-0.32) -| (tim.north);
+  \draw[bus] (dual.south) -- ++(0,-0.32) -| (ports.north);
+  \draw[bbus] (lc.east) -- (tim.west);
+  \draw[bbus] (tim.east) -- (ports.west);
+  \draw[bus] (host.south) -- ++(0,-0.28) node[below,font=\scriptsize,align=center]{SPI (\texttt{ui[0..2]}, \texttt{uo[0]})\\or 1-wire (\texttt{uio[7]})};
+  \draw[bus] (ports.south) -- ++(0,-0.28) node[below,font=\scriptsize]{Tiny Tapeout 8+8+8 pins};
+\end{tikzpicture}%
+}
+\caption{Changeling-alpha SoC block diagram showing the two \texttt{rcore8d} cores, three SRAM macros, line cells, shared peripherals, custom oscillator macro, and dual-mode host link.}
+\label{fig:soc_arch}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Dual AVR-class cores (\texttt{rdual} + \texttt{rcore8d}):} Two reduced-core AVR processors execute instructions compatible with \texttt{avr-gcc -mmcu=attiny40} ($16$ registers, 2-cycle branch/memory-indirect timing). Core~0 has an $11$-bit program counter ($1\text{\,K}$ own words plus cross-read access into Code~1); Core~1 has a $10$-bit program counter. Both share $2\text{\,KB}$ data SRAM and the peripheral register bus through a deterministic arbiter (\reg{ARB} configurable as round-robin or fixed priority to guarantee deterministic latency for a real-time core). After reset, \reg{CLKCDIV}=1 sets cores to half system speed ($30\text{\,MHz}$ at $60\text{\,MHz}$ system clock) while peripherals run every cycle.
+\item \textbf{Memories:} Three identical IHP single-port SRAM macros (\texttt{RM\_IHPSG13\_1P\_1024x16\_c2\_bm\_bist}): $2\text{\,KB}$ Code~0, $2\text{\,KB}$ Code~1, and $2\text{\,KB}$ shared Data (byte-addressed via the macro's 16-bit bit-write mask \texttt{A\_BM}). BIST ports are tied off; program writes from firmware are guarded by CCP-protected range/write enables in \texttt{rprot}.
+\item \textbf{Line cells (\texttt{rlinecells} + \texttt{rlcports}):} Two receive/transmit pairs (\texttt{rlc\_rx}, \texttt{rlc\_tx}) offload high-speed serial framing from software: dual-edge ($120\text{\,MS/s}$ at $60\text{\,MHz}$) sampling for $10\text{BASE-T}$, edge timers, NRZI encoding/decoding, USB bit stuffing/unstuffing, differential signaling, open-drain support, and automatic receive-to-transmit repeater/sample-point links.
+\item \textbf{Shared peripherals (\texttt{rtimers}, \texttt{revents}, \texttt{rclock}):} A $16$-bit timer with input capture and two output compares, three hardware PWM channels (\texttt{uo[5..7]}), an autonomous CRC-16/CRC-32 unit fed directly by receive/transmit bit strobes, $16$ vectored event flags (\texttt{WAIT} sleep wakeup and interrupts), and clock mux/trim control for the custom analog macro.
+\item \textbf{Dual-mode host link (\texttt{rhost}):} Because the chip has no non-volatile memory, firmware is loaded at reset through either a 4-pin SPI slave (\texttt{ui[0..2]}, gated \texttt{uo[0]}) or an auto-baud open-drain 1-wire UART on \texttt{uio[7]} (activated while \texttt{CS\_N}=1 via \texttt{BREAK} + \texttt{0x55} sync). Both transports expose full memory/register read-write, chip ID (\texttt{0x9F} $\to$ \texttt{0xCA 0x01}), halt/step/instruction injection, and bidirectional mailbox exchange (\texttt{0x07}/\texttt{0x08}/\texttt{0x0C}). Firmware can lock out either interface after boot via CCP-protected \reg{HOSTCTL} (\texttt{0x3F5A}).
+\end{itemize}
+
+\subsection{SDK, host tools, and software ecosystem}
+
+A unified freestanding toolchain layer (\texttt{sdk/}) and eight self-contained projects (\texttt{examples/00\_template/} through \texttt{07\_rgb\_pwm/}) sit above the RTL:
+\begin{itemize}
+\item \textbf{Headers and startup (\texttt{sdk/include/}, \texttt{crt0.S}):} C/assembler register definitions (\texttt{changeling*.h}), inline-assembly line-cell setup helpers, mailbox printf (\texttt{mbx\_printf}, fitting alongside user code in $\sim 1.2\text{\,KB}$), and an opt-in $16$-entry weak interrupt vector table (\texttt{USE\_INTERRUPTS=1}).
+\item \textbf{Protocol drivers and programmer (\texttt{sdk/drivers/}, \texttt{sdk/tools/chload.py}):} Reusable drivers for low-speed/full-speed USB, I2C master, and 10BASE-T Ethernet, plus a dual-mode SPI/1-wire host loader and interactive mailbox console.
+\end{itemize}
+
+% =============================================================================
+\section{Tiny Tapeout physical implementation and hardening}
+% =============================================================================
+
+The design was hardened in the Tiny Tapeout IHP \texttt{ihp-sg13cmos5l} flow using LibreLane 3.1.0.dev4 on an $8\times 4$ tile footprint ($1724.16 \times 710.64\,\mu\text{m}$ die, $1.208\,\text{mm}^2$ core area). A full run log is recorded in \texttt{docs/hardening.md}.
+
+\subsection{Metal stack, floorplan, and PDN alignment}
+
+In the shuttle stack, \texttt{TopMetal1} carries shuttle power routing and \texttt{Metal4} carries vertical PDN stripes ($44.96\,\mu\text{m}$ pitch, $2.10\,\mu\text{m}$ width), leaving \texttt{Metal3} as the sole horizontal signal routing layer (\texttt{Metal2} and \texttt{Metal4} are vertical). Early placement trials with the SRAMs separated across the die or at $60\%$ target density failed detailed routing due to severe \texttt{Metal3} congestion above and between the macros.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=0.0082cm,y=0.0082cm,font=\scriptsize]
+  % Core die boundary: 1724.16 x 710.64 um
+  \draw[thick,draw=ink,fill=fillA!35] (0,0) rectangle (1724.16,710.64);
+  % Left logic block label
+  \node[align=center,color=accent] at (345,355) {\textbf{Contiguous Logic Region}\\$\sim 690 \times 703\,\mu\text{m}$\\$28\,251$ stdcells ($40\%$ target density)};
+  % Top pin band
+  \draw[fill=accent,draw=accent] (30,695) rectangle (191,710.64);
+  \node[above,font=\scriptsize,color=accent] at (110.5,712) {43 top signal pins ($x = 30..191\,\mu\text{m}$)};
+  % Logic strip above macros
+  \draw[dashed,draw=muted] (695,345) -- (1715,345);
+  \node[align=center,font=\scriptsize,color=muted] at (1205,525) {Logic \& routing channel above macros\\($\sim 50$--$61\%$ \texttt{Metal3} track utilization)};
+
+  % Macros along bottom edge y=3.78
+  \draw[thick,draw=accent,fill=fillB] (700.24,3.78) rectangle ++(236.8,336.46);
+  \node[align=center,font=\scriptsize] at (700.24+118.4,172) {\textbf{m\_code0}\\$1024\times 16$\\$(700.24,\,3.78)$\\FS};
+
+  \draw[thick,draw=accent,fill=fillB] (947.52,3.78) rectangle ++(236.8,336.46);
+  \node[align=center,font=\scriptsize] at (947.52+118.4,172) {\textbf{m\_data}\\$1024\times 16$\\$(947.52,\,3.78)$\\FS};
+
+  \draw[thick,draw=accent,fill=fillB] (1194.80,3.78) rectangle ++(236.8,336.46);
+  \node[align=center,font=\scriptsize] at (1194.80+118.4,172) {\textbf{m\_code1}\\$1024\times 16$\\$(1194.80,\,3.78)$\\FS};
+
+  % Analog macro
+  \draw[thick,draw=accent,fill=fillC] (1514.88,3.78) rectangle ++(171.5,137.0);
+  \node[align=center,font=\scriptsize] at (1514.88+85.75,72) {\textbf{rpe\_clk}\\$171.5\times 137$};
+  \node[above,font=\scriptsize,color=ink,align=center] at (1514.88+85.75,144) {\texttt{analog}\\$(1514.9,\,3.8)$};
+
+  % Dimensions
+  \draw[<->,thin,color=muted] (0,-36) -- (1724.16,-36) node[midway,fill=white,font=\scriptsize]{$1724.16\,\mu\text{m}$ ($8$ tiles wide)};
+  \draw[<->,thin,color=muted] (-40,0) -- (-40,710.64) node[midway,rotate=90,fill=white,font=\scriptsize]{$710.64\,\mu\text{m}$ ($4$ tiles)};
+  \draw[-{Stealth[length=1.4mm]},thin,color=muted] (942,380) -- (942,342);
+  \node[font=\scriptsize,color=muted,above] at (942,380) {$10.48\,\mu\text{m}$ gaps};
+\end{tikzpicture}
+\caption{To-scale $8\times 4$ Tiny Tapeout floorplan (\texttt{src/config.json}). Placing the three SRAMs side-by-side at the bottom right opens a contiguous $690 \times 703\,\mu\text{m}$ standard-cell region beneath all top-edge I/O pins.}
+\label{fig:tt_floorplan}
+\end{figure}
+
+Grouping the three SRAMs side-by-side along the bottom right ($x = 700.24$, $947.52$, and $1194.80\,\mu\text{m}$, flipped \texttt{FS} with pins facing north and $10.48\,\mu\text{m}$ PDN-aligned gaps on the $11.24\,\mu\text{m}$ strap grid, Figure~\ref{fig:tt_floorplan}) placed \texttt{m\_data} symmetrically between both instruction memories and opened a contiguous $690 \times 703\,\mu\text{m}$ logic region directly beneath the $43$ top-edge signal pins. Custom scripts (\texttt{librelane\_plugin\_sram\_pdn.py}) extend power stripes across the macros without violating \texttt{PDN-0179}.
+
+\subsection{Timing closure and two-cycle exception}
+
+With $7.0$--$7.4\,\text{ns}$ slow-corner SRAM clock-to-output delay at $1.08\text{\,V}$, $125\,^\circ\text{C}$, full-speed single-cycle core execution at $60\text{\,MHz}$ ($16.67\,\text{ns}$) failed slow-corner setup by $-9.57\,\text{ns}$ when optimizing on the typical corner. Timing closure was achieved by combining four measures:
+\begin{enumerate}
+\item \textbf{Default slow-corner optimization:} Setting \texttt{DEFAULT\_CORNER} to \texttt{nom\_slow\_1p08V\_125C}, enabling post-global-routing design and resizer timing repair ($1.0\text{\,ns}$ setup margin, $0.3\text{\,ns}$ hold margin, $200\,\mu\text{m}$ max wire length), and calibrating \texttt{LAYERS\_RC}.
+\item \textbf{Half-rate boot core clock (\reg{CLKCDIV}=1):} Peripherals always run at $60\text{\,MHz}$, whereas the cores boot at $30\text{\,MHz}$ (\texttt{cke} active every second cycle).
+\item \textbf{Formally proved two-cycle exception (\texttt{src/timing.sdc}):} A multi-cycle path of $2$ setup ($1$ hold) is applied from the $3$ SRAM macros and $62$ core/injection flip-flops, explicitly excluding $32$ single-cycle host/data-holding flip-flops (\texttt{tx\_next}, \texttt{tx\_hold}, \texttt{core0.dq}, \texttt{core1.dq}). Yosys SAT formal verification (\texttt{test/formal/}) proved all $551$ checks across core dividers $2$--$4$.
+\item \textbf{Hardened run results:} Draft~0.37 run \texttt{45905736124} closed in $2\text{h}\,37\text{m}$ with $0$ routing overflow, $+2.76\,\text{ns}$ slow / $+5.62\,\text{ns}$ typ / $+5.36\,\text{ns}$ fast setup slack, $+0.15\,\text{ns}$ worst hold slack, $1.37\text{\,m}$ wirelength, $28\,251$ standard cells ($409\,044\,\mu\text{m}^2$), and clean DRC/LVS. Draft~0.38 commit \texttt{35781d2} (run \texttt{46205821333}) also passed \texttt{gds}, \texttt{precheck}, \texttt{gl\_test}, and \texttt{viewer}.
+\end{enumerate}
+
+\subsection{Custom analog clock macro (\texttt{rpe\_clk\_analog})}
+
+The clock macro (\texttt{analog/report/analog\_clock\_report.pdf}) integrates a shared $0.5\,\mu\text{A}$ startup reference, a 5-stage CMOM-loaded current-controlled ring oscillator driven by an 8-bit segmented thermometer+binary DAC, and a dual-slope HV-\texttt{SVaricap} relaxation oscillator in $171.500 \times 137.000\,\mu\text{m}$ ($23\,495.5\,\mu\text{m}^2$, $4\times$ \texttt{Metal4} stripes aligned to the shuttle PDN). In hierarchical Magic PEX ($3\,642$ caps, $1\,419.56\text{\,fF}$), the ring oscillates from $13.39$ to $70.52\,\text{MHz}$ at \texttt{tt}, hits $60.02\,\text{MHz}$ ($72.23\,\mu\text{A}$) at \texttt{trim=201}, remains $\le 49.53\,\text{MHz}$ at boot \texttt{trim=128} across \texttt{tt}/\texttt{ss}/\texttt{ff}, and shows $40/40$ monotonic carry steps in 40-seed Monte Carlo mismatch, while the relaxation clock outputs $98.60\,\text{kHz}$ ($4.16\,\mu\text{A}$) and deep standby leaks $6.05\,\text{nA}$ (\texttt{tt}).
+
+% =============================================================================
+\section{Measured per-block area breakdown (Draft 0.38 RTL)}
+% =============================================================================
+
+To establish an accurate baseline for scaling studies, the current Draft~0.38 RTL was synthesized with \texttt{yosys} using \texttt{sg13cmos5l\_stdcell\_slow\_1p08V\_125C.lib} for mapping and \texttt{typ\_1p20V\_25C.lib} for cell-area reporting (matching \texttt{src/rsoc8/syn/syn\_top.ys}). All values in Tables~\ref{tab:block_area} and~\ref{tab:macro_sizes} are directly measured from synthesis and PDK LEF abstracts.
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Block (RTL module) & Cells & FFs & CGs & Synth.\ ($\mu\text{m}^2$) & Share \\
+\midrule
+Core 0 (\texttt{rcore8d}, 11-bit PC) & $2\,118$ & $195$ & $0$ & $30\,779$ & $13.0\%$ \\
+Core 1 (\texttt{rcore8d}, 10-bit PC) & $2\,234$ & $193$ & $0$ & $30\,121$ & $12.7\%$ \\
+Dual-core arbiter \& host port (\texttt{rdual}) & $1\,344$ & $140$ & $0$ & $18\,827$ & $7.9\%$ \\
+Line cells --- $2\times$ RX (\texttt{rlc\_rx} $\times 2$) & $2\,430$ & $356$ & $28$ & $38\,238$ & $16.1\%$ \\
+Line cells --- $2\times$ TX (\texttt{rlc\_tx} $\times 2$) & $1\,352$ & $272$ & $28$ & $25\,195$ & $10.6\%$ \\
+Timers, $3\times$ PWM, CRC-16/32 (\texttt{rtimers}) & $1\,781$ & $320$ & $21$ & $30\,917$ & $13.0\%$ \\
+Host link --- SPI + 1-wire + mailbox (\texttt{rhost}) & $1\,289$ & $190$ & $0$ & $19\,982$ & $8.4\%$ \\
+Clocking, dividers, trim, debug (\texttt{rclock}) & $982$ & $217$ & $10$ & $18\,395$ & $7.7\%$ \\
+Event flags, IRQ masks, timebase (\texttt{revents}) & $672$ & $124$ & $0$ & $11\,948$ & $5.0\%$ \\
+GPIO, syncs, pin mux, owners (\texttt{rlcports}) & $601$ & $130$ & $0$ & $11\,019$ & $4.6\%$ \\
+Program memory protection (\texttt{rprot}) & $115$ & $11$ & $0$ & $1\,593$ & $0.7\%$ \\
+Top-level glue (\texttt{rpe\_core} + \texttt{rpe\_mem}) & $54$ & $1$ & $0$ & $492$ & $0.2\%$ \\
+\midrule
+\textbf{Total hierarchical top (\texttt{rpe\_core})} & \textbf{$15\,067$} & \textbf{$2\,149$} & \textbf{$87$} & \textbf{$238\,465$} & \textbf{$100\%$} \\
+\bottomrule
+\end{tabular}
+\caption{Measured Draft~0.38 pre-PnR standard-cell area per block (\texttt{yosys}, \texttt{sg13cmos5l}). The sum of per-module runs ($237\,506\,\mu\text{m}^2$) differs by $0.40\%$ from top-level hierarchical synthesis due to constant propagation across module boundaries. Sub-block variants measured separately: one line-cell pair ($1\times$ RX $+$ $1\times$ TX) is $31\,717\,\mu\text{m}^2$ ($1\,891$ cells, $314$ FFs); 1-wire-only \texttt{rhost} (SPI ports tied inactive) is $17\,309\,\mu\text{m}^2$ ($1\,130$ cells, $163$ FFs, saving $2\,673\,\mu\text{m}^2$).}
+\label{tab:block_area}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+  \def\xscale{0.18} % 1k um^2 = 0.18 cm -> 40k um^2 = 7.2 cm
+  \foreach \y/\lbl/\val/\txt in {
+    0/Core 0 (\texttt{rcore8d})/30.779/{30\,779},
+    1/Core 1 (\texttt{rcore8d})/30.121/{30\,121},
+    2/Arbiter (\texttt{rdual})/18.827/{18\,827},
+    3/$2\times$ RX (\texttt{rlc\_rx})/38.238/{38\,238},
+    4/$2\times$ TX (\texttt{rlc\_tx})/25.195/{25\,195},
+    5/{Timers/PWM/CRC (\texttt{rtimers})}/30.917/{30\,917},
+    6/Host link (\texttt{rhost})/19.982/{19\,982},
+    7/Clocking (\texttt{rclock})/18.395/{18\,395},
+    8/Events (\texttt{revents})/11.948/{11\,948},
+    9/{Ports/mux (\texttt{rlcports})}/11.019/{11\,019},
+    10/Prot + glue/2.085/{2\,085}%
+  }{
+    \pgfmathsetmacro{\ypos}{-\y*0.44}
+    \pgfmathsetmacro{\barw}{\val*\xscale}
+    \node[anchor=east] at (0,\ypos) {\lbl};
+    \fill[accent!80] (0.15,\ypos-0.14) rectangle ({0.15+\barw},\ypos+0.14);
+    \node[anchor=west,font=\scriptsize,color=ink] at ({0.22+\barw},\ypos) {\txt\,$\mu\text{m}^2$};
+  }
+  \draw[->,ink!70] (0.15,-4.75) -- (7.6,-4.75) node[right,font=\scriptsize]{$\mu\text{m}^2$ (pre-PnR)};
+  \foreach \x/\xl in {0/0,10/10k,20/20k,30/30k,40/40k} {
+    \pgfmathsetmacro{\xp}{0.15+\x*\xscale}
+    \draw[ink!70] (\xp,-4.72) -- (\xp,-4.78) node[below,font=\scriptsize]{\xl};
+  }
+\end{tikzpicture}
+\caption{Measured pre-PnR standard-cell area distribution across Draft~0.38 RTL blocks ($238\,465\,\mu\text{m}^2$ total).}
+\label{fig:area_bars}
+\end{figure}
+
+Table~\ref{tab:macro_sizes} lists the hard-macro footprints from IHP PDK LEF files and the hardened \texttt{rpe\_clk\_analog} GDS. Notably, the PDK contains no $2048\times 16$ SRAM macro; the real $4\text{\,KB}$ single-port macro is $1024\times 32$ ($416.64 \times 336.46\,\mu\text{m}$).
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}lLrrr@{}}
+\toprule
+Macro & Role / Capacity & Size ($\mu\text{m}$) & Raw ($\mu\text{m}^2$) & Halo ($\mu\text{m}^2$) \\
+\midrule
+\texttt{RM\_IHPSG13\_1P\_1024x16\_c2\_bm\_bist} & $2\text{\,KB}$ ($1024\times 16$) & $236.8 \times 336.5$ & $79\,674$ & $91\,539$ \\
+\texttt{RM\_IHPSG13\_1P\_1024x32\_c2\_bm\_bist} & $4\text{\,KB}$ ($1024\times 32$) & $416.6 \times 336.5$ & $140\,183$ & $155\,645$ \\
+Hypothetical $2048\times 16$ (from $2048\times 32$)\est & $4\text{\,KB}$ ($2048\times 16$) & $\sim 236.8 \times 626.7$ & $\sim 148\,402$ & $\sim 165\,872$ \\
+\texttt{RM\_IHPSG13\_1P\_512x32\_c2\_bm\_bist} & $2\text{\,KB}$ ($512\times 32$) & $416.6 \times 191.3$ & $79\,720$ & $92\,280$ \\
+\texttt{rpe\_clk\_analog} & Dual osc.\ macro & $171.5 \times 137.0$ & $23\,496$ & $30\,066$ \\
+\bottomrule
+\end{tabularx}
+\caption{Hard-macro physical dimensions in IHP \texttt{ihp-sg13cmos5l} (with $10\,\mu\text{m}$ keep-out halo). The $1024\times 32$ macro is real in the PDK and actually slightly smaller than a hypothetical $2048\times 16$.}
+\label{tab:macro_sizes}
+\end{table}
+
+% =============================================================================
+\section{Die-size and tile estimations}
+% =============================================================================
+
+\subsection{Scaling methodology and PnR overhead}
+
+In the hardened Draft~0.37 run (\texttt{45905736124}), pre-PnR synthesis logic ($221\,326\,\mu\text{m}^2$) grew to $409\,044\,\mu\text{m}^2$ post-PnR --- an empirical expansion factor of $\mathbf{1.85\times}$ caused by clock-tree buffers, slow-corner $60\text{\,MHz}$ timing upsizing, $200\,\mu\text{m}$ wire-length repeaters, and $0.3\text{\,ns}$ hold-margin buffers. Because \texttt{Metal3} is the sole horizontal routing layer in Tiny Tapeout, runs with target density $60\%$ failed detailed routing whereas $40\%$ target density ($43.3\%$ actual post-PnR utilization outside raw macros) closed with zero overflow. We therefore apply the following calibration:
+\begin{itemize}
+\item \textbf{Tiny Tapeout shuttle estimates:} $1.85\times$ post-PnR cell expansion (current) or $1.70\times$--$1.85\times$ (reduced), with a maximum safe post-PnR utilization of $\mathbf{\sim 48}$--$\mathbf{52\%}$ in free core area outside the kept-out macros.
+\item \textbf{Standalone 5-metal ASIC estimates:} Freed \texttt{TopMetal1} carries global power, leaving \texttt{Metal2}--\texttt{Metal4} clear for signal routing. Safe post-PnR density rises to $\mathbf{55}$--$\mathbf{60\%}$ and buffering overhead drops to $\mathbf{1.60}$--$\mathbf{1.70\times}$ (or $\sim 1.55\times$ at $24$--$40\text{\,MHz}$ on $180\text{\,nm}$).
+\end{itemize}
+
+Merged Tiny Tapeout IHP tiles obey $W(n_x) = 202.08\,n_x + 15.36\,(n_x-1)\,\mu\text{m}$ and $H(n_y) = 154.98\,n_y + 30.24\,(n_y-1)\,\mu\text{m}$ (core area $\approx 98.6\%$ of die), yielding valid footprints $4\times 4$ ($16$ tiles, $0.599\,\text{mm}^2$), $5\times 4$ ($20$ tiles, $0.751\,\text{mm}^2$), $6\times 4$ ($24$ tiles, $0.903\,\text{mm}^2$), and $8\times 4$ ($32$ tiles, $1.208\,\text{mm}^2$), as well as 2-row $N\times 2$ arrays of height $340.20\,\mu\text{m}$.
+
+\subsection{Tiny Tapeout tile requirements}
+
+\paragraph{Configuration 1: Current Draft 0.38 design as-is.}
+Scaling the $238\,465\,\mu\text{m}^2$ synthesis baseline by $1.85\times$ yields $\sim 441\,200\,\mu\text{m}^2$ of post-PnR logic alongside $262\,517\,\mu\text{m}^2$ raw macros ($304\,682\,\mu\text{m}^2$ with $10\,\mu\text{m}$ halo). At $45$--$55\%$ post-PnR utilization, the design requires $1.11$--$1.29\,\text{mm}^2$ ($29$--$34$ continuous merged tiles\est).
+\begin{itemize}
+\item On \textbf{$8\times 4$ ($32$ tiles, $1.208\,\text{mm}^2$)}, free core area outside raw macros is $945\,483\,\mu\text{m}^2$, giving $\mathbf{46.7\%}$ post-PnR utilization ($48.8\%$ excluding macro halos) --- comfortably inside the empirical routing ceiling.
+\item On \textbf{$6\times 4$ ($24$ tiles, $0.903\,\text{mm}^2$)}, free core drops to $640\,793\,\mu\text{m}^2$ ($598\,628\,\mu\text{m}^2$ excluding halos), pushing post-PnR utilization to $\mathbf{69}$--$\mathbf{74\%}$, which will not route cleanly on \texttt{Metal3}. Hence \textbf{$8\times 4$ is the minimum viable $60\text{\,MHz}$ Tiny Tapeout size}.
+\end{itemize}
+
+\paragraph{Configuration 2: Reduced single-core SoC.}
+Removing Core~1 ($-30\,121\,\mu\text{m}^2$), replacing the dual-core arbiter \texttt{rdual} ($18\,827\,\mu\text{m}^2$) with a single-core host/SRAM shim ($\sim 7\,500\,\mu\text{m}^2$), halving the line cells to $1\times\text{RX} + 1\times\text{TX}$ ($-31\,717\,\mu\text{m}^2$), simplifying port/event/protection logic ($\sim -4\,100\,\mu\text{m}^2$), and dropping SPI from \texttt{rhost} while retaining 1-wire-only ($-2\,673\,\mu\text{m}^2$ measured plus $\sim -1\,000\,\mu\text{m}^2$ single-core decode) leaves $\mathbf{\sim 156\,600\,\mu\text{m}^2}$ of synthesis logic ($-34.3\%$), or $\mathbf{\sim 266}$--$\mathbf{290\,\text{k}\mu\text{m}^2}$ post-PnR ($1.70\times$--$1.85\times$). Notice that shared peripherals (\texttt{rtimers}, \texttt{rclock}, \texttt{revents}, \texttt{rlcports}) remain $\sim 43\%$ of the reduced netlist.
+
+Three physical constraints shape the unified $4\text{\,KB}$ SRAM footprint:
+\begin{enumerate}
+\item \textbf{PDK macro substitution:} Because $2048\times 16$ does not exist in \texttt{ihp-sg13cmos5l\_sram}, the real single-macro replacement is \texttt{RM\_IHPSG13\_1P\_1024x32\_c2\_bm\_bist} ($4\text{\,KB}$, $155\,645\,\mu\text{m}^2$ with halo).
+\item \textbf{Mandatory 4-row height:} Any $4\text{\,KB}$ IHP macro exceeds the $340.2\,\mu\text{m}$ height of $N\times 2$ tiles (even $1024\times 32$ is $336.46\,\mu\text{m}$ tall and cannot rotate $90^\circ$ without breaking vertical PDN alignment), forcing an $N\times 4$ grid.
+\item \textbf{Bandwidth advantage of $1024\times 32$:} Sharing one single-port macro between instruction fetch and data loads stalls fetches during \texttt{LD}/\texttt{ST} unless mitigated; a 32-bit port fetches two 16-bit instructions per access, letting a 16-bit prefetch buffer absorb most data cycles.
+\end{enumerate}
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}llrrrrL@{}}
+\toprule
+Configuration & TT size & Core ($\text{mm}^2$) & Mac.\textsuperscript{\dag} & Free & PnR util\est & Verdict ($60\text{\,MHz}$) \\
+\midrule
+1. Dual-core as-is ($6\text{\,KB}$) & $6\times 4$ ($24$t) & $0.903$ & $305\text{k}$ & $599\text{k}$ & $74\%$ & Fails \texttt{Metal3} routing \\
+1. Dual-core as-is ($6\text{\,KB}$) & \textbf{$8\times 4$ ($32$t)} & $1.208$ & $305\text{k}$ & $903\text{k}$ & \textbf{$49\%$} & \textbf{Minimum safe (proven)} \\
+\midrule
+2. Single-core ($4\text{\,KB}$ $1\text{K}\times 32$) & $3\times 4$ ($12$t) & $0.446$ & $186\text{k}$ & $261\text{k}$ & $102$--$111\%$ & Does not fit \\
+2. Single-core ($4\text{\,KB}$ $1\text{K}\times 32$) & $4\times 4$ ($16$t) & $0.599$ & $186\text{k}$ & $413\text{k}$ & $64$--$70\%$ & Tight @ $60\text{\,MHz}$; ok $\le 35\text{\,MHz}$ \\
+2. Single-core ($4\text{\,KB}$ $1\text{K}\times 32$) & \textbf{$5\times 4$ ($20$t)} & $0.751$ & $186\text{k}$ & $565\text{k}$ & \textbf{$47$--$51\%$} & \textbf{Recommended $60\text{\,MHz}$ fit} \\
+2. Single-core ($4\text{\,KB}$ $1\text{K}\times 32$) & $6\times 4$ ($24$t) & $0.903$ & $186\text{k}$ & $718\text{k}$ & $37$--$40\%$ & Generous margin \\
+2b. Single-core ($2\text{\,KB}$ $512\times 32$) & $8\times 2$/$4\times 4$ & $0.58$--$0.60$ & $122\text{k}$ & $466\text{k}$ & $56$--$61\%$ & Fits $N\times 2$ height; tight @ $60\text{\,MHz}$ \\
+\bottomrule
+\end{tabularx}
+\caption{Tiny Tapeout tile estimates\est{} (macro and free-core columns in $\mu\text{m}^2$, $1\text{k} = 10^3\,\mu\text{m}^2$). \textsuperscript{\dag}Macro total includes $10\,\mu\text{m}$ keep-out halos and \texttt{rpe\_clk\_analog} ($30.1\text{k}$). A hypothetical $2048\times 16$ adds $+10.2\text{k}$ ($+1$--$2\%$ utilization), leaving every tile verdict unchanged.}
+\label{tab:tt_tiles}
+\end{table}
+
+\subsection{Standalone 8-pin ASIC on IHP \texttt{ihp-sg13cmos5l} (130\,nm)}
+
+To evaluate standalone silicon outside Tiny Tapeout, we target a minimal \textbf{8-pin package} (SOIC-8 / DFN-8 / SOT-23-8): \textbf{$2\times$ supply} (\texttt{VDD}, \texttt{GND}), \textbf{$1\times$ 1-wire host link}, and \textbf{$5\times$ bidirectional I/O}. Removing SPI and $3$ bidirectional pins trims synthesis logic slightly further to $\sim 233.3\text{\,k}\mu\text{m}^2$ (Variant~1) and $\sim 154.1\text{\,k}\mu\text{m}^2$ (Variant~2). Three standalone additions are needed:
+\begin{itemize}
+\item \textbf{ESD protection:} Provided natively by IHP \texttt{sg13cmos5l\_io} pad cells and supply clamps, or by compact edge ESD structures in a full-custom pad ring.
+\item \textbf{Power-On Reset (POR):} Required because \texttt{rst\_n} has no external pin ($\sim 8\,\text{k}\mu\text{m}^2$ with halo, sharing the clock macro's startup reference).
+\item \textbf{Single-supply $3.3\text{\,V} \to 1.2\text{\,V}$ capless LDO:} Needed for $3.3\text{\,V}$ operation without an external decoupling pin ($\sim 40\,\text{k}\mu\text{m}^2$ for LDO, bandgap, and local output capacitor; bulk $1.2\text{\,V}$ decoupling $\sim 0.8$--$1.5\text{\,nF}$ fits in empty standard-cell row space via MOSCAP fillers). Native $1.2$--$1.5\text{\,V}$ operation omits this block ($-0.04\,\text{mm}^2$).
+\end{itemize}
+
+From IHP PDK LEF/scripts, each \texttt{sg13cmos5l\_IOPad*} cell measures $80 \times 180\,\mu\text{m}$, corner cells are $180 \times 180\,\mu\text{m}$, \texttt{TopMetal1} bondpads add $\sim 72\,\mu\text{m}$, and the seal ring plus edge clearance adds $\sim 45\,\mu\text{m}$ per side. With only $8$ pads, \textbf{both variants are completely core-limited}: placing $4$ pads on the West edge and $4$ on the East edge requires only $320$--$400\,\mu\text{m}$ of vertical span versus $650$--$1000\,\mu\text{m}$ of core height. Consequently, pad-ring architecture strongly dictates die size:
+
+\begin{enumerate}
+\item \textbf{Standard 4-sided IHP ring:} Adds $320\,\mu\text{m}$ per side ($+640\,\mu\text{m}$ in $X$ and $Y$), wasting $>1.4\,\text{mm}^2$ on corners and nearly empty North/South pad bars.
+\item \textbf{2-sided IHP pad bars ($4$ West + $4$ East):} Keeps standard IHP I/O cells on East/West edges ($+640\,\mu\text{m}$ in $X$) while trimming North/South edges to seal ring + margin ($+120\,\mu\text{m}$ in $Y$), cutting die area by $34$--$42\%$.
+\item \textbf{Commercial full-custom 8-pad islands:} As in commercial 8-pin MCUs, localized pad islands eliminate any continuous pad ring; logic and macros fill up to the seal ring ($\sim 40\,\mu\text{m}$/side, $+80\,\mu\text{m}$ total in $X$ and $Y$). Strict non-CUP IHP islands ($65\times 65\,\mu\text{m}$ bondpad beside compact $3.3\text{\,V}$ driver/ESD) consume $\sim 0.11\,\text{mm}^2$ total; true CUP (bond-over-I/O) consumes $\sim 0.075\,\text{mm}^2$.
+\end{enumerate}
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}Lcccc@{}}
+\toprule
+8-pad layout style (IHP $130\text{\,nm}$, $3.3\text{\,V}$ LDO + POR) & \multicolumn{2}{c}{Variant 1: Dual ($6\text{\,KB}$)} & \multicolumn{2}{c}{Variant 2: Single ($4\text{\,KB}$)} \\
+ & Size ($\text{mm}$) & Area ($\text{mm}^2$) & Size ($\text{mm}$) & Area ($\text{mm}^2$) \\
+\midrule
+4-sided standard IHP \texttt{sg13cmos5l\_io} ring & $1.65 \times 1.65$ & $2.73$ & $1.45 \times 1.45$ & $2.09$ \\
+2-sided IHP pad bars ($4+4$, rect.\ core) & $1.79 \times 1.01$ & $1.81$ & $1.59 \times 0.81$ & $1.29$ \\
+2-sided IHP pad bars (aspect-optimized) & $2.50 \times 0.67$ & $1.67$ & $2.00 \times 0.60$ & $1.20$ \\
+\textbf{Commercial 8-pad islands (Non-CUP)} & \textbf{$1.14 \times 1.14$} & \textbf{$1.31$} & \textbf{$0.95 \times 0.95$} & \textbf{$0.91$} \\
+\textbf{Commercial 8-pad islands (CUP, $60\%$ util)} & \textbf{$1.13 \times 1.13$} & \textbf{$1.27$} & \textbf{$0.93 \times 0.93$} & \textbf{$0.87$} \\
+Commercial 8-pad CUP + tight PnR ($65\%$) & $1.09 \times 1.09$ & $1.19$ & $0.90 \times 0.90$ & $0.82$ \\
+\bottomrule
+\end{tabularx}
+\caption{Standalone 8-pad IHP $130\text{\,nm}$ die-size estimates\est{} (with $3.3\text{\,V} \to 1.2\text{\,V}$ LDO and POR; active core $1.02\,\text{mm}^2$ V1, $0.65\,\text{mm}^2$ V2 at $60\%$ 5-metal post-PnR utilization). Variant~2b ($2\text{\,KB}$ $512\times 32$ SRAM) reaches $0.75$--$0.84\,\text{mm}^2$ in commercial 8-pad form. By comparison, proprietary commercial high-density $130\text{\,nm}$ libraries ($\sim 1.8$--$2.0\times$ denser standard cells and pushed-rule SRAM) would bring Variant~2 down to $\sim 0.45$--$0.55\,\text{mm}^2$.}
+\label{tab:ihp_asic}
+\end{table}
+
+\subsection{Alternative: 3.3\,V native 180\,nm process (\texttt{gf180mcu}-class)}
+
+Using a native $3.3\text{\,V}$/$5\text{\,V}$ $180\text{\,nm}$ MCU technology such as GlobalFoundries \texttt{gf180mcu} (\texttt{7t5v0} $5\text{\,V}$ library, 5~metals) eliminates the on-chip LDO, bandgap, core decoupling, and I/O level shifters; only POR ($\sim 8\,\text{k}\mu\text{m}^2$), ESD clamps, and the oscillator ($\sim 45\,\text{k}\mu\text{m}^2$, simplified because all transistors are $5\text{\,V}$ thick-oxide) remain ($\sim 55\,\text{k}\mu\text{m}^2$ total).
+
+From \texttt{gf180mcu\_fd\_sc\_mcu7t5v0} geometry ($7$-track, $3.92\,\mu\text{m}$ row height; reset DFF $74.6\,\mu\text{m}^2$ vs.\ $49.0\,\mu\text{m}^2$ in IHP; \texttt{nand2\_1} $\sim 13.2\,\mu\text{m}^2$ vs.\ $7.26\,\mu\text{m}^2$), logic area scales by $\sim 1.70\times$ relative to IHP ($\sim 402\,\text{k}\mu\text{m}^2$ synth for Variant~1; $\sim 266\,\text{k}\mu\text{m}^2$ for Variant~2), giving $1.04\,\text{mm}^2$ and $0.69\,\text{mm}^2$ post-PnR footprints at $1.55\times$ expansion and $60\%$ utilization. Thick-oxide $0.5$--$0.6\,\mu\text{m}$ gates and $10$--$15\,\text{ns}$ SRAM access limit $3.3\text{\,V}$ operation to $\sim 24$--$40\text{\,MHz}$ (reaching $\sim 48$--$60\text{\,MHz}$ at $5.0\text{\,V}$).
+
+The dominant differentiator in $180\text{\,nm}$ is \textbf{SRAM density}:
+\begin{itemize}
+\item \textbf{Open \texttt{gf180mcu} PDK (\texttt{sram512x8m8wm1}):} The largest PDK SRAM is $512 \times 8$ ($512\text{\,B}$) at $209\,400\,\mu\text{m}^2$ raw ($\sim 0.23\,\text{mm}^2$ with halo --- $\sim 10.5\times$ less dense per byte than IHP's $1024\times 16$). Tiling $12\times$ ($6\text{\,KB}$) or $8\times$ ($4\text{\,KB}$) makes SRAM $\sim 70\%$ of core area.
+\item \textbf{Commercial $180\text{\,nm}$ $3.3\text{\,V}$ compiled 6T SRAM:} Typical $10$--$12\,\mu\text{m}^2$/bit macro density yields $\sim 0.42\,\text{mm}^2$ ($2\text{K}\times 16$, $4\text{\,KB}$) or $\sim 0.70\,\text{mm}^2$ ($3\times 1\text{K}\times 16$, $6\text{\,KB}$), $\sim 4.4\times$ smaller than open $512\times 8$ tiling.
+\end{itemize}
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}Lrrrrr@{}}
+\toprule
+$180\text{\,nm}$ $3.3\text{\,V}$ native, commercial 8-pad & Logic & SRAM & Core & Non-CUP ($\text{mm}$) & CUP ($\text{mm}$) \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Open \texttt{gf180mcu} PDK ($512\times 8$ SRAM macros)}} \\
+1. Dual-core ($6\text{\,KB}$ = $12\times 512\times 8$) & $1.04$ & $2.76$ & $3.85$ & $2.07\times 2.07$ ($4.28$) & $2.06\times 2.06$ ($4.25$) \\
+2. Single-core ($4\text{\,KB}$ = $8\times 512\times 8$) & $0.69$ & $1.84$ & $2.58$ & $1.72\times 1.72$ ($2.96$) & $1.71\times 1.71$ ($2.93$) \\
+2b. Single-core ($2\text{\,KB}$ = $4\times 512\times 8$) & $0.69$ & $0.92$ & $1.66$ & $1.41\times 1.41$ ($1.99$) & $1.40\times 1.40$ ($1.96$) \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Commercial $180\text{\,nm}$ $3.3\text{\,V}$ compiled 6T SRAM}} \\
+1. Dual-core ($6\text{\,KB}$ = $3\times 1\text{K}\times 16$) & $1.04$ & $0.70$ & $1.79$ & $1.46\times 1.46$ ($2.12$) & $1.45\times 1.45$ ($2.09$) \\
+\textbf{2. Single-core ($4\text{\,KB}$ = $2\text{K}\times 16$)} & $0.69$ & $0.42$ & $1.16$ & \textbf{$1.21\times 1.21$ ($1.45$)} & \textbf{$1.19\times 1.19$ ($1.42$)} \\
+2b. Single-core ($2\text{\,KB}$ = $1\text{K}\times 16$) & $0.69$ & $0.24$ & $0.98$ & $1.12\times 1.12$ ($1.26$) & $1.11\times 1.11$ ($1.23$) \\
+\bottomrule
+\end{tabularx}
+\caption{Native $3.3\text{\,V}$ $180\text{\,nm}$ commercial 8-pad die-size estimates\est{} (areas in $\text{mm}^2$; no LDO; $55\,\text{k}\mu\text{m}^2$ osc + POR; $75$--$105\,\text{k}\mu\text{m}^2$ pad/ESD islands; $80\,\mu\text{m}$ sealring margin). Target frequency is $\sim 24$--$40\text{\,MHz}$ at $3.3\text{\,V}$.}
+\label{tab:gf180_asic}
+\end{table}
+
+\subsection{Cross-technology summary}
+
+Figure~\ref{fig:die_compare} and Table~\ref{tab:summary_cmp} summarize all physical sizing options side by side. On open PDKs, IHP $130\text{\,nm}$ reaches sub-square-millimeter die sizes ($\sim 0.87\,\text{mm}^2$) for Variant~2 at $60\text{\,MHz}$ thanks to its compact $1024\times 32$ SRAM, whereas a $3.3\text{\,V}$ native $180\text{\,nm}$ design trades $+55\%$ larger area ($\sim 1.42\,\text{mm}^2$ with commercial compiled SRAM) for true $2$--$5.5\text{\,V}$ single-rail simplicity without an LDO.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[scale=1.55,font=\scriptsize]
+  % To-scale geometry (1 unit = 1 mm) spaced with wide margins
+  % 1) TT 8x4 (V1): 1.724 x 0.711 mm (1.21 mm^2)
+  \draw[thick,draw=accent,fill=fillA] (0,1.05) rectangle (1.724,1.761);
+  \node[align=center,font=\scriptsize] at (0.86,1.405) {\textbf{TT $8\times 4$} (V1)\\$1.21\,\text{mm}^2$};
+
+  % 2) TT 5x4 (V2): 1.072 x 0.711 mm (0.75 mm^2)
+  \draw[thick,draw=accent,fill=fillA] (0,0.05) rectangle (1.072,0.761);
+  \node[align=center,font=\scriptsize] at (0.536,0.405) {\textbf{TT $5\times 4$}\\(V2, $0.75$)};
+
+  % 3) IHP 130nm 4-sided ring (V2): 1.45 x 1.45 mm (2.09 mm^2)
+  \begin{scope}[shift={(2.45,0.20)}]
+    \draw[thick,draw=ink!70,fill=fillC] (0,0) rectangle (1.45,1.45);
+    \draw[dashed,draw=accent,fill=fillA] (0.32,0.32) rectangle (1.13,1.13);
+    \node[align=center,font=\scriptsize] at (0.725,-0.28) {\textbf{IHP 4-sided ring}\\V2: $1.45\times 1.45$ ($2.09\,\text{mm}^2$)};
+  \end{scope}
+
+  % 4) IHP 130nm Commercial 8-pad CUP (V2): 0.93 x 0.93 mm (0.87 mm^2)
+  \begin{scope}[shift={(4.70,0.46)}]
+    \draw[thick,draw=accent,fill=fillB] (0,0) rectangle (0.93,0.93);
+    \foreach \y in {0.14,0.34,0.54,0.74} {
+      \fill[accent] (0.04,\y) rectangle ++(0.08,0.06);
+      \fill[accent] (0.81,\y) rectangle ++(0.08,0.06);
+    }
+    \node[align=center,font=\scriptsize] at (0.465,-0.54) {\textbf{IHP 8-pad CUP}\\V2: $0.93\times 0.93$\\($0.87\,\text{mm}^2$)};
+  \end{scope}
+
+  % 5) 180nm Comm 3.3V CUP (V2): 1.19 x 1.19 mm (1.42 mm^2)
+  \begin{scope}[shift={(6.55,0.33)}]
+    \draw[thick,draw=accent,fill=fillD] (0,0) rectangle (1.19,1.19);
+    \foreach \y in {0.18,0.44,0.70,0.96} {
+      \fill[accent] (0.04,\y) rectangle ++(0.08,0.06);
+      \fill[accent] (1.07,\y) rectangle ++(0.08,0.06);
+    }
+    \node[align=center,font=\scriptsize] at (0.595,-0.41) {\textbf{180\,nm Comm.\ $3.3\text{\,V}$}\\V2: $1.19\times 1.19$\\($1.42\,\text{mm}^2$)};
+  \end{scope}
+
+  % 6) Open gf180mcu 8x 512x8 (V2): 1.71 x 1.71 mm (2.93 mm^2)
+  \begin{scope}[shift={(8.60,0.07)}]
+    \draw[thick,draw=muted,fill=fillC!60] (0,0) rectangle (1.71,1.71);
+    \node[align=center,font=\scriptsize] at (0.855,0.855) {\textbf{Open \texttt{gf180mcu}}\\($8\times 512\times 8$ SRAM)\\$1.71\times 1.71$\,mm\\($2.93\,\text{mm}^2$)};
+  \end{scope}
+\end{tikzpicture}%
+}
+\caption{To-scale ($1{:}1$ relative area) comparison of Variant~1 TT footprint and Variant~2 ASIC die options.}
+\label{fig:die_compare}
+\end{figure}
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}lrrL@{}}
+\toprule
+Implementation / Target & Variant 1 (Dual, $6\text{\,KB}$) & Variant 2 (Single, $4\text{\,KB}$) & Notes \\
+\midrule
+Tiny Tapeout IHP shuttle (core) & $8\times 4$ ($1.21\,\text{mm}^2$) & $5\times 4$ ($0.75\,\text{mm}^2$) & Shared $8{+}8{+}8$ pin frame, $60\text{\,MHz}$ \\
+Standalone IHP --- 4-sided std.\ ring\est & $2.73\,\text{mm}^2$ & $2.09\,\text{mm}^2$ & Off-the-shelf pad ring, $+3.3\text{\,V}$ LDO \\
+Standalone IHP --- 2-sided $4+4$ bars\est & $1.81\,\text{mm}^2$ & $1.29\,\text{mm}^2$ & Standard IHP I/O on East/West only \\
+\textbf{Standalone IHP --- commercial 8-pad\est} & \textbf{$1.19$--$1.31\,\text{mm}^2$} & \textbf{$0.82$--$0.91\,\text{mm}^2$} & Localized pads + CUP; fits $2\times 2$ DFN-8 \\
+\textbf{Commercial $180\text{\,nm}$ $3.3\text{\,V}$ --- 8-pad\est} & \textbf{$2.09$--$2.12\,\text{mm}^2$} & \textbf{$1.42$--$1.45\,\text{mm}^2$} & Native $2$--$5.5\text{\,V}$, no LDO; $24$--$40\text{\,MHz}$ \\
+Open \texttt{gf180mcu} PDK --- 8-pad\est & $4.25$--$4.28\,\text{mm}^2$ & $2.93$--$2.96\,\text{mm}^2$ & Dominated by $512\times 8$ PDK SRAM \\
+\bottomrule
+\end{tabularx}
+\caption{Cross-technology summary of die-size estimates\est{} across Tiny Tapeout and standalone 8-pin ASIC targets.}
+\label{tab:summary_cmp}
+\end{table}
+
+% =============================================================================
+\section{Open engineering items and boundaries}
+% =============================================================================
+
+\begin{itemize}
+\item \textbf{Formal proof and core divider ceiling:} The two-cycle exception is proved on \texttt{rdual} + \texttt{rcore8d} for core dividers $2$--$4$; running cores at divider $1$ (\reg{CLKCDIV}=0, $60\text{\,MHz}$ cores) or \reg{OSCTRIM} $> 201$ is not bounded in hardware.
+\item \textbf{Timing and silicon validation gaps:} Post-layout SDF gate-level simulation, high-speed protocol regression on the internal ring oscillator at $60\text{\,MHz}$, and silicon bring-up remain open pending tapeout.
+\item \textbf{Deferred architectural features:} Specification section~18.5 changes (C1--C6) remain unimplemented; standalone ASIC variants additionally require physical verification of the POR, LDO, and custom 8-pad ESD cells.
+\end{itemize}
+
+\end{document}

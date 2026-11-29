@@ -1,0 +1,130 @@
+# SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
+# SPDX-License-Identifier: Apache-2.0
+#
+# Shared GNU Make fragment for standalone Changeling-alpha example projects.
+# Caller sets:
+#   SDK_DIR    (path to sdk/, e.g. ../../sdk)
+#   ROOT_DIR   (path to repo root, e.g. ../..)
+#   BUILD_DIR  (e.g. build/EXT12)
+#   APP_NAME   (base output name, e.g. microwire)
+#   APP_SRCS   (list of C/asm sources)
+# Optional:
+#   APP_CFLAGS, CORE=0|1, CRT0_FLAGS
+
+CORE          ?= 0
+USE_USB_LS    ?= 0
+USB_CPB       ?= 8
+USB_ENABLE_EP1?= 0
+USE_USB_FS    ?= 0
+USB_FS_RET_ON_NAK ?= 0
+USE_ETH_10BASET ?= 0
+ETH_BUF_SZ      ?= 592
+ETH_NLP_OCR     ?= 7500
+USE_MBX_PRINTF  ?= 0
+USE_INTERRUPTS  ?= 0
+
+AVR_CC        ?= avr-gcc
+AVR_OBJCOPY   ?= avr-objcopy
+AVR_SIZE      ?= avr-size
+IVERILOG      ?= iverilog
+VVP           ?= vvp
+PYTHON3       ?= python3
+CHLOAD        ?= $(PYTHON3) $(SDK_DIR)/tools/chload.py
+PORT          ?= /dev/ttyUSB0
+BAUD          ?= 115200
+SPI_DEV       ?= 0,0
+SPI_HZ        ?= 1000000
+
+ifeq ($(CORE),1)
+PM_OFFSET  ?= 0x4800
+CORE_DEFS  += -DCORE1
+CORE_LD    += -Wl,--section-start=.data=0x800440
+else
+PM_OFFSET  ?= 0x4000
+endif
+
+ifeq ($(USE_USB_LS),1)
+DRV_SRCS   += $(SDK_DIR)/drivers/usb_ls.S
+DRV_DEFS   += -DUSB_CPB=$(USB_CPB) -DUSB_ENABLE_EP1=$(USB_ENABLE_EP1)
+endif
+
+ifeq ($(USE_USB_FS),1)
+DRV_SRCS   += $(SDK_DIR)/drivers/usb_fs.S
+DRV_DEFS   += -DUSB_RET_ON_NAK=$(USB_FS_RET_ON_NAK)
+endif
+
+ifeq ($(USE_ETH_10BASET),1)
+DRV_SRCS   += $(SDK_DIR)/drivers/eth_10baset.S
+DRV_DEFS   += -DETH_BUF_SZ=$(ETH_BUF_SZ) -DETH_NLP_OCR=$(ETH_NLP_OCR)
+endif
+
+ifeq ($(USE_MBX_PRINTF),1)
+DRV_SRCS   += $(SDK_DIR)/drivers/mbx_printf.c
+endif
+
+ifeq ($(USE_INTERRUPTS),1)
+DRV_DEFS   += -DCRT0_VECTORS
+endif
+
+TARGET  = $(BUILD_DIR)/$(APP_NAME)
+CRT0    = $(SDK_DIR)/crt/crt0.S
+ALL_SRCS= $(CRT0) $(DRV_SRCS) $(APP_SRCS)
+
+CFLAGS  = -mmcu=attiny40 -Os -Wall -Wextra -ffreestanding -nostdlib \
+          -I$(SDK_DIR)/include -I$(SDK_DIR)/drivers $(CORE_DEFS) $(CRT0_FLAGS) $(DRV_DEFS) $(APP_CFLAGS)
+LDFLAGS = -Wl,--defsym=__RODATA_PM_OFFSET__=$(PM_OFFSET) \
+          -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 $(CORE_LD)
+
+SRC_DIR  = $(ROOT_DIR)/src
+TEST_DIR = $(ROOT_DIR)/test
+
+RTL_SRCS = \
+	$(SRC_DIR)/tt_um_cpldcpu_changeling_alpha.v \
+	$(SRC_DIR)/sram_bb.v \
+	$(SRC_DIR)/rpe_clk_analog_bb.v \
+	$(SRC_DIR)/rsoc8/rtl/rcore8d.v \
+	$(SRC_DIR)/rsoc8/rtl/rdual.v \
+	$(SRC_DIR)/rsoc8/rtl/rlinecells.v \
+	$(SRC_DIR)/rsoc8/rtl/rlcports.v \
+	$(SRC_DIR)/rsoc8/rtl/revents.v \
+	$(SRC_DIR)/rsoc8/rtl/rtimers.v \
+	$(SRC_DIR)/rsoc8/rtl/rclock.v \
+	$(SRC_DIR)/rsoc8/rtl/rhost.v \
+	$(SRC_DIR)/rsoc8/rtl/rpe_top.v \
+	$(TEST_DIR)/sram_model/RM_IHPSG13_1P_1024x16_c2_bm_bist.v \
+	$(TEST_DIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
+	$(TEST_DIR)/rpe_clk_analog_model.v
+
+$(BUILD_DIR):
+	mkdir -p $@
+
+$(TARGET).elf: $(ALL_SRCS) | $(BUILD_DIR)
+	$(AVR_CC) $(CFLAGS) $(LDFLAGS) -o $@ $(ALL_SRCS)
+
+$(TARGET).bin: $(TARGET).elf
+	$(AVR_OBJCOPY) -O binary $< $@
+
+$(TARGET).hex: $(TARGET).bin
+	$(PYTHON3) -c "b=open('$<','rb').read(); b+=b'\\x00'*(len(b)%2); assert len(b)<=2048, f'Firmware {len(b)} B exceeds 2048 B code memory'; open('$@','w').write('\n'.join('%04x'%(b[i]|(b[i+1]<<8)) for i in range(0,len(b),2))+'\n')"
+
+.PHONY: hex size clean flash-1w flash-spi console-1w console-spi
+hex: $(TARGET).hex size
+
+size: $(TARGET).elf $(TARGET).bin
+	@$(AVR_SIZE) --format=avr --mcu=attiny40 $< 2>/dev/null || $(AVR_SIZE) $<
+	@echo "Binary image: $$(wc -c < $(TARGET).bin) / 2048 bytes"
+
+flash-1w: $(TARGET).hex
+	$(CHLOAD) --mode 1w --port $(PORT) --baud $(BAUD) load $<
+
+flash-spi: $(TARGET).hex
+	$(CHLOAD) --mode spi --spi-dev $(SPI_DEV) --spi-hz $(SPI_HZ) load $<
+
+console-1w:
+	$(CHLOAD) --mode 1w --port $(PORT) --baud $(BAUD) console
+
+console-spi:
+	$(CHLOAD) --mode spi --spi-dev $(SPI_DEV) --spi-hz $(SPI_HZ) console
+
+clean:
+	rm -rf build

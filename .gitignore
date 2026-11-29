@@ -11,3 +11,41 @@ test/sim_build
 test/__pycache__/
 test/results.xml
 test/gate_level_netlist.v
+
+# test & rsoc8: generated files
+src/rsoc8/build
+examples/*/build/
+test/build
+test/blocks/*/build
+test/formal/build
+__pycache__/
+*.vvp
+# LaTeX
+src/rsoc8/doc/*.aux
+src/rsoc8/doc/*.log
+src/rsoc8/doc/*.out
+src/rsoc8/doc/*.toc
+src/rsoc8/doc/*.fls
+src/rsoc8/doc/*.fdb_latexmk
+src/rsoc8/doc/*.pdf
+test/report/*.aux
+test/report/*.log
+test/report/*.out
+test/report/*.toc
+test/report/*.fls
+test/report/*.fdb_latexmk
+runs/
+tt/
+venv/
+
+# analog: extracted/build/LaTeX temp files
+analog/*.ext
+analog/*_extracted.cir
+analog/build/
+analog/*/build/
+analog/report/*.aux
+analog/report/*.log
+analog/report/*.out
+analog/report/*.fls
+analog/report/*.fdb_latexmk
+analog/report/*.toc

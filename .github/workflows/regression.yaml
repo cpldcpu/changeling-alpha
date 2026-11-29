@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
+# SPDX-License-Identifier: Apache-2.0
+name: regression
+
+# Regression of the rsoc8 verification suites (blocks against models and whole-chip firmware tests).
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'test/**'
+      - '.github/workflows/regression.yaml'
+  workflow_dispatch:
+
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+
+      - name: Install simulator and compiler
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y iverilog gcc-avr avr-libc binutils-avr
+
+      - name: Run the suites
+        shell: bash
+        run: sh test/tests/ci.sh
+
+      - name: Upload logs
+        if: success() || failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: regression-logs
+          path: test/build/ci/*.txt

@@ -1,0 +1,125 @@
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CLKSTAT}{0x0F}{R}{--}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{STRAP} & \textcolor{black!45}{--} & \texttt{MVALID} & \texttt{MDONE} & \texttt{TRIMD} & \texttt{EXTP} & \texttt{OSCRUN} & \texttt{SRC} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{STRAP} & Level of the clock source strap pin \\
+\texttt{5} & \reg{MVALID} & The last completed measurement fell inside the target window \\
+\texttt{4} & \reg{MDONE} & The last trim measurement is complete \\
+\texttt{3} & \reg{TRIMD} & Copy of \reg{CLKCTL.TRIMD}, set by whoever trimmed the oscillator \\
+\texttt{2} & \reg{EXTP} & Edges were seen on the external clock pin \\
+\texttt{1} & \reg{OSCRUN} & The internal ring oscillator is running \\
+\texttt{0} & \reg{SRC} & Active system clock source: 0 external clock, 1 internal ring oscillator \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CLKCTL}{0x3F20}{R/W, protected}{strap}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{RELAXEN} & \texttt{REFCELL} & \multicolumn{2}{c|}{\texttt{REFSEL}} & \texttt{TRIMD} & \texttt{LOOP} & \texttt{OSCEN} & \texttt{SRC} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{RELAXEN} & Enables the internal $\sim$100\,kHz relaxation oscillator (reset 0) \\
+\texttt{6} & \reg{REFCELL} & Receive cell supplying the line-cell reference event (0 or 1; reset 0) \\
+\texttt{5:4} & \reg{REFSEL} & Trim reference: 0 host link clock, 1 reference pin, 2 line cell reference event, 3 relaxation oscillator (reset 0) \\
+\texttt{3} & \reg{TRIMD} & Free status flag set by firmware/host once the oscillator has been trimmed (reset 0) \\
+\texttt{2} & \reg{LOOP} & Closed trim loop enable: after each valid measurement \reg{OSCTRIM} steps by 1 towards \reg{TRTGT} (reset 0) \\
+\texttt{1} & \reg{OSCEN} & Enables the internal ring oscillator (reset = strap). Also forced on while it is the active or requested source \\
+\texttt{0} & \reg{SRC} & Requested clock source: 0 external, 1 internal ring (reset = strap). Switchover executes once target edges are seen \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{OSCTRIM}{0x3F21}{R/W}{\texttt{0x80}}
+\vspace{2pt}
+{\small\noindent 8-bit trim value of the internal ring oscillator. A higher value gives a higher frequency\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CLKCDIV}{0x3F22}{R/W, protected}{\texttt{0x01}}
+\vspace{2pt}
+{\small\noindent Core clock divider minus one: cores advance in 1 of every $\mathtt{CDIV}+1$ source cycles (1 to 256). Value 0 is allowed only for a source clock of 30\,MHz or less\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CLKPDIV}{0x3F23}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent Peripheral clock divider minus one: peripherals advance in 1 of every $\mathtt{PDIV}+1$ source cycles (1 to 256)\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{TRINT}{0x3F24}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{MEAS} & \multicolumn{7}{c|}{\texttt{INT}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{MEAS} & Write 1 to start a single measurement against host link or reference pin and clear \reg{MDONE}. Reads 1 while waiting/running; reads 0 for line-cell reference \\
+\texttt{6:0} & \reg{INT} & Reference periods per measurement, minus one (1 to 128). Not used with a line-cell reference, which runs from one event to the next \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{TRCNTL, TRCNTH}{0x3F25, 0x3F26}{R}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent Source clock cycles counted in the last measurement; saturates at \texttt{0xFFFF}. Reading \reg{TRCNTL} latches \reg{TRCNTH} (one shared latch)\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{TRTGTL, TRTGTH}{0x3F27, 0x3F28}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent 16-bit target count corresponding to the nominal clock frequency\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{TRWIN}{0x3F29}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent Validity window in units of 64 counts ($|\mathtt{TRCNT}-\mathtt{TRTGT}| < 64\times\mathtt{TRWIN}$); 0 accepts every measurement. With a line-cell ref $>0$, events before target$-$window are ignored\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CLKOUT}{0x3F2A}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{EN} & \multicolumn{4}{c|}{\textcolor{black!45}{--}} & \multicolumn{3}{c|}{\texttt{DIV}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{EN} & Enable the divided source clock output on pin \reg{CKO} \\
+\texttt{2:0} & \reg{DIV} & Clock output divider: source clock divided by $2^{\mathtt{DIV}+1}$ (2 to 256) \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
