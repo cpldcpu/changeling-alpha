@@ -36,7 +36,7 @@
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.3pt}
 \fancyhead[L]{\small rcore8 protocol emulator: verification report}
-\fancyhead[R]{\small Issue 4, for specification draft 0.37}
+\fancyhead[R]{\small Issue 5, for specification draft 0.38}
 \fancyfoot[C]{\small\thepage}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcommand{\est}{\textsuperscript{e}}
@@ -49,16 +49,17 @@
 {\LARGE\bfseries\color{accent} rcore8 protocol emulator}\\[4pt]
 {\large Verification report}\\[8pt]
 Tim S.\ B.\ (GitHub: cpldcpu)\\[2pt]
-{\small Issue 4, 27 November 2026, for specification draft 0.37 and the repository \texttt{cpldcpu/changeling-alpha}, branch \texttt{integration}.}
+{\small Issue 5, 29 November 2026, for specification draft 0.38 and the repository \texttt{cpldcpu/changeling-alpha}, branch \texttt{integration}.}
 \end{center}
 
 \vspace{2pt}
 \noindent\fcolorbox{accent}{fillA}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
 \textbf{Summary.} All digital blocks exist as RTL and are verified against cycle-accurate Python behavioral
 models, directed testbenches, and top-level firmware in C and assembly driving independent protocol models
-(UART, SPI, I2C, WS2812, USB low-speed, and 10BASE-T). A Yosys SAT formal proof confirms the two-cycle
+(UART, SPI, I2C, WS2812, USB low-speed/full-speed, and 10BASE-T). A Yosys SAT formal proof confirms the two-cycle
 timing exception on the two-core block across all 551 checks without waivers. Physical hardening (IHP
-\texttt{ihp-sg13cmos5l}, LibreLane 3.1.0.dev4, run 45905736124) closes static timing at 60\,MHz across all
+\texttt{ihp-sg13cmos5l}, LibreLane 3.1.0.dev4, run 45905736124 on commit \texttt{cca98f4} and draft~0.38 run
+46205821333 on commit \texttt{35781d2}) closes static timing at 60\,MHz across all
 three corners with clean DRC, LVS, antenna, and Tiny Tapeout precheck, and pin-level \texttt{cocotb} tests
 pass on both RTL and the routed gate-level netlist. The custom clock macro \texttt{rpe\_clk\_analog} passes
 standalone and integrated KLayout DRC, strict-port LVS, PDN-aligned PEX simulation, and 40-seed post-layout
@@ -154,7 +155,7 @@ Line cells & 48 protocol cases vs.\ model (20 for draft 0.36 parity/9th-bit); 27
 Pins, sync, events & Firmware tests 1--3; synchroniser order with random pin edges (\texttt{tb\_sync.v}); 2nd-round \texttt{events.py} model (100 seeds, 420\,000 cycles) & Pass; 0 mismatches \\
 Timer, PWM, CRC & \texttt{timers.py} model vs.\ RTL (300 seeds, 3\,000 cycles); CRC known-answer tests across 7 polynomials; CRC on all line-cell strobes; firmware test 6 & 0 mismatches; matches reference CRCs \\
 Clocking & Directed TB (\texttt{tb\_clk.v}) with two unrelated clocks: strap start, 60 random switches, shortest phase, dividers, trim measurement, window, loop, line-cell ref, relaxation ref; 2nd-round \texttt{clkctl.py} (100 seeds, 600\,000 cycles) & Pass; shortest phase 8\,333\,ps; 0 mismatches \\
-Host link \& protection & Random halts/reads/injections (100 seeds); 1- \& 2-image SPI load; status, mailbox, halt, step, inject, break (\texttt{fwh}); firmware test 8; 2nd-round \texttt{host.py} \& \texttt{prot.py} (100 seeds each) & Pass; 0 mismatches \\
+Host link \& protection & Random halts/reads/injections (100 seeds); 1- \& 2-image SPI load; status, mailbox, halt, step, inject, break (\texttt{fwh}); firmware test 8; 2nd-round \texttt{host.py} \& \texttt{prot.py} (100 seeds each); 7-part pin-level 1-wire/SPI/\reg{HOSTCTL} suite (\texttt{tb\_host\_1w.v}); \texttt{chload\_test.py} & Pass; 0 mismatches \\
 Top-level RTL integration & All firmware tests (1--17) on \texttt{rpe\_chip}; firmware test 9 on \texttt{osc\_model.v} with strap low/high & Matches block behaviour; trim loop settles within 0.5\,\% \\
 \bottomrule
 \end{tabularx}
@@ -189,6 +190,14 @@ because one halved core cannot serve 10BASE-T full duplex). Part 15 of \texttt{t
 oscillator reference (\texttt{RELAXEN}, \texttt{REFSEL=3}): disabled measurement blocked, 4-period capture within 1.5
 counts of expected, closed-loop trim settling (158 to 170), and tracking a $+5\,\%$ reference within 1\,\%.
 \texttt{clkctl.py} passes all 100 random seeds with 0 mismatches.
+
+\subsection{Dual-mode host link, SDK, and standalone examples (draft 0.38)}
+
+\begin{itemize}
+\item \textbf{Pin-level dual-mode host link (\texttt{test/tb/tb\_host\_1w.v}):} Seven tests exercise the full \texttt{tt\_um\_cpldcpu\_changeling\_alpha} boundary: (1) 1\,Mbaud auto-baud sync (\texttt{BREAK} + \texttt{0x55}), \texttt{0x9F} Chip ID (\texttt{CA 01}), and \texttt{0x05} status; (2) 1-wire 24\,B Code~0 load and readback verify; (3) halt, instruction inject, single-step, \texttt{uo\_out[0]} GPIO reclamation via \reg{PORTC[0]} while \texttt{CS\_N=1}, and mailbox \texttt{0x07}/\texttt{0x08}/\texttt{0x0C}; (4) mid-command \texttt{BREAK} abort and 115.2\,kbaud re-sync; (5) untrimmed internal ring (\texttt{CLK\_STRAP=1}) at 230.4\,kbaud; (6) SPI coexistence (\texttt{0x9F} returning \texttt{CA 01}); and (7) CCP-protected \reg{HOSTCTL} (\texttt{0x3F5A}) rejecting unprotected writes, locking out 1-wire (\texttt{OWDIS}), locking out SPI (\texttt{SPIDIS}) while allowing 1-wire with \texttt{CS\_N=0}, and resetting both bits on \texttt{rst\_n}. All 7 subtests pass (\texttt{HOST\_1W PASS}).
+\item \textbf{Programmer CLI unit tests (\texttt{test/tests/chload\_test.py}):} Verifies \texttt{sdk/tools/chload.py} image loaders (\texttt{\$readmemh}, binary, Intel HEX), SPI and 1-wire wire frames (including $>256$\,B chunking), and live \texttt{mbx\_printf} console streaming.
+\item \textbf{Standalone SDK applications (\texttt{examples/00\_template}--\texttt{07\_rgb\_pwm}):} Pin-level simulation testbenches verify dual-mode loading and \texttt{mbx\_printf} (\texttt{00\_template}), USB Low-Speed + WS2812 (\texttt{01\_microwire}) and CDC UART (\texttt{02\_usb\_uart}), 10BASE-T Art-Net/HTTP (\texttt{03\_eth\_ws2812}, \texttt{04\_eth\_webserver}), USB 2.0 Full-Speed 12\,Mbit/s bulk across \texttt{EXT60} and SOF-trimmed crystal-less \texttt{INT60} corners (\texttt{05\_usb\_fs\_bulk}), internal ring/relaxation oscillator characterization (\texttt{06\_osc\_test}), and interrupt-driven 3-channel RGB PWM with \texttt{sleep()} (\texttt{07\_rgb\_pwm}).
+\end{itemize}
 
 \section{Protocol and system-level verification}\label{sec:protocols}
 
@@ -267,6 +276,7 @@ Die, area \& macros & 8$\times$4 Tiny Tapeout tiles ($1724.16 \times 710.64\,\mu
 Post-extraction STA & Target 60\,MHz (16.67\,ns) with \texttt{src/timing.sdc}. Setup slack: $+2.76$\,ns slow (1.08\,V, $125\,^\circ$C), $+5.62$\,ns typical, $+5.36$\,ns fast; hold slack $+0.15$\,ns (fast) \\
 Layout sign-off & 0 DRC, 0 LVS (macros black-boxed), 0 antenna, 0 slew/cap violations; Tiny Tapeout precheck pass \\
 Gate-level simulation & \texttt{gl\_test} (\texttt{test/test.py}): \path{test_load_and_uart_echo} \& \path{test_internal_osc_and_relax} pass on routed \path{gate_level_netlist.v} (zero-delay functional sim; SRAM outputs and AVR registers pre-seeded over host link to avoid 4-state X-pessimism) \\
+Draft 0.38 re-hardening & Run 46205821333 (commit \texttt{35781d2}, adding 1-wire UART host link + \reg{HOSTCTL}): \texttt{gds}, \texttt{precheck}, \texttt{gl\_test}, and \texttt{viewer} all pass \\
 \bottomrule
 \end{tabularx}
 \caption{Physical hardening and gate-level verification summary.}
@@ -382,6 +392,7 @@ Path & Content \\
 \texttt{test/blocks/dual/} & Two-core block TBs, cycle models (\texttt{rmodel.py}, \texttt{rmodel\_d.py}), lockstep \& arbitration matrix \\
 \texttt{test/blocks/linecells/} & Line-cell TBs (\texttt{tb\_lc.v}, \texttt{tb\_lc2.v}), \texttt{linecell.py} model, \texttt{lc\_test.py} \\
 \texttt{test/formal/} & Yosys SAT proof (\texttt{run.sh}, \texttt{faults.sh}, \texttt{gen\_exc.py}, \texttt{run\_exc.py}, \texttt{flat.ys}) \\
+\texttt{sdk/}, \texttt{examples/} & Unified hardware SDK (\texttt{include/}, \texttt{crt/}, \texttt{drivers/}, \texttt{mk/}, \texttt{tools/chload.py}) and standalone examples (\texttt{00\_template}--\texttt{07\_rgb\_pwm}) \\
 \texttt{test/report/} & This report (\texttt{rpe\_verification.tex/.pdf}) and \texttt{verification\_plan.md} \\
 \texttt{analog/} & \texttt{rpe\_clk\_analog} schematics, layout scripts, \texttt{results/} (PEX, MC, DRC, LVS), \texttt{report/} \\
 \bottomrule
@@ -408,23 +419,13 @@ Two-core lockstep \& arbitration matrix & \path{blocks/dual/tests/*}, \path{rmod
 Line-cell model \& multi-pair checks & \path{blocks/linecells/tests/lc_test.py}, \path{tb_lc2.v} & \path{blocks/linecells/tests/run_all.sh} \\
 Two-cycle timing exception proof & \path{formal/gen_exc.py}, \path{run_exc.py}, \path{flat.ys} & \texttt{sh} \path{test/formal/run.sh}, \path{faults.sh} \\
 Block \& host fault campaigns & \path{fault_run.py}, \path{mut_host.py}, \path{waitfault.sh} & run manually per block \\
+Host link 1-wire \& \reg{HOSTCTL} pin test & \path{tb/tb_host_1w.v}, \path{tests/chload_test.py} & \texttt{vvp} (\texttt{tb\_host\_1w.v}), \texttt{python3} \path{test/tests/chload_test.py} \\
 Analog PEX, DRC, LVS, MC & \path{analog/clk_macro/run_*sims.py} & \path{analog/results/*} \\
 \bottomrule
 \end{tabularx}
 \caption{Complete test inventory and entry commands.}
 \end{table}
 
-\textbf{Regression state (27 November 2026).} On draft~0.37 RTL, all suites in the table pass: CI regression matches
-\texttt{test/tests/expected/} (with \texttt{SHARED\_DATA} in \texttt{arbsweep.py} excluding the two testbench-data-sharing
-pairs for \texttt{sbisc\_tick}, giving 62/62 passing exact-timing checks); UART (67/67), SPI/I2C (99/99), \texttt{waitirq}
-(2\,376 runs, 0 failing), 10BASE-T (dividers 1--3 + 7 fault checks), \texttt{blocks/dual/tests/run\_arb.sh} (5\,766 matrix
-runs + sweeps, 0 failing), Tiny Tapeout \texttt{test.py} on RTL and routed netlist (run 45905736124), formal check
-(\texttt{test/formal/run.sh}: 551/551 checks, 0 violated, 0 waived; \texttt{faults.sh}: 4/4 detected), and post-layout
-analog macro checks (DRC/LVS, PDN-aligned PEX, 40-seed MC). Following relocation of the suites into \texttt{test/} on
-27 November 2026, local re-verification confirmed \texttt{cocotb} RTL (2/2), \texttt{blocks/linecells} (diff empty),
-\texttt{run\_models.sh} (diff empty), \texttt{blocks/dual} lockstep/directed/stress (0 mismatches; C subtest
-\texttt{ctest.c} skipped locally only for lack of \texttt{avr-libc}), \texttt{tb\_sync}, \texttt{tb\_clk},
-\texttt{tim\_test.py}, \texttt{waitirq.py} smoke (117/117), and \texttt{test/formal/run.sh} (551/551 under \texttt{yowasp-yosys}).
-Automation runs in \texttt{.github/workflows/}: \texttt{test.yaml}, \texttt{regression.yaml}, \texttt{gds.yaml}, and \texttt{doc.yaml}.
+\textbf{Regression state (29 November 2026).} On draft~0.38 RTL, CI \texttt{regression} (\texttt{ci.sh} with \texttt{tests/expected/} updated for SDK inline \texttt{lc\_setup} in \texttt{fw10}--\texttt{fw13}), Tiny Tapeout \texttt{cocotb} \texttt{test.py}, and \texttt{docs} pass on commit \texttt{a26b582}; full Tiny Tapeout hardening (\texttt{gds}, \texttt{precheck}, \texttt{gl\_test}, \texttt{viewer}) passes on draft~0.38 commit \texttt{35781d2} (run 46205821333). Earlier draft~0.37 long suites (UART 67/67, SPI/I2C 99/99, \texttt{waitirq} 2\,376/2\,376, 10BASE-T, \texttt{run\_arb.sh} 5\,766 matrix runs + 62/62 exact-timing checks, formal proof 551/551 + 4/4 faults under \texttt{test/formal/run.sh}, and analog macro DRC/LVS/PEX/MC) and new draft~0.38 suites (\texttt{tb\_host\_1w.v} 7/7, \texttt{chload\_test.py}, and \texttt{examples/00\_template}--\texttt{07\_rgb\_pwm}) all pass locally. Automation runs in \texttt{.github/workflows/}: \texttt{test.yaml}, \texttt{regression.yaml}, \texttt{gds.yaml}, \texttt{docs.yaml}, and \texttt{doc.yaml}.
 
 \end{document}

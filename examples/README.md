@@ -15,6 +15,7 @@ Whereas `src/rsoc8/fw/examples/` contains short API snippets targeting the inter
 | [04_eth_webserver/](04_eth_webserver/README.md) | PHY-less 10BASE-T HTTP/1.0 web server & I2C/PWM/GPIO control node (`/` HTML + `/api` JSON) | 2 (Core 0 MAC/TCP + Core 1 HTTP/I2C/PWM) | 60 MHz (`EXT60`) | Pair 0 (10BASE-T RX/TX), Hardware CRC-32, Timer 0 (`EV_OCA` 16 ms NLP), `PWM0..2`, `I2C` (`uio[4:5]`), `GPIO`, `ARB_CORE0` |
 | [05_usb_fs_bulk/](05_usb_fs_bulk/README.md) | USB 2.0 Full-Speed (12 Mbit/s) enumeration + 64-byte Bulk loopback (`VID 1209:C005`) | 1 (Core 0 only) | 60 MHz (`EXT60` / crystal-less `INT60` SOF-trimmed) | Pair 0 (USB FS `D+/D-` with `BLEN` + active-J rearm), Hardware CRC5/CRC16, optional SOF clock trim |
 | [06_osc_test/](06_osc_test/README.md) | Internal ring & ~98.6 kHz relaxation oscillator bring-up, 8-point sweep & 60 MHz lock via UART | 1 (Core 0 only) | `EXT60` + internal `osc_ring_cc` & `osc_relax` | `rpe_clk_analog` ring/relax, `TRCNT` freq counter, `CKC_LOOP`, `CLKOUT` (`uo_out[1]`), `DBG` (`uo_out[2]`), Pair 0 UART (`uio[2:3]`) |
+| [07_rgb_pwm/](07_rgb_pwm/README.md) | Interrupt-driven 3-channel RGB PWM rainbow with `sleep()` between Timer 0 & button interrupts | 1 (Core 0 only) | 60 MHz (`EXT60`) | `PWM0..2` (`uo_out[5:7]`), 16-bit Timer 0 (`VEC_OCA` ISR), pin change (`VEC_PC` on `uio[0]`), `sleep()`, `PORTC` (`uo_out[0,3,4]`) |
 
 ## Prerequisites
 

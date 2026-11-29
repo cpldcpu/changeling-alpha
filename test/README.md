@@ -28,7 +28,7 @@ sh test/tests/run_eth.sh           # 10BASE-T ARP/ping endpoint & tolerance swee
 sh test/tests/run_waitirq.sh       # interrupt during wait sweep across core dividers and arbitration modes
 ```
 
-`tests/` also contains multi-protocol stress suites (`stress_t1.py`..`stress_t4.py`), fault-injection runners (`fault_run.py`, `mut_host.py`, `waitfault.sh`), and datasheet diagram/example generators (`gen_waves.py`, `gen_lcex.py`). Firmware C/assembly sources live in `../src/rsoc8/fw/`, and generated testbench/firmware build outputs go to `test/build/`.
+`tests/` also contains multi-protocol stress suites (`stress_t1.py`..`stress_t4.py`), fault-injection runners (`fault_run.py`, `mut_host.py`, `waitfault.sh`), datasheet diagram/example generators (`gen_waves.py`, `gen_lcex.py`), the pin-level 1-wire/SPI/`HOSTCTL` host link testbench (`tb/tb_host_1w.v`), and host-tool unit tests (`tests/chload_test.py` for [`sdk/tools/chload.py`](../sdk/tools/README.md)). Firmware C/assembly sources live in `../src/rsoc8/fw/`, standalone application pin-level simulations live in [`examples/`](../examples/README.md) (`00_template`–`07_rgb_pwm`, run via `make -C examples/<app> sim`), and generated testbench/firmware build outputs go to `test/build/`.
 
 ## 3. Standalone block suites (`blocks/`)
 

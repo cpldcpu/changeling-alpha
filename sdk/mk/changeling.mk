@@ -21,6 +21,7 @@ USE_ETH_10BASET ?= 0
 ETH_BUF_SZ      ?= 592
 ETH_NLP_OCR     ?= 7500
 USE_MBX_PRINTF  ?= 0
+USE_INTERRUPTS  ?= 0
 
 AVR_CC        ?= avr-gcc
 AVR_OBJCOPY   ?= avr-objcopy
@@ -59,6 +60,10 @@ endif
 
 ifeq ($(USE_MBX_PRINTF),1)
 DRV_SRCS   += $(SDK_DIR)/drivers/mbx_printf.c
+endif
+
+ifeq ($(USE_INTERRUPTS),1)
+DRV_DEFS   += -DCRT0_VECTORS
 endif
 
 TARGET  = $(BUILD_DIR)/$(APP_NAME)

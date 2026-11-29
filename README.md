@@ -42,14 +42,14 @@
 | Path | Content |
 |---|---|
 | `src/rsoc8/` | the design: RTL (`rtl/`), firmware, headers and examples (`fw/`), area synthesis script (`syn/`), specification and datasheet (`doc/`). See [src/rsoc8/README.md](src/rsoc8/README.md) |
-| `sdk/` | shared hardware SDK: C/asm-safe headers (`include/`), freestanding `avrtiny` startup (`crt/`), and GNU Make rules (`mk/`). See [sdk/README.md](sdk/README.md) |
-| `examples/` | standalone numbered example applications (complete firmware, pin-level simulation testbench, host CLI, Makefile, and documentation), starting with [examples/01_microwire/](examples/01_microwire/README.md). See [examples/README.md](examples/README.md) |
+| `sdk/` | shared hardware SDK: C/asm-safe headers (`include/`), freestanding `avrtiny` startup (`crt/`), protocol & `mbx_printf` drivers (`drivers/`), GNU Make rules (`mk/`), and SPI/1-wire programmer [`tools/chload.py`](sdk/tools/README.md). See [sdk/README.md](sdk/README.md) |
+| `examples/` | standalone numbered example applications (`00_template/` through `07_rgb_pwm/`: firmware, pin-level SPI & 1-wire simulations, host CLIs, Makefile). See [examples/README.md](examples/README.md) |
 | `src/tt_um_cpldcpu_changeling_alpha.v`, `src/sram_bb.v`, `src/rpe_clk_analog_bb.v`, `src/timing.sdc`, `src/config.json`, `src/pdn_cfg.tcl` | Tiny Tapeout top module, SRAM blackbox, flow configuration with the three SRAM macros |
 | `librelane_plugin_sram_pdn.py`, `odb_stripes.py` | power connection of the SRAM macros, from the Tiny Tapeout CMOS5L SRAM example |
 | `info.yaml`, `docs/info.md` | Tiny Tapeout project data and project page |
 | `test/` | verification suites (`tests/`, `tb/`, `model/`, `blocks/`, `formal/`), cocotb tests through the pins (`test.py`), [verification report](test/report/rpe_verification.pdf) and [plan](test/report/verification_plan.md). See [test/README.md](test/README.md) |
 | `analog/` | clock macro `rpe_clk_analog` (ring oscillator, relaxation oscillator): schematics, layout generator, simulation results, [report](analog/report/analog_clock_report.pdf); status in [analog/HANDOVER.md](analog/HANDOVER.md) |
-| `HANDOVER.md` | [state of the repository and of the hardening](HANDOVER.md), run history, open issues, local flow |
+| `docs/hardening.md` | [hardening setup, floorplan notes, run history, and local LibreLane flow](docs/hardening.md) |
 | `.github/workflows/` | Tiny Tapeout flow (gds, precheck, gate-level test, docs, fpga), `regression` and `doc` |
 
 ## Status and known limitations

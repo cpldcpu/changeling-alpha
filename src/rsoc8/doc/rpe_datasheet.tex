@@ -75,7 +75,7 @@
 {\large Two-core 8-bit RISC microcontroller with programmable line cells for serial protocols}\\[6pt]
 {\large Preliminary datasheet}\\[8pt]
 Tim S.\ B.\ (GitHub: cpldcpu)\\[2pt]
-{\small Revision 0.5, 28 November 2026. Based on specification draft 0.37. Drafted with Claude (Anthropic).}
+{\small Revision 0.5, 29 November 2026. Based on specification draft 0.38. Drafted with Claude (Anthropic).}
 \end{center}
 
 \noindent\fcolorbox{accent}{fillA}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
@@ -1395,8 +1395,10 @@ avr-gcc -mmcu=attiny40 -Os -Wall -Ifw \
 avr-objcopy -O binary app.elf app.bin
 \end{lstlisting}
 
+For new applications, the freestanding SDK in \texttt{sdk/} provides \texttt{changeling.h} (which legacy \texttt{src/rsoc8/fw/rpe.h} now delegates to), startup code \texttt{sdk/crt/crt0.S} with optional 16-entry interrupt vectors (\texttt{USE\_INTERRUPTS=1}), opt-in \texttt{mbx\_printf} (\texttt{USE\_MBX\_PRINTF=1}), shared Make rules (\texttt{sdk/mk/changeling.mk}), and the dual-mode programmer \texttt{sdk/tools/chload.py}.
+
 Rules for code on this core: a function gets its arguments in six registers, which is three arguments of up to 16 bit, and further arguments on the stack; protected registers are
-written with \texttt{PROT\_WRITE(reg, value)}; a core waits for events with \texttt{wait\_for} and does not poll
+written with \texttt{prot\_write(REG\_*, value)} (or \texttt{PROT\_WRITE} in legacy mode); a core waits for events with \texttt{wait\_for} and does not poll
 in a loop when the other core has deadlines; large buffers are placed in the section \texttt{.noinit}.
 
 \subsection{Loading a program from the host}\label{sec:load}

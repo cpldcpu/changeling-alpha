@@ -6,6 +6,7 @@
  * Options:
  *   -DCORE1         Core 1 layout: SP = CORE1_STACK_TOP (0x043F), PM = CODE1_BASE (0x4800)
  *                   (default is Core 0: SP = CORE0_STACK_TOP 0x083F, PM = CODE0_BASE 0x4000)
+ *   -DCRT0_VECTORS  Include the 16-entry Changeling interrupt vector table (words 1..16)
  *   -DCRT0_NO_DATA  Omit initialized .data copy loop when firmware has no .data variables
  *   -DCRT0_NO_BSS   Omit .bss zeroing loop when firmware has no zero-initialized globals
  */
@@ -30,6 +31,29 @@
     .global __vectors
 __vectors:
     rjmp    __init
+#ifdef CRT0_VECTORS
+    .macro  VEC name
+    .weak   \name
+    .set    \name, __bad_interrupt
+    rjmp    \name
+    .endm
+    VEC __vector_1      ; VEC_PC   (word 1)
+    VEC __vector_2      ; VEC_CAPT (word 2)
+    VEC __vector_3      ; VEC_OCA  (word 3)
+    VEC __vector_4      ; VEC_OCB  (word 4)
+    VEC __vector_5      ; VEC_OVF  (word 5)
+    VEC __vector_6      ; VEC_MBX  (word 6)
+    VEC __vector_7      ; VEC_TRIM (word 7)
+    VEC __vector_8      ; VEC_DLY  (word 8)
+    VEC __vector_9      ; VEC_LR0  (word 9)
+    VEC __vector_10     ; VEC_LT0  (word 10)
+    VEC __vector_11     ; VEC_LR1  (word 11)
+    VEC __vector_12     ; VEC_LT1  (word 12)
+    VEC __vector_13     ; VEC_SW0  (word 13)
+    VEC __vector_14     ; VEC_SW1  (word 14)
+    VEC __vector_15     ; VEC_SW2  (word 15)
+    VEC __vector_16     ; VEC_SW3  (word 16)
+#endif
 
     .section .init2, "ax", @progbits
     .global __init
@@ -76,3 +100,10 @@ __init:
     rcall   main
 .Lhalt:
     rjmp    .Lhalt
+
+#ifdef CRT0_VECTORS
+    .section .text.__bad_interrupt, "ax", @progbits
+    .global __bad_interrupt
+__bad_interrupt:
+    reti
+#endif

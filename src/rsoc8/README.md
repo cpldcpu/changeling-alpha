@@ -8,7 +8,7 @@ instantiates `rpe_chip`, and its own macro and clock set-up.
 | Path | Content |
 |---|---|
 | `rtl/` | `rcore8d.v` core, `rdual.v` two cores with arbiter and locks, `rlinecells.v` line cells, `rlcports.v` ports and pin multiplexer, `revents.v` event flags and wait, `rtimers.v` timer, PWM and CRC unit, `rclock.v` clocking, `rhost.v` host link and protection, `rpe_top.v` chip level `rpe_chip`, `rpe_osc_stub.v` placeholder of the oscillator |
-| `fw/` | header `rpe.h`, firmware of the tests, protocol libraries, build scripts `build*.sh`, `examples/` |
+| `fw/` | compatibility header `rpe.h` (delegates to [`../../sdk/include/changeling.h`](../../sdk/include/changeling.h)), firmware of the tests, protocol libraries, build scripts `build*.sh`, `examples/` |
 | `syn/` | synthesis script for an area estimate with yosys |
 | `doc/` | LaTeX sources of specification and datasheet, generators, `pdf/` built documents, `history/` records of the development |
 
@@ -57,9 +57,9 @@ latexmk -pdf rpe_verification.tex
 The timing diagrams and settings tables in `doc/figs/` are generated from simulation logs by
 `test/tests/gen_waves.py` and `test/tests/gen_lcex.py` (see `doc/history/change_log.md`, last section).
 
-## RTL changes after specification draft 0.36 (described in draft 0.37)
+## RTL changes after specification draft 0.36 (drafts 0.37 and 0.38)
 
-The specification and the verification report describe draft 0.36. Changes made in this repository since:
+Changes made in this repository since specification draft 0.36:
 
 | Change | File | Reason |
 |---|---|---|
@@ -75,6 +75,7 @@ The specification and the verification report describe draft 0.36. Changes made 
 | Keep attribute on `state`, `ir` of the cores and on the injection registers | `rtl/rcore8d.v`, `rtl/rdual.v` | names for the timing constraints; the state encoding stays binary |
 | `RELAXEN` (bit 7 of `CLKCTL`), input `clk_slow` with synchroniser, `REFSEL` = 3, debug signal 15; second enable and second clock output at the oscillator | `rtl/rclock.v`, `rtl/rpe_top.v`, `rtl/rpe_osc_stub.v` | relaxation oscillator of the macro `rpe_clk_analog` as a reference of the trim counter (specification draft 0.37) |
 | Status `inj_busy` and `h_quiet` from the new register `jbusy` and from `jreq`, not from `jst`; `jto` changes only in cycles with the core clock enable | `rtl/rdual.v` | findings of the formal check of the timing exception (`formal/README.md`). The status stays active one enabled cycle longer after an injection |
+| Dual-mode 1-wire auto-baud open-drain UART host link (`uio[7]`, `BREAK` + `0x55`), `0x9F` chip ID (`CA 01`), `0x0C` full-duplex mailbox exchange, `miso_oe` sharing `uo_out[0]` with `PORTC[0]`, and CCP-protected `HOSTCTL` (`0x3F5A`, `OWDIS`/`SPIDIS`) | `rtl/rhost.v`, `rtl/rpe_top.v` | 1-pin host link option alongside 4-pin SPI with `uo_out[0]` output reclamation and runtime interface lockout (specification draft 0.38) |
 
 Side effect of the change of the output register: the clock output and the debug signal, whose enables belong to the clocking
 block, are no longer forced low while the core reset is set.

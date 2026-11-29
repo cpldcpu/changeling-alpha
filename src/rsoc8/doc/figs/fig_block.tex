@@ -3,7 +3,7 @@
 \begin{tikzpicture}[x=1mm,y=1mm,
   bk/.style={blk,font=\scriptsize,inner sep=2pt,align=center}]
   % host and protection
-  \node[bk,fill=fillC,minimum width=26mm,minimum height=15mm] (host) at (17,94) {\textbf{Host link}\\ SPI slave: loader,\\ halt, debug, mailbox};
+  \node[bk,fill=fillC,minimum width=26mm,minimum height=15mm] (host) at (17,94) {\textbf{Host link}\\ SPI \& 1-wire UART:\\ loader, debug, mbx};
   \node[bk,fill=fillC,minimum width=26mm,minimum height=13mm] (prot) at (17,62) {\textbf{Program}\\ \textbf{protection}\\ locks writes};
   % memories and cores
   \node[bk,fill=fillB,minimum width=28mm,minimum height=10mm] (pm0) at (52,112) {Code SRAM 0\\ 1024 x 16};
@@ -47,7 +47,7 @@
   \draw[ar,dashed] (125,83) -- (125,89.5);
   \node[lbl,anchor=west,align=left] at (127,86.2) {events, strobes};
   % pins
-  \node[bk,fill=white,minimum width=44mm,minimum height=11mm] (pins) at (136,24) {\textbf{8 pins} \reg{uio[7:0]}\\ outputs 3 to 7 shared with PWM};
+  \node[bk,fill=white,minimum width=44mm,minimum height=11mm] (pins) at (136,24) {\textbf{8 pins} \reg{uio[7:0]}\\ \reg{uo[5:7]} PWM, \reg{uo[0]} HDO/OUT0};
   \draw[dar] (pmx.south) -- (pins.north) node[midway,right,lbl]{pin function};
   \draw[ar] (pins.west) -- (111,24) -- (111,73) -- (sy.west);
   \node[lbl,anchor=south,rotate=90] at (110.3,48) {pins in};

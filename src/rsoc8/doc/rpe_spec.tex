@@ -41,7 +41,7 @@
 \fancyhf{}
 \renewcommand{\headrulewidth}{0.3pt}
 \fancyhead[L]{\small rcore8 protocol emulator: architecture specification}
-\fancyhead[R]{\small Draft 0.37}
+\fancyhead[R]{\small Draft 0.38}
 \fancyfoot[C]{\small\thepage}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcommand{\est}{\textsuperscript{e}}
@@ -60,7 +60,7 @@
 {\LARGE\bfseries\color{accent} rcore8 protocol emulator}\\[4pt]
 {\large Architecture specification for the Jane Street ASIC competition entry}\\[8pt]
 Tim S.\ B.\ (GitHub: cpldcpu)\\[2pt]
-{\small Draft 0.37, 25 November 2026. Drafted with Claude (Anthropic) from a design discussion.}
+{\small Draft 0.38, 29 November 2026. Drafted with Claude (Anthropic) from a design discussion.}
 \end{center}
 
 \vspace{2pt}
@@ -2658,7 +2658,7 @@ All configuration: line cell setup, clocking, timer and PWM setup, CRC, arbitrat
 \item In C a configuration register is a fixed address behind a volatile pointer.
 \end{itemize}
 
-The fast tier uses 35 of its 64 addresses and the configuration page 93 of 256. Section~\ref{sec:map} lists
+The fast tier uses 35 of its 64 addresses and the configuration page 94 of 256. Section~\ref{sec:map} lists
 every register with its address, bits and reset value.
 
 \subsection{Line cell addresses and owners}
@@ -3503,12 +3503,7 @@ write the program and the initial data; control command to release the core rese
 
 \subsection{Implementation and verification}\label{sec:hostver}
 
-\texttt{rhost.v} contains the SPI slave, the command decoder, the control and status bits, the mailbox and the
-core reset. \texttt{rprot} in the same file contains \reg{PMCR}, \reg{PMLIM} and the write enables of the code
-memories. The two-core block \texttt{rdual} has a host port in front of the three memories and the register
-bus, the re-read of rule L6, and the sequencer for inject, execute and step. The core has one new input, which
-holds the interrupt delay and the unlock window during an injected instruction, and one new output, which marks
-the start of an instruction.
+\texttt{rhost.v} contains the SPI slave, the 1-wire auto-baud open-drain UART transport on \texttt{uio[7]}, the shared command decoder (\texttt{0x02}--\texttt{0x0A}, \texttt{0x0C} mailbox exchange, \texttt{0x9F} chip ID), the CCP-protected \reg{HOSTCTL} disable bits (\reg{OWDIS}/\reg{SPIDIS}), \reg{miso\_oe} output gating for \texttt{uo\_out[0]}, the control/status bits, the mailbox and the core reset. \texttt{rprot} in the same file contains \reg{PMCR}, \reg{PMLIM} and the write enables of the code memories. The two-core block \texttt{rdual} has a host port in front of the three memories and the register bus, the re-read of rule L6, and the sequencer for inject, execute and step. The core has one new input, which holds the interrupt delay and the unlock window during an injected instruction, and one new output, which marks the start of an instruction.
 
 \begin{table}[H]
 \centering\small
@@ -3521,6 +3516,7 @@ Program of one core, and of two cores, written through the SPI pins by a host mo
 Host test with a firmware that counts in the data memory and echoes the mailbox: status; refused access with error bit; mailbox; halt; data memory and code memory read; data memory write; register read and write including a protected register; six steps with a new program counter each, sixty steps after which the counter has advanced; injection that saves a register, loads and stores a value and restores the register; break point in a function, original word restored, execute \texttt{RJMP .-2}, continue; status of core 1; interrupt enable mask of core 1 written and read, that of core 0 unchanged; refused injection & pass, also with the cores enabled every third cycle \\
 Firmware test 8, program protection: store without write enable, with \reg{PWE}, to the other memory without and with \reg{XWE}, below and above \reg{PMLIM}, with \reg{LOCK}; \reg{LOCK} cannot be cleared; register write without unlock & pass \\
 32 faults inserted into host link, program protection, host port and sequencer & all detected: 23 at once by the system tests, 4 after three added checks, 5 by the random test with host stimulus, two of these after the test was extended \\
+Pin-level dual-mode host link test (\texttt{test/tb/tb\_host\_1w.v}): 1\,Mbaud auto-baud, \texttt{0x9F}/\texttt{0x05}, Code 0 write/verify, halt/inject/step, \texttt{uo\_out[0]} reclaim, \texttt{0x07}/\texttt{0x08}/\texttt{0x0C} mailbox, mid-command \texttt{BREAK} + 115.2\,kbaud re-sync, untrimmed internal ring @ 230.4\,kbaud, SPI coexistence, and CCP-protected \reg{HOSTCTL} (\texttt{OWDIS}/\texttt{SPIDIS}) lockout + reset recovery & all 7 subtests pass (\texttt{HOST\_1W PASS}) \\
 \bottomrule
 \end{tabularx}
 \caption{Verification of host link, host access and program protection.}
