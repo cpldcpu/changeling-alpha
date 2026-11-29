@@ -78,9 +78,9 @@ module tb_host_1w;
                 tmo = tmo + 1;
             end
             if (ow_bus !== 1'b0) begin
-                $display("FAIL: 1-wire RX timeout at %0t (ow_st=%0d ow_bit=%0d ow_slot=%0d cmd=%02x ow_sh=%02x)",
+                $display("FAIL: 1-wire RX timeout at %0t (ow_st=%0d ow_bit=%0d slot=%0d cmd=%02x ow_sh=%02x)",
                          $time, user_project.chip.u.host.ow_st, user_project.chip.u.host.ow_bit,
-                         user_project.chip.u.host.ow_slot, user_project.chip.u.host.cmd,
+                         user_project.chip.u.host.slot, user_project.chip.u.host.cmd,
                          user_project.chip.u.host.ow_sh);
                 $fatal(1);
             end

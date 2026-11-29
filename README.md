@@ -35,6 +35,7 @@
 | [Changeling-alpha datasheet](src/rsoc8/doc/pdf/rpe_datasheet.pdf) | user documentation: blocks, instruction set, registers, examples |
 | [Verification report](test/report/rpe_verification.pdf) | methods, results, location of every test |
 | [Architecture specification](src/rsoc8/doc/pdf/rpe_spec.pdf) | rules, design decisions, review history |
+| [Design & die-size report](docs/report/rpe_design_report.pdf) | implementation summary, Yosys block area breakdown, Tiny Tapeout & standalone ASIC die estimates |
 | [Tiny Tapeout project page](docs/info.md) | short description, how to test, external hardware |
 
 ## Repository map
@@ -50,6 +51,7 @@
 | `test/` | verification suites (`tests/`, `tb/`, `model/`, `blocks/`, `formal/`), cocotb tests through the pins (`test.py`), [verification report](test/report/rpe_verification.pdf) and [plan](test/report/verification_plan.md). See [test/README.md](test/README.md) |
 | `analog/` | clock macro `rpe_clk_analog` (ring oscillator, relaxation oscillator): schematics, layout generator, simulation results, [report](analog/report/analog_clock_report.pdf); status in [analog/HANDOVER.md](analog/HANDOVER.md) |
 | `docs/hardening.md` | [hardening setup, floorplan notes, run history, and local LibreLane flow](docs/hardening.md) |
+| `docs/report/` | [design & die-size estimation report](docs/report/rpe_design_report.pdf) (LaTeX source and PDF) |
 | `.github/workflows/` | Tiny Tapeout flow (gds, precheck, gate-level test, docs, fpga), `regression` and `doc` |
 
 ## Status and known limitations

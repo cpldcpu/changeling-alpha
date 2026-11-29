@@ -9,6 +9,7 @@ on:
     paths:
       - 'src/rsoc8/doc/**'
       - 'test/report/rpe_verification.tex'
+      - 'docs/report/rpe_design_report.tex'
       - '.github/workflows/doc.yaml'
   workflow_dispatch:
 
@@ -30,6 +31,7 @@ jobs:
         run: |
           (cd src/rsoc8/doc && latexmk -pdf -interaction=nonstopmode -halt-on-error rpe_spec.tex rpe_datasheet.tex)
           (cd test/report && latexmk -pdf -interaction=nonstopmode -halt-on-error rpe_verification.tex)
+          (cd docs/report && latexmk -pdf -interaction=nonstopmode -halt-on-error rpe_design_report.tex)
 
       - name: Upload PDFs
         uses: actions/upload-artifact@v7
@@ -39,3 +41,4 @@ jobs:
             src/rsoc8/doc/rpe_spec.pdf
             src/rsoc8/doc/rpe_datasheet.pdf
             test/report/rpe_verification.pdf
+            docs/report/rpe_design_report.pdf
