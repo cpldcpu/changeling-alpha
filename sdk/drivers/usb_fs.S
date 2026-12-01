@@ -418,6 +418,9 @@ usb_fs_copy_crc16:
     breq    2f
 1:  ld      r16, Z+
     st      X+, r16
+#ifdef CHANGELING_ALPHA_LITE
+    nop
+#endif
     out     CRCIN, r16
     dec     r20
     brne    1b

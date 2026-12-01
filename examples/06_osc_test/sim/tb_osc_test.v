@@ -34,10 +34,27 @@ module tb_osc_test;
         .rst_n  (rst_n)
     );
 
-    // 60.000 MHz external clock (period = 16.666 ns)
+`ifdef CHANGELING_ALPHA_LITE
+    localparam real    CLK_HALF_NS    = 16.667; // 30.000 MHz
+    localparam integer RELAX_MIN      = 9680;
+    localparam integer RELAX_MAX      = 9790;
+    localparam integer LOCK_MIN       = 2384;
+    localparam integer LOCK_MAX       = 2416;
+    localparam real    CLKOUT_MIN_MHZ = 29.60;
+    localparam real    CLKOUT_MAX_MHZ = 30.40;
+`else
+    localparam real    CLK_HALF_NS    = 8.333;  // 60.000 MHz
+    localparam integer RELAX_MIN      = 19400;
+    localparam integer RELAX_MAX      = 19550;
+    localparam integer LOCK_MIN       = 4784;
+    localparam integer LOCK_MAX       = 4816;
+    localparam real    CLKOUT_MIN_MHZ = 59.60;
+    localparam real    CLKOUT_MAX_MHZ = 60.40;
+`endif
+
     initial begin
         clk = 1'b0;
-        forever #8.333 clk = ~clk;
+        forever #(CLK_HALF_NS) clk = ~clk;
     end
 
     // 100.000 kHz reference pulse on ui_in[4] (period = 10,000 ns)
@@ -245,9 +262,9 @@ module tb_osc_test;
             $fatal(1);
         end
 
-        // 1. Check relaxation oscillator count (~19472 for 32 periods of 98.604 kHz @ 60 MHz)
-        if (relax_cnt < 19400 || relax_cnt > 19550) begin
-            $display("FAIL: bad RELAX=%0d (expected ~19472)", relax_cnt);
+        // 1. Check relaxation oscillator count (~98.604 kHz for 32 periods)
+        if (relax_cnt < RELAX_MIN || relax_cnt > RELAX_MAX) begin
+            $display("FAIL: bad RELAX=%0d (expected %0d..%0d)", relax_cnt, RELAX_MIN, RELAX_MAX);
             $fatal(1);
         end
 
@@ -263,8 +280,8 @@ module tb_osc_test;
             end
         end
 
-        // 3. Check BOTH= reported and hardware LOOP lock to 60.00 MHz (|C - 4800| <= 16)
-        if (both_cnt <= 0 || lock_c < 4784 || lock_c > 4816) begin
+        // 3. Check BOTH= reported and hardware LOOP lock
+        if (both_cnt <= 0 || lock_c < LOCK_MIN || lock_c > LOCK_MAX) begin
             $display("FAIL: bad BOTH=%0d or LOCK T=%0d C=%0d", both_cnt, lock_t, lock_c);
             $fatal(1);
         end
@@ -273,8 +290,9 @@ module tb_osc_test;
         @(posedge uo_out[1]); t0 = $realtime;
         repeat (4) @(posedge uo_out[1]); t1 = $realtime;
         clkout_mhz = (4.0 * 16.0 * 1000.0) / (t1 - t0);
-        if (clkout_mhz < 59.60 || clkout_mhz > 60.40) begin
-            $display("FAIL: CLKOUT f_clk=%.3f MHz out of 60.00 +/-0.40 MHz", clkout_mhz);
+        if (clkout_mhz < CLKOUT_MIN_MHZ || clkout_mhz > CLKOUT_MAX_MHZ) begin
+            $display("FAIL: CLKOUT f_clk=%.3f MHz out of [%.2f, %.2f] MHz",
+                     clkout_mhz, CLKOUT_MIN_MHZ, CLKOUT_MAX_MHZ);
             $fatal(1);
         end
 

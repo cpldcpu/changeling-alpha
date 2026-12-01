@@ -158,7 +158,9 @@ module tb_microwire;
             host_stop;
 
             // Touch unused SRAM banks once (deterministic 2-state outputs)
+`ifndef CHANGELING_ALPHA_LITE
             host_write_word(16'h4800, 16'h0000);
+`endif
             host_write_word(16'h0100, 16'h0000);
             $display("[SIM] Loaded %0d code words (%0d bytes) from %0s", nwords, nwords * 2, fw_path);
         end

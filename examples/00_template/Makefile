@@ -24,7 +24,7 @@ SIM_BIN = $(BUILD_DIR)/tb_template.vvp
 .PHONY: sim sim-spi sim-1w
 
 $(SIM_BIN): $(SIM_DIR)/tb_template.v $(RTL_SRCS) | $(BUILD_DIR)
-	$(IVERILOG) -g2005 -DFUNCTIONAL -DSIM -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_template.v
+	$(IVERILOG) -g2005 -DFUNCTIONAL -DSIM $(SIM_DEFS) -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_template.v
 
 sim: $(TARGET).hex $(SIM_BIN)
 	$(VVP) $(SIM_BIN) +fw=$(TARGET).hex +mode=spi

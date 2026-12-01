@@ -73,11 +73,14 @@ extern uint8_t ep1_out_ok;
 extern uint8_t ep1_out_crc;
 #endif
 
-/* Pre-arm SYNC byte and configure Pair 0 turnaround timer capture. */
+void usb_ls_crc_tok_init(void);
+
+/* Pre-arm SYNC byte, configure Pair 0 turnaround timer capture, and arm token CRC-5. */
 static inline void usb_ls_init_timer(void) {
     LT0DATA = 0x80;
     TCR     = (uint8_t)(TCR_RUN | TCR_PS(USB_TPS));
     TCAP    = (uint8_t)(TCAP_SRC_REF | TCAP_PIN(0));
+    usb_ls_crc_tok_init();
 }
 
 #endif /* !__ASSEMBLER__ */

@@ -11,10 +11,12 @@
 # Optional:
 #   APP_CFLAGS, CORE=0|1, CRT0_FLAGS
 
+ARCH          ?= alpha-lite
 CORE          ?= 0
 USE_USB_LS    ?= 0
 USB_CPB       ?= 8
 USB_ENABLE_EP1?= 0
+USB_RET_ON_NAK ?= 0
 USE_USB_FS    ?= 0
 USB_FS_RET_ON_NAK ?= 0
 USE_ETH_10BASET ?= 0
@@ -35,6 +37,21 @@ BAUD          ?= 115200
 SPI_DEV       ?= 0,0
 SPI_HZ        ?= 1000000
 
+ifeq ($(ARCH),alpha-lite)
+ARCH_DEFS      = -DCHANGELING_ALPHA_LITE
+SIM_DEFS       = -DCHANGELING_ALPHA_LITE
+# Default .data/.bss at 0x0040 maps to unified SRAM 0x800..0xFFF; keep code <= 2048 B unless .data is relocated.
+MAX_CODE_BYTES ?= 2048
+SRAM_MOD_NAME  = RM_IHPSG13_1P_1024x32_c2_bm_bist
+CORE_TOP_RTL   = $(SRC_DIR)/rsoc8/rtl/rsingle.v
+else
+ARCH_DEFS      = -DCHANGELING_ALPHA
+SIM_DEFS       = -DCHANGELING_ALPHA
+MAX_CODE_BYTES ?= 2048
+SRAM_MOD_NAME  = RM_IHPSG13_1P_1024x16_c2_bm_bist
+CORE_TOP_RTL   = $(SRC_DIR)/rsoc8/rtl/rdual.v
+endif
+
 ifeq ($(CORE),1)
 PM_OFFSET  ?= 0x4800
 CORE_DEFS  += -DCORE1
@@ -45,7 +62,7 @@ endif
 
 ifeq ($(USE_USB_LS),1)
 DRV_SRCS   += $(SDK_DIR)/drivers/usb_ls.S
-DRV_DEFS   += -DUSB_CPB=$(USB_CPB) -DUSB_ENABLE_EP1=$(USB_ENABLE_EP1)
+DRV_DEFS   += -DUSB_CPB=$(USB_CPB) -DUSB_ENABLE_EP1=$(USB_ENABLE_EP1) -DUSB_RET_ON_NAK=$(USB_RET_ON_NAK)
 endif
 
 ifeq ($(USE_USB_FS),1)
@@ -71,7 +88,7 @@ CRT0    = $(SDK_DIR)/crt/crt0.S
 ALL_SRCS= $(CRT0) $(DRV_SRCS) $(APP_SRCS)
 
 CFLAGS  = -mmcu=attiny40 -Os -Wall -Wextra -ffreestanding -nostdlib \
-          -I$(SDK_DIR)/include -I$(SDK_DIR)/drivers $(CORE_DEFS) $(CRT0_FLAGS) $(DRV_DEFS) $(APP_CFLAGS)
+          -I$(SDK_DIR)/include -I$(SDK_DIR)/drivers $(ARCH_DEFS) $(CORE_DEFS) $(CRT0_FLAGS) $(DRV_DEFS) $(APP_CFLAGS)
 LDFLAGS = -Wl,--defsym=__RODATA_PM_OFFSET__=$(PM_OFFSET) \
           -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 $(CORE_LD)
 
@@ -83,7 +100,7 @@ RTL_SRCS = \
 	$(SRC_DIR)/sram_bb.v \
 	$(SRC_DIR)/rpe_clk_analog_bb.v \
 	$(SRC_DIR)/rsoc8/rtl/rcore8d.v \
-	$(SRC_DIR)/rsoc8/rtl/rsingle.v \
+	$(CORE_TOP_RTL) \
 	$(SRC_DIR)/rsoc8/rtl/rlinecells.v \
 	$(SRC_DIR)/rsoc8/rtl/rlcports.v \
 	$(SRC_DIR)/rsoc8/rtl/revents.v \
@@ -91,7 +108,7 @@ RTL_SRCS = \
 	$(SRC_DIR)/rsoc8/rtl/rclock.v \
 	$(SRC_DIR)/rsoc8/rtl/rhost.v \
 	$(SRC_DIR)/rsoc8/rtl/rpe_top.v \
-	$(TEST_DIR)/sram_model/RM_IHPSG13_1P_1024x32_c2_bm_bist.v \
+	$(TEST_DIR)/sram_model/$(SRAM_MOD_NAME).v \
 	$(TEST_DIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
 	$(TEST_DIR)/rpe_clk_analog_model.v
 
@@ -105,14 +122,14 @@ $(TARGET).bin: $(TARGET).elf
 	$(AVR_OBJCOPY) -O binary $< $@
 
 $(TARGET).hex: $(TARGET).bin
-	$(PYTHON3) -c "b=open('$<','rb').read(); b+=b'\\x00'*(len(b)%2); assert len(b)<=4096, f'Firmware {len(b)} B exceeds 4096 B code memory'; open('$@','w').write('\n'.join('%04x'%(b[i]|(b[i+1]<<8)) for i in range(0,len(b),2))+'\n')"
+	$(PYTHON3) -c "b=open('$<','rb').read(); b+=b'\\x00'*(len(b)%2); assert len(b)<=$(MAX_CODE_BYTES), f'Firmware {len(b)} B exceeds $(MAX_CODE_BYTES) B code memory'; open('$@','w').write('\n'.join('%04x'%(b[i]|(b[i+1]<<8)) for i in range(0,len(b),2))+'\n')"
 
 .PHONY: hex size clean flash-1w flash-spi console-1w console-spi
 hex: $(TARGET).hex size
 
 size: $(TARGET).elf $(TARGET).bin
 	@$(AVR_SIZE) --format=avr --mcu=attiny40 $< 2>/dev/null || $(AVR_SIZE) $<
-	@echo "Binary image: $$(wc -c < $(TARGET).bin) / 2048 bytes"
+	@echo "Binary image: $$(wc -c < $(TARGET).bin) / $(MAX_CODE_BYTES) bytes"
 
 flash-1w: $(TARGET).hex
 	$(CHLOAD) --mode 1w --port $(PORT) --baud $(BAUD) load $<

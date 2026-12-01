@@ -20,7 +20,9 @@ static uint8_t ws_buf[WS_MAX_PIXELS * 3];
 
 static const uint8_t cfg_usb_r0[LC_NREG] = LC_USB_RX(0, 1, USB_CPB);
 static const uint8_t cfg_usb_t0[LC_NREG] = LC_USB_TX(0, 1, USB_CPB);
+#ifndef CHANGELING_ALPHA_LITE
 static const uint8_t cfg_ws_t1[LC_NREG]  = LC_WS2812_TX(2, 9, 15, 5);
+#endif
 
 static __attribute__((noinline)) void init_lc(uint8_t cell, const uint8_t *cfg) {
     lc_setup(cell, cfg);
@@ -32,7 +34,11 @@ static inline void ws2812_flush(uint8_t pin, uint8_t cnt) {
 
     if ((uint8_t)(pin - 2u) > 5u)
         pin = 2u;
+#ifdef CHANGELING_ALPHA_LITE
+    LC_REG(LC_LITE, LL_PIN) = (uint8_t)LLP_OUTSEL(pin);
+#else
     LC_REG(LC_T1, LC_OUT) = (uint8_t)(LCO_OUTSEL(pin) | LCO_OUTEN);
+#endif
 
     const uint8_t *p = ws_buf;
     const uint8_t *end = p + cnt;
@@ -60,10 +66,14 @@ int main(void) {
     clk_use_ext(0, 0);                  /* 12 MHz / 1 = 12 MHz */
 #endif
 
+#ifndef CHANGELING_ALPHA_LITE
     lc_set_owner(0);                    /* Core 0 owns Pair 0 (USB) and Pair 1 (WS2812) */
+    init_lc(LC_T1, cfg_ws_t1);
+#else
+    lc_lite_ws2812_init(2u, 9u, 15u, 5u);
+#endif
     init_lc(LC_R0, cfg_usb_r0);
     init_lc(LC_T0, cfg_usb_t0);
-    init_lc(LC_T1, cfg_ws_t1);
     usb_ls_init_timer();
 
 #if defined(CLK_INT36)

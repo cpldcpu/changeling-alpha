@@ -70,15 +70,15 @@ module tb_usb_fs_bulk;
         begin host_start; host_byte(8'h06, dummy); host_byte(word[15:8], dummy); host_byte(word[7:0], dummy); host_stop; end
     endtask
 
-    reg [15:0] fw0_mem [0:1023];
+    reg [15:0] fw0_mem [0:2047];
     task load_hex0(input [8*256-1:0] path);
         integer idx, nwords;
         reg [7:0] dummy;
         begin
-            for (idx = 0; idx < 1024; idx = idx + 1) fw0_mem[idx] = 16'hxxxx;
+            for (idx = 0; idx < 2048; idx = idx + 1) fw0_mem[idx] = 16'hxxxx;
             $readmemh(path, fw0_mem);
             nwords = 0;
-            while (nwords < 1024 && fw0_mem[nwords] !== 16'hxxxx) nwords = nwords + 1;
+            while (nwords < 2048 && fw0_mem[nwords] !== 16'hxxxx) nwords = nwords + 1;
             $display("[SIM] Loaded Core 0: %0d words (%0d bytes)", nwords, nwords * 2);
             host_start;
             host_byte(8'h02, dummy);

@@ -11,8 +11,14 @@
 
 #include <changeling.h>
 
+#ifdef CHANGELING_ALPHA_LITE
+/* 30.000 MHz ext -> 30 MHz periph; PRE=1, B=130 -> 260 cyc/bit = 115,385 bps. */
+static const uint8_t cfg_uart_rx[LC_NREG] = LC_UART_RX(2, 1, 195, 130);
+static const uint8_t cfg_uart_tx[LC_NREG] = LC_UART_TX(3, 1, 130);
+#else
 static const uint8_t cfg_uart_rx[LC_NREG] = LC_UART_RX(2, 0, 156, 104);
 static const uint8_t cfg_uart_tx[LC_NREG] = LC_UART_TX(3, 0, 104);
+#endif
 
 static const uint8_t trim_table[8] = { 0u, 32u, 64u, 96u, 128u, 160u, 201u, 255u };
 
@@ -89,7 +95,11 @@ static void print_tc(const char *prefix, uint8_t trim, uint16_t cnt) {
 }
 
 static uint16_t run_hw_loop_lock(uint16_t target) {
+#ifdef CHANGELING_ALPHA_LITE
+    OSCTRIM = 96u;
+#else
     OSCTRIM = 180u;
+#endif
     TRTGT   = target;
     TRWIN   = 0u;
     uart_tx_flush();
@@ -117,7 +127,11 @@ static uint16_t run_hw_loop_lock(uint16_t target) {
 }
 
 int main(void) {
+#ifdef CHANGELING_ALPHA_LITE
+    clk_use_ext(0u, 0u);                /* 30 MHz ext -> 30 MHz core & periph */
+#else
     clk_use_ext(1u, 4u);                /* 60 MHz ext -> 30 MHz core, 12 MHz periph */
+#endif
     relax_on = 0u;
 
     lc_setup(LC_R0, cfg_uart_rx);
@@ -156,8 +170,12 @@ int main(void) {
     uart_put_u16(both_cnt);
     uart_puts("\r\n");
 
-    /* 5. Hardware closed-loop auto-trim to 60.00 MHz (8 periods * 10 us * 60 MHz = 4800) */
+    /* 5. Hardware closed-loop auto-trim (60 MHz on alpha, 30 MHz on alpha-lite) */
+#ifdef CHANGELING_ALPHA_LITE
+    uint16_t target = (ref_mode == CKC_REF_PIN) ? 2400u : (uint16_t)(relax_cnt >> 2);
+#else
     uint16_t target = (ref_mode == CKC_REF_PIN) ? 4800u : (uint16_t)(relax_cnt >> 2);
+#endif
     uint16_t lock_cnt = run_hw_loop_lock(target);
     print_tc("LOCK ", OSCTRIM, lock_cnt);
     uart_puts("READY\r\n");

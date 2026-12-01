@@ -12,6 +12,7 @@
 #   CLK_MODE=EXT60           : 60 MHz external clock (CLKCDIV=4, CLKPDIV=4)
 #   CLK_MODE=INT36           : 36 MHz internal ring osc trimmed by USB Keep-Alive (CLKCDIV=2, CLKPDIV=2)
 
+ARCH     ?= alpha-lite
 CLK_MODE ?= EXT12
 OSC_ERR  ?= 1.0
 KA       ?= 22
@@ -27,9 +28,17 @@ APP_NAME       = core0
 USE_USB_LS     = 1
 USB_CPB        = 8
 USB_ENABLE_EP1 = 1
-APP_SRCS       = $(FW_DIR)/main_c0.c
 CRT0_FLAGS     = -DCRT0_NO_DATA
 APP_CFLAGS     = -DCLK_$(CLK_MODE) -Ifirmware
+
+ifeq ($(ARCH),alpha-lite)
+APP_SRCS       = $(FW_DIR)/uart_isr.S $(FW_DIR)/main_c0.c
+USE_INTERRUPTS = 1
+USB_RET_ON_NAK = 1
+APP_CFLAGS    += -DUSB_MASK_IERH=0x08
+else
+APP_SRCS       = $(FW_DIR)/main_c0.c
+endif
 
 all: hex
 
@@ -60,6 +69,14 @@ $(CORE1_TARGET).hex: $(CORE1_TARGET).bin
 
 desc: $(FW_DIR)/uart_desc.h
 
+ifeq ($(ARCH),alpha-lite)
+hex: $(TARGET).hex sizes
+
+sizes: $(TARGET).elf $(TARGET).bin
+	@echo "=== Single-core $(ARCH) ($(CLK_MODE)) ==="
+	@$(AVR_SIZE) --format=avr --mcu=attiny40 $(TARGET).elf 2>/dev/null || $(AVR_SIZE) $(TARGET).elf
+	@echo "Binary image: $$(wc -c < $(TARGET).bin) / $(MAX_CODE_BYTES) bytes"
+else
 hex: $(TARGET).hex $(CORE1_TARGET).hex sizes
 
 sizes: $(TARGET).elf $(TARGET).bin $(CORE1_TARGET).elf $(CORE1_TARGET).bin
@@ -69,18 +86,24 @@ sizes: $(TARGET).elf $(TARGET).bin $(CORE1_TARGET).elf $(CORE1_TARGET).bin
 	@echo "=== Core 1 ($(CLK_MODE)) ==="
 	@$(AVR_SIZE) --format=avr --mcu=attiny40 $(CORE1_TARGET).elf 2>/dev/null || $(AVR_SIZE) $(CORE1_TARGET).elf
 	@echo "Core 1 binary: $$(wc -c < $(CORE1_TARGET).bin) / 2048 bytes"
+endif
 
 SIM_BIN = $(BUILD_DIR)/tb_usb_uart.vvp
 
 $(SIM_BIN): $(SIM_DIR)/tb_usb_uart.v $(RTL_SRCS) | $(BUILD_DIR)
-	$(IVERILOG) -DFUNCTIONAL -DSIM -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_usb_uart.v
+	$(IVERILOG) -DFUNCTIONAL -DSIM $(SIM_DEFS) -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_usb_uart.v
 
+ifeq ($(ARCH),alpha-lite)
+sim: $(TARGET).hex $(SIM_BIN)
+	$(VVP) $(SIM_BIN) +fw0=$(TARGET).hex +clk_mode=$(CLK_MODE) +oscerr=$(OSC_ERR) +ka=$(KA)
+else
 sim: $(TARGET).hex $(CORE1_TARGET).hex $(SIM_BIN)
 	$(VVP) $(SIM_BIN) +fw0=$(TARGET).hex +fw1=$(CORE1_TARGET).hex +clk_mode=$(CLK_MODE) +oscerr=$(OSC_ERR) +ka=$(KA)
+endif
 
 sim-all:
-	$(MAKE) sim CLK_MODE=EXT12
-	$(MAKE) sim CLK_MODE=EXT60
-	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=1.0 KA=4
-	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=0.90 KA=22
-	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=1.10 KA=22
+	$(MAKE) sim CLK_MODE=EXT12 ARCH=$(ARCH)
+	$(MAKE) sim CLK_MODE=EXT60 ARCH=$(ARCH)
+	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=1.0 KA=4 ARCH=$(ARCH)
+	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=0.90 KA=22 ARCH=$(ARCH)
+	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=1.10 KA=22 ARCH=$(ARCH)

@@ -34,17 +34,17 @@ SIM_BIN = build/sim/tb_rgb_pwm.vvp
 
 $(SIM_BIN): $(SIM_DIR)/tb_rgb_pwm.v $(RTL_SRCS)
 	mkdir -p $(dir $@)
-	$(IVERILOG) -g2005 -DFUNCTIONAL -DSIM -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_rgb_pwm.v
+	$(IVERILOG) -g2005 -DFUNCTIONAL -DSIM $(SIM_DEFS) -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_rgb_pwm.v
 
 sim: $(SIM_BIN)
-	$(MAKE) hex SIM_FAST=1
+	$(MAKE) hex SIM_FAST=1 ARCH=$(ARCH)
 	$(VVP) $(SIM_BIN) +fw=build/sim/rgb_pwm.hex +mode=spi
 	$(VVP) $(SIM_BIN) +fw=build/sim/rgb_pwm.hex +mode=1w
 
 sim-spi: $(SIM_BIN)
-	$(MAKE) hex SIM_FAST=1
+	$(MAKE) hex SIM_FAST=1 ARCH=$(ARCH)
 	$(VVP) $(SIM_BIN) +fw=build/sim/rgb_pwm.hex +mode=spi
 
 sim-1w: $(SIM_BIN)
-	$(MAKE) hex SIM_FAST=1
+	$(MAKE) hex SIM_FAST=1 ARCH=$(ARCH)
 	$(VVP) $(SIM_BIN) +fw=build/sim/rgb_pwm.hex +mode=1w

@@ -25,9 +25,14 @@
 #define TIM_OCRA    1023u        /* 1024 clocks (16 PWM periods) per interrupt */
 #else
 #define PWM_MAX     255u
+#ifdef CHANGELING_ALPHA_LITE
+#define PWM_PS_CFG  PWMC_PS(3)   /* /8 prescaler -> 30 MHz / (8 * 255) = 14.7 kHz PWM */
+#define TIM_PS_CFG  TCR_PS(5)    /* /32 prescaler -> 937.5 kHz timer clock */
+#else
 #define PWM_PS_CFG  PWMC_PS(4)   /* /16 prescaler -> 60 MHz / (16 * 255) = 14.7 kHz PWM */
-#define STEP_INC    1u           /* 255 steps per sector -> 765 ticks (7.65 s) full cycle */
 #define TIM_PS_CFG  TCR_PS(6)    /* /64 prescaler -> 937.5 kHz timer clock */
+#endif
+#define STEP_INC    1u           /* 255 steps per sector -> 765 ticks (7.65 s) full cycle */
 #define TIM_OCRA    9374u        /* 9375 ticks -> 100 Hz (10 ms) color update interrupt */
 #endif
 

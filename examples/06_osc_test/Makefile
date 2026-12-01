@@ -25,12 +25,12 @@ SIM_BIN = $(BUILD_DIR)/tb_osc_test.vvp
 .PHONY: sim sim-all
 
 $(SIM_BIN): $(SIM_DIR)/tb_osc_test.v $(RTL_SRCS) | $(BUILD_DIR)
-	$(IVERILOG) -g2005 -DFUNCTIONAL -DSIM -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_osc_test.v
+	$(IVERILOG) -g2005 -DFUNCTIONAL -DSIM $(SIM_DEFS) -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_osc_test.v
 
 sim: $(TARGET).hex $(SIM_BIN)
 	$(VVP) $(SIM_BIN) +oscerr=$(OSC_ERR)
 
 sim-all:
-	$(MAKE) sim OSC_ERR=1.00
-	$(MAKE) sim OSC_ERR=0.90
-	$(MAKE) sim OSC_ERR=1.10
+	$(MAKE) sim OSC_ERR=1.00 ARCH=$(ARCH)
+	$(MAKE) sim OSC_ERR=0.90 ARCH=$(ARCH)
+	$(MAKE) sim OSC_ERR=1.10 ARCH=$(ARCH)

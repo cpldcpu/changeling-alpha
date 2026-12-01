@@ -31,10 +31,21 @@ module tb_template;
         .rst_n  (rst_n)
     );
 
-    // 60.000 MHz external clock
+`ifdef CHANGELING_ALPHA_LITE
+    localparam real       CLK_HALF_NS = 16.667; // 30.000 MHz
+    localparam real       OW_BIT_NS   = 600.0;  // 18 sys clks/bit
+    localparam real       OW_BRK_NS   = 12000.0;// >= 256 sys clks low BREAK
+    localparam [7:0]      EXP_ID1     = 8'h02;
+`else
+    localparam real       CLK_HALF_NS = 8.333;  // 60.000 MHz
+    localparam real       OW_BIT_NS   = 300.0;  // 18 sys clks/bit
+    localparam real       OW_BRK_NS   = 6000.0; // >= 256 sys clks low BREAK
+    localparam [7:0]      EXP_ID1     = 8'h01;
+`endif
+
     initial begin
         clk = 1'b0;
-        forever #8.333 clk = ~clk;
+        forever #(CLK_HALF_NS) clk = ~clk;
     end
 
     // ---- SPI Mode 0 helpers
@@ -56,11 +67,10 @@ module tb_template;
         end
     endtask
 
-    // ---- 1-Wire Auto-Baud UART helpers (3.333 Mbps -> 300 ns/bit, 18 sys clks/bit >= 16 min)
-    localparam real OW_BIT_NS = 300.0;
+    // ---- 1-Wire Auto-Baud UART helpers
     task ow_sync;
         begin
-            host_ow_oe = 1'b1; host_ow_out = 1'b0; #6000; // >= 256 sys clks low BREAK
+            host_ow_oe = 1'b1; host_ow_out = 1'b0; #(OW_BRK_NS);
             host_ow_oe = 1'b0; host_ow_out = 1'b1; #(2.0 * OW_BIT_NS);
             ow_send(8'h55);
             #(2.0 * OW_BIT_NS);
@@ -151,8 +161,8 @@ module tb_template;
         end else begin
             spi_start; spi_byte(8'h9F, b0); spi_byte(8'h00, b0); spi_byte(8'h00, b0); spi_byte(8'h00, b1); spi_stop;
         end
-        if (b0 !== 8'hCA || b1 !== 8'h01) begin
-            $display("FAIL: ID expected CA 01, got %02x %02x", b0, b1); $fatal(1);
+        if (b0 !== 8'hCA || b1 !== EXP_ID1) begin
+            $display("FAIL: ID expected CA %02x, got %02x %02x", EXP_ID1, b0, b1); $fatal(1);
         end
 
         // Load Core 0 firmware in chunks <= 256 bytes and readback-verify

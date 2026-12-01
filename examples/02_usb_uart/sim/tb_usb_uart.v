@@ -122,7 +122,7 @@ module tb_usb_uart;
 
     task load_hex_at(input [15:0] base_addr, input [8*128-1:0] path, input integer core_id);
         integer fd, nwords, idx;
-        reg [15:0] mem [0:1023];
+        reg [15:0] mem [0:2047];
         reg [15:0] w;
         reg [7:0] dummy;
         begin
@@ -696,7 +696,9 @@ module tb_usb_uart;
         #200;
 
         load_hex_at(16'h4000, fw0_path, 0);
+`ifndef CHANGELING_ALPHA_LITE
         load_hex_at(16'h4800, fw1_path, 1);
+`endif
 
         // Seed unreset Core 0 register file, reset, and release Core 0 (Core 0 starts Core 1 via CORECTL)
         host_control(8'h01); // release reset while halting Core 0

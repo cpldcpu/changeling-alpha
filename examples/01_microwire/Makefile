@@ -41,14 +41,14 @@ $(FW_DIR)/main.c: $(FW_DIR)/uwire_desc.h
 SIM_BIN = $(BUILD_DIR)/tb_microwire.vvp
 
 $(SIM_BIN): $(SIM_DIR)/tb_microwire.v $(RTL_SRCS) | $(BUILD_DIR)
-	$(IVERILOG) -DFUNCTIONAL -DSIM -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_microwire.v
+	$(IVERILOG) -DFUNCTIONAL -DSIM $(SIM_DEFS) -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_microwire.v
 
 sim: $(TARGET).hex $(SIM_BIN)
 	$(VVP) $(SIM_BIN) +fw=$(TARGET).hex +clk_mode=$(CLK_MODE) +oscerr=$(OSC_ERR) +ka=$(KA)
 
 sim-all:
-	$(MAKE) sim CLK_MODE=EXT12
-	$(MAKE) sim CLK_MODE=EXT60
-	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=1.0 KA=4
-	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=0.90 KA=22
-	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=1.10 KA=22
+	$(MAKE) sim CLK_MODE=EXT12 ARCH=$(ARCH)
+	$(MAKE) sim CLK_MODE=EXT60 ARCH=$(ARCH)
+	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=1.0 KA=4 ARCH=$(ARCH)
+	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=0.90 KA=22 ARCH=$(ARCH)
+	$(MAKE) sim CLK_MODE=INT36 OSC_ERR=1.10 KA=22 ARCH=$(ARCH)
