@@ -1,36 +1,70 @@
 % SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
 % SPDX-License-Identifier: Apache-2.0
 \begin{tikzpicture}[x=1mm,y=1mm,
-  b/.style={blk,font=\scriptsize,inner sep=2pt,minimum height=14mm,minimum width=70mm,text width=66mm},
+  b/.style={blk,font=\scriptsize,inner sep=2.5pt,minimum height=12mm,minimum width=70mm,text width=66mm},
   ev/.style={ar,dashed}]
-  % left lane: trigger and timing
-  \node[b,fill=fillD,minimum width=34mm,text width=31mm,minimum height=16mm] (cp) at (17,150) {\textbf{Clock pin} \reg{CSEL}\\ \reg{TRIG} = 1: the edge opposite to \reg{EDGE} advances the cell};
-  \node[b,fill=fillC,minimum width=34mm,text width=31mm,minimum height=16mm] (rc) at (53,150) {\textbf{From the receive cell}\\ bit and strobe (\reg{TRIG} = 2); \reg{SRC} = 1 sends the received bit};
-  \node[b,fill=fillB,minimum height=24mm] (tr) at (35,120) {\textbf{Trigger select} \reg{TRIG}\\ when the next symbol is taken and a frame starts: 0 expiry of the timer, 1 edge on the clock pin (\reg{CPHA} skips the first), 2 strobe of the receive cell};
-  \node[b,fill=fillB,minimum height=22mm] (tm) at (35,88) {\textbf{Timer T}, 8 bit, prescaler \reg{PRE}\\ B at the start and at each expiry; \reg{TWOPH}: two periods per bit, phase bit; compare mode: thresholds A and C};
-  \node[b,fill=fillC,minimum height=16mm] (tmid) at (35,62) {\textbf{To the receive cell of the pair}\\ middle of each bit (sample point for \reg{TRIG} = 2)};
-  \node[b,fill=fillC,minimum height=16mm] (stat) at (35,40) {\textbf{Status register} \reg{LTnSTAT}\\ TXE, BUSY; \reg{LCEVM} selects the bits that set the event flag \reg{LTn}};
-  \node[b,fill=fillC,minimum height=16mm] (crc) at (35,18) {\textbf{To the CRC unit}\\ data bits with a strobe; no framing or stuffed bits};
-  % right lane: data path
-  \node[b,fill=fillD,minimum height=16mm] (fb) at (125,150) {\textbf{Frame buffer}, one frame\\ write \reg{LTnDATA}; a write while full is ignored; TXE};
-  \node[b,fill=fillA,minimum height=28mm] (sq) at (125,120) {\textbf{Frame shift register, bit sequence}\\ \reg{LSBF}, \reg{LEN}+1 bits; start and stop bit (\reg{SS}); stuffing (\reg{LIM}, \reg{RMODE}); next frame without a gap; end of packet (\reg{EOP}): two bit periods};
-  \node[b,fill=fillA,minimum height=26mm] (en) at (125,86) {\textbf{Encoder}\\ bit = \reg{LCENC}[4 data + 2 phase + previous output]; or compare mode (\reg{CMP}): high for A (one) or C (zero) of B time units};
-  \node[b,fill=fillD,minimum height=28mm] (os) at (125,52) {\textbf{Output stage}\\ true output; second output: complement or bit clock (\reg{NFN}, \reg{CPOL}, \reg{CPHA}); both low for \reg{LOW2} and for the end of packet; \reg{IDLE} level; not driven while the chip select is inactive};
-  \node[b,fill=fillD,minimum height=18mm] (pm) at (125,22) {\textbf{Pin multiplexer} (outside the cell)\\ \reg{OUTSEL}, \reg{NSEL}; enable \reg{OEM}; open drain \reg{ODE}};
-  % arrows
-  \draw[ar] (17,162) -- (cp.north) node[pos=0.3,right,lbl]{synchronised pin};
-  \draw[ar] (cp.south) -- (cp.south |- tr.north);
-  \draw[ar] (rc.south) -- (rc.south |- tr.north);
-  \draw[ar] (tm.north) -- (tm.north |- tr.south) node[pos=0.5,right,lbl]{expiry};
-  \draw[ar] (tr.east) -- (sq.west |- tr.east) node[pos=0.5,above,lbl]{next symbol};
-  \draw[ar] (tm.east) -- (en.west |- tm.east) node[pos=0.5,above,lbl,align=center]{phase,\\ time};
-  \draw[ar] (tm.south) -- (tmid.north) node[midway,right,lbl]{middle of bit};
-  \draw[ar] (fb) -- (sq) node[midway,right,lbl]{frame};
+
+  % --- Left lane: trigger, timing & side outputs (x = 35, span 0..70) ---
+  \node[b,fill=fillD,minimum width=33mm,text width=30mm,minimum height=15mm] (cp) at (16.5,148)
+    {\textbf{Clock \& CS pins}\\ \reg{CSEL} (\reg{TRIG}=1 edge);\\ CS \reg{SSEL} (\reg{SSEN}, \reg{SSPOL})};
+  \node[b,fill=fillC,minimum width=33mm,text width=30mm,minimum height=15mm] (rc) at (53.5,148)
+    {\textbf{From receive cell}\\ kept bit + strobe\\ (\reg{TRIG}=2, \reg{SRC}=1)};
+
+  \node[b,fill=fillB,minimum height=20mm] (tr) at (35,118)
+    {\textbf{Trigger select} (\reg{TRIG})\\ decides when the next symbol is taken:\\ 0: timer expiry \enspace|\enspace 1: pin edge (\reg{EDGE}, \reg{CPHA}, \reg{ESTR})\\ 2: RX cell strobe};
+
+  \node[b,fill=fillB,minimum width=20mm,text width=17mm,minimum height=18mm] (pre) at (10,86)
+    {\textbf{Prescaler}\\ \reg{PRE}};
+  \node[b,fill=fillB,minimum width=48mm,text width=44mm,minimum height=18mm] (tm) at (46,86)
+    {\textbf{Timer T} (8-bit)\\ period B; \reg{TWOPH} (2 per bit, phase);\\ compare thresholds A (one), C (zero)};
+
+  \node[b,fill=fillC,minimum height=14mm] (tmid) at (35,54)
+    {\textbf{To receive cell of pair}\\ middle of each bit (sample point for RX \reg{TRIG}=2)};
+
+  \node[b,fill=fillC,minimum height=16mm] (stat) at (35,24)
+    {\textbf{Status \& events} \reg{LTnSTAT}\\ \reg{TXE} (from frame buffer), \reg{BUSY} (from output stage);\\ \reg{LCEVM} selects bits setting \reg{IFRH.LTn}};
+
+  % --- Right lane: data path & CRC (x = 128, span 93..163; gap 23 mm) ---
+  \node[b,fill=fillD,minimum width=33mm,text width=30mm,minimum height=15mm] (fb) at (109.5,148)
+    {\textbf{Frame buffer} (1 frame)\\ write \reg{LTnDATA} (full $\to$\\ ignored); clears/sets \reg{TXE}};
+  \node[b,fill=fillC,minimum width=33mm,text width=30mm,minimum height=15mm] (crc) at (146.5,148)
+    {\textbf{To CRC unit}\\ transmitted data bits +\\ strobe (no framing/stuff)};
+
+  \node[b,fill=fillA,minimum height=20mm] (sq) at (128,118)
+    {\textbf{Bit sequencer \& framing}\\ \reg{LSBF}, \reg{LEN}+1 bits; start/stop (\reg{SS}), parity/\reg{X9} (\reg{PAR});\\ stuffing (\reg{LIM}, \reg{RMODE}); back-to-back frames; \reg{EOP} (2 bit times)};
+
+  \node[b,fill=fillA,minimum height=18mm] (en) at (128,86)
+    {\textbf{Encoder / compare}\\ \texttt{level = LCENC[4*bit + 2*phase + prev]}\\ or \reg{CMP}: high for A (1) or C (0) of B time units};
+
+  \node[b,fill=fillD,minimum height=20mm] (os) at (128,54)
+    {\textbf{Output stage}\\ true output + complement or bit clock (\reg{NFN}, \reg{CPOL}, \reg{CPHA});\\ both low for \reg{LOW2} / \reg{EOP}; \reg{IDLE} level; tri-stated if CS inactive};
+
+  \node[b,fill=fillD,minimum height=16mm] (pm) at (128,24)
+    {\textbf{Pin multiplexer} (outside the cell)\\ \reg{OUTSEL}, \reg{NSEL}; output enable \reg{OEM}; open drain \reg{ODE}};
+
+  % --- Arrows (zero crossings) ---
+  \draw[ar] (16.5,162) -- (cp.north) node[pos=0.35,right,lbl]{synchronised pins};
+  \draw[ar] (cp.south) -- (cp.south |- tr.north) node[midway,right,lbl]{clock edge};
+  \draw[ar] (rc.south) -- (rc.south |- tr.north) node[midway,right,lbl]{strobe};
+  \draw[ar] (pre) -- (tm);
+  \draw[ar] (tm.north) -- (46,108) node[midway,right,lbl]{expiry (\reg{TRIG}=0)};
+  \draw[ar] (46,77) -- (46,61) node[midway,right,lbl]{middle of bit};
+
+  \draw[ar] (109.5,162) -- (fb.north) node[pos=0.35,right,lbl]{register bus};
+  \draw[ar] (fb.south) -- (109.5,128) node[midway,right,lbl]{frame};
+  \draw[ev] (146.5,128) -- (crc.south) node[midway,right,lbl]{data bit,\\ strobe};
+
+  % cross-lane arrows through central channel (70..93)
+  \draw[ar,color=accent,line width=0.65pt] (rc.east) -- (83,148) -- (83,123) -- ($(sq.west)+(0,5)$);
+  \node[lbl,color=accent,anchor=east,align=right] at (82,135) {bit\\ (\reg{SRC}=1)};
+  \draw[ar] ($(tr.east)+(0,-4)$) -- ($(sq.west)+(0,-4)$) node[midway,above,lbl]{next symbol};
+  \draw[ar] (tm.east) -- (en.west) node[midway,above,lbl,align=center]{phase,\\ time, A/C};
+  \draw[ev] (os.west) -- (82,54) -- (82,24) -- (stat.east);
+  \node[lbl,anchor=east] at (81,38) {\reg{BUSY}};
+
+  % right lane vertical path
   \draw[ar] (sq) -- (en) node[midway,right,lbl]{bit};
   \draw[ar] (en) -- (os) node[midway,right,lbl]{level};
   \draw[ar] (os) -- (pm) node[midway,right,lbl]{true, second};
-  \draw[ar] (pm.south) -- ++(0,-8) node[below,lbl]{pins \texttt{uio[7:0]}};
-  \draw[ar] (125,162) -- (fb.north) node[pos=0.3,right,lbl]{register bus};
-  \draw[ev] ($(sq.west)+(0,-8)$) -| (87.5,18) -- (crc.east);
-  \node[lbl,anchor=east] at (86,21.5) {bit, strobe};
+  \draw[ar] (pm.south) -- ++(0,-7) node[below,lbl]{pins \texttt{uio[7:0]}};
 \end{tikzpicture}

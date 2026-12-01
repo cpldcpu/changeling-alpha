@@ -47,7 +47,7 @@
   \draw[ar,dashed] (125,83) -- (125,89.5);
   \node[lbl,anchor=west,align=left] at (127,86.2) {events, strobes};
   % pins
-  \node[bk,fill=white,minimum width=44mm,minimum height=11mm] (pins) at (136,24) {\textbf{8 pins} \reg{uio[7:0]}\\ \reg{uo[5:7]} PWM, \reg{uo[0]} HDO/OUT0};
+  \node[bk,fill=white,minimum width=44mm,minimum height=11mm] (pins) at (136,24) {\textbf{8 pins} \reg{uio[7:0]}\\ \reg{uo[7:5]} PWM, \reg{uo[0]} HDO/OUT0};
   \draw[dar] (pmx.south) -- (pins.north) node[midway,right,lbl]{pin function};
   \draw[ar] (pins.west) -- (111,24) -- (111,73) -- (sy.west);
   \node[lbl,anchor=south,rotate=90] at (110.3,48) {pins in};

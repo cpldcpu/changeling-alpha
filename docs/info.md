@@ -1,7 +1,7 @@
 <!---
 This file is the Tiny Tapeout project page. The Tiny Tapeout docs workflow converts it to the project
 datasheet, together with the pin table of info.yaml. It is kept short on purpose; the full documentation
-is in the three PDF documents linked below (sources in src/rsoc8/doc).
+is in the datasheet (docs/) and specification/report PDFs linked below.
 
 Images in this folder: each below 512 kB, all together below 1 MB.
 -->
@@ -26,10 +26,10 @@ Documentation:
 
 | Document | Content |
 |---|---|
-| [Changeling-alpha datasheet](https://github.com/cpldcpu/changeling-alpha/blob/main/src/rsoc8/doc/pdf/rpe_datasheet.pdf) | blocks, memory map, instruction set with cycle counts, registers, configuration examples with timing diagrams, code examples |
+| [Changeling-α datasheet](https://github.com/cpldcpu/changeling-alpha/blob/main/docs/changeling_alpha_datasheet.pdf) | blocks, memory map, instruction set with cycle counts, registers, configuration examples with timing diagrams, code examples |
 | [Verification report](https://github.com/cpldcpu/changeling-alpha/blob/main/test/report/rpe_verification.pdf) | methods, results, faults found, location of every test, known gaps |
 | [Architecture specification](https://github.com/cpldcpu/changeling-alpha/blob/main/src/rsoc8/doc/pdf/rpe_spec.pdf) | rules of every block, design decisions, review history |
-| [Design & die-size report](https://github.com/cpldcpu/changeling-alpha/blob/main/docs/report/rpe_design_report.pdf) | implementation summary, per-block area breakdown, Tiny Tapeout and standalone ASIC die-size estimates |
+| [Design & die-size report](https://github.com/cpldcpu/changeling-alpha/blob/main/src/report/rpe_design_report.pdf) | implementation summary, per-block area breakdown, Tiny Tapeout and standalone ASIC die-size estimates |
 | [Analog clock macro report](https://github.com/cpldcpu/changeling-alpha/blob/main/analog/report/analog_clock_report.pdf) | ring oscillator and relaxation oscillator: circuits, layout, simulation after extraction, DRC and LVS |
 
 ## How to test

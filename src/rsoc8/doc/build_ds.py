@@ -148,17 +148,17 @@ def cfg(block, *names): return [r for r in CFG[block] if not names or r[1] in na
 w('core', "\n\n".join([
     simple_reg('CCP', '0x3C', 'W, per core', '--',
                'Signature for protected writes: writing \\texttt{0xD8} allows a core to write a protected register within the next four instructions'),
-    simple_reg('SPL', '0x3D', 'R/W, per core', '\\texttt{0x00}',
+    simple_reg('SPL', '0x3D', 'R/W, per core', '\\texttt{0x3F}',
                'Stack pointer, low byte (bits 7 to 0)'),
-    regblock('SPH', '0x3E', 'R/W, per core', '\\texttt{0x00}',
+    regblock('SPH', '0x3E', 'R/W, per core', '\\texttt{0x08}/\\texttt{0x04}',
              [("\\textbf{Field}", [(4, None), (4, "SP[11:8]")])],
-             [("3:0", "SPH", "Stack pointer, high bits (bits 11 to 8)")]),
+             [("3:0", "SPH", "Stack pointer, high bits (bits 11 to 8; resets to \\texttt{0x08} on core 0, \\texttt{0x04} on core 1)")]),
     regblock('SREG', '0x3F', 'R/W, per core', '\\texttt{0x00}',
              [("\\textbf{Field}", [(1,"I"),(1,"T"),(1,"H"),(1,"S"),(1,"V"),(1,"N"),(1,"Z"),(1,"C")])],
              [
                  ("7", "I", "Global interrupt enable (set by \\texttt{SEI}/\\texttt{RETI}, cleared on interrupt entry or \\texttt{CLI})"),
                  ("6", "T", "Bit copy storage (used by \\texttt{BST} and \\texttt{BLD})"),
-                 ("5", "H", "Half-carry flag"),
+                 ("5", "H", "Half-carry flag (unimplemented in this revision, reads as 0; \\texttt{HAS\\_H = 0})"),
                  ("4", "S", "Sign flag ($N \\oplus V$)"),
                  ("3", "V", "Two's complement overflow flag"),
                  ("2", "N", "Negative flag"),
@@ -232,7 +232,7 @@ w('clock', "\n\n".join([
     regblock('TRINT', '0x3F24', 'R/W', '\\texttt{0x00}',
              [("\\textbf{Field}", [(1,"MEAS"),(7,"INT")])],
              [
-                 ("7", "MEAS", "Write 1 to start a single measurement against host link or reference pin and clear \\reg{MDONE}. Reads 1 while waiting/running; reads 0 for line-cell reference"),
+                 ("7", "MEAS", "Write 1 to start a single measurement against host link, reference pin, or relaxation oscillator (\\reg{REFSEL} = 0, 1, 3) and clear \\reg{MDONE}. Reads 1 while waiting/running; reads 0 for line-cell reference"),
                  ("6:0", "INT", "Reference periods per measurement, minus one (1 to 128). Not used with a line-cell reference, which runs from one event to the next"),
              ]),
     simple_reg('TRCNTL, TRCNTH', '0x3F25, 0x3F26', 'R', '\\texttt{0x00}',
@@ -404,6 +404,8 @@ ap.append("\\end{longtable}")
 order = sorted(range(len(ap)), key=lambda i: i)   # kept in block order; pair 1 follows the system registers by address
 w('app_cfg', '\n'.join(ap) + '\n')
 ft = bycap('Fast I/O tier').replace('\\begin{table}[H]', '\\begin{table}[H]')
+ft = ft.replace('\\reg{SPL} & R/W & \\texttt{0x00}', '\\reg{SPL} & R/W & \\texttt{0x3F}')
+ft = ft.replace('\\reg{SPH} & R/W & \\texttt{0x00}', '\\reg{SPH} & R/W & \\texttt{0x08}/\\texttt{0x04}')
 w('app_fast', ft + '\n')
 w('app_bits', "\\paragraph{Fast I/O registers.}\n\n" + bittab(['LOCK', 'IFRL', 'IFRH', 'LRnSTAT', 'LTnSTAT', 'MBSTAT', 'CORECTL', 'CLKSTAT', 'SREG', 'PINB', 'PORTC'])
   + "\n\\paragraph{Configuration page} (addresses are offsets from \\texttt{0x3F00}).\n\n" + bittab(['CLKCTL', 'OSCTRIM', 'CLKCDIV', 'CLKPDIV', 'TRINT', 'TRCNTL/H', 'TRTGTL/H', 'TRWIN', 'CLKOUT', 'TCR', 'TCAP', 'OCRAL/H', 'OCRBL/H', 'PWMC', 'PWMTOP', 'PWM0..2', 'CRCCTL', 'CRCLEN', 'CRCPOLY0..3', 'CRCVAL0..3', 'CRCREF0..3', 'ARB', 'LCOWN', 'DBGSEL', 'ODE', 'PCMSK', 'PMCR', 'PMLIM', 'HOSTCTL']))

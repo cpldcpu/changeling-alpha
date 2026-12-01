@@ -20,6 +20,7 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc,fit}
 \usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Changeling-alpha Datasheet},pdfauthor={Tim S. B. (cpldcpu)}}
 
 \definecolor{ink}{HTML}{1F2933}
 \definecolor{accent}{HTML}{1D5C8A}
@@ -42,6 +43,8 @@
 \renewcommand{\headrulewidth}{0.3pt}
 \fancyhead[L]{\small rcore8 protocol emulator: datasheet}
 \fancyhead[R]{\small Preliminary, revision 0.5}
+\fancyhead[L]{\small Changeling-$\alpha$ datasheet}
+\fancyhead[R]{\small Preliminary, revision 0.6}
 \fancyfoot[C]{\small\thepage}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \newcommand{\est}{\textsuperscript{e}}
@@ -72,10 +75,13 @@
 
 \begin{center}
 {\LARGE\bfseries\color{accent} rcore8 protocol emulator}\\[4pt]
+{\LARGE\bfseries\color{accent} Changeling-$\alpha$ Datasheet}\\[4pt]
 {\large Two-core 8-bit RISC microcontroller with programmable line cells for serial protocols}\\[6pt]
 {\large Preliminary datasheet}\\[8pt]
+{\large Preliminary (\texttt{rcore8} architecture)}\\[8pt]
 Tim S.\ B.\ (GitHub: cpldcpu)\\[2pt]
 {\small Revision 0.5, 29 November 2026. Based on specification draft 0.38. Drafted with Claude (Anthropic).}
+{\small Revision 0.6, 29 November 2026. Based on specification draft 0.38. Drafted with Claude (Anthropic) and Gemini 4 Neon (Google).}
 \end{center}
 
 \noindent\fcolorbox{accent}{fillA}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
@@ -83,6 +89,7 @@ Tim S.\ B.\ (GitHub: cpldcpu)\\[2pt]
 simulation; rates and limits are given in clock cycles and converted with a 60\,MHz clock. The data of the
 internal oscillators are from circuit simulation of the extracted layout. Electrical data, timing against real
 pins, package and ordering information are not available yet and are marked \tbd. Values marked with a superscript e are estimates.}}
+\textbf{Status of this document.} The device has not yet been characterised on fabricated silicon. Digital functional data are from RTL and gate-level simulation; physical hardening (\texttt{ihp-sg13cmos5l}, LibreLane) closes 60\,MHz static timing across all corners, while oscillator figures come from post-layout PEX simulation. Electrical data, pin timing against real silicon, package and ordering information are marked \tbd. Values marked with a superscript e are estimates.}}
 
 {\small\setcounter{tocdepth}{2}\begin{multicols}{2}\tableofcontents\end{multicols}}
 
@@ -98,6 +105,7 @@ The host link also provides chip ID (\texttt{0x9F}), halt, single step, instruct
 \item \textbf{Two pairs of line cells.} Each pair has a receive cell and a transmit cell that handle the bit level
 of a serial protocol: timing, line code, bit stuffing, framing with parity or a ninth bit, start and stop conditions of a two-wire bus, clocked or self-timed operation. Configurations
 exist for UART, SPI master and slave, I2C slave, WS2812 controller and LED, USB low-speed, 10BASE-T.
+exist for UART, SPI master and slave, I2C master and slave, WS2812 controller and LED, USB low-speed and full-speed (12\,Mbit/s), and 10BASE-T.
 \item \textbf{8 bidirectional pins} for the line cells or as port pins (\texttt{uio[7]} shared with the 1-wire host link when enabled), 8 input pins, 8 output pins (\texttt{uo\_out[0]} serves as SPI data out while chip select is active and \reg{HOSTCTL.SPIDIS} = 0, otherwise \reg{PORTC[0]}).
 \item \textbf{16-bit timer} with two compare values and capture from a pin or a line cell event; \textbf{three PWM
 channels}; \textbf{CRC unit} with programmable polynomial up to 32 bit, fed by software or by a line cell.
@@ -105,10 +113,12 @@ channels}; \textbf{CRC unit} with programmable polynomial up to 32 bit, fed by s
 vectors, a shared time base with a wake-up time per core, four locks between the cores.
 \item \textbf{Clocking:} external clock up to 60\,MHz or internal ring oscillator for 60\,MHz with 8-bit trim; trim counter
 and loop against a reference pin, the host clock, a line event (USB keep-alive) or the internal relaxation
+and loop against a reference pin, the host clock, a line event (USB keep-alive / SOF) or the internal relaxation
 oscillator of about 100\,kHz; separate dividers for
 cores and peripherals.
 \item \textbf{Program protection:} write enables and a lock for the code memories.
 \item Technology: IHP 130\,nm CMOS with five metal layers, through Tiny Tapeout. Supply voltage, temperature range, package: \tbd.
+\item Technology: IHP 130\,nm CMOS (\texttt{ihp-sg13cmos5l}) with five metal layers on an $8\times 4$ Tiny Tapeout tile array (1724.16 $\times$ 710.64\,$\mu$m, 1.208\,mm$^2$ core); 1.2\,V nominal core (1.08--1.32\,V corners), 3.3\,V I/O; package and measured silicon data: \tbd.
 \end{itemize}
 
 \section{Description}
@@ -120,7 +130,7 @@ a protocol with tight deadlines, for instance USB, while the other runs a second
 
 \begin{figure}[H]
 \centering
-\resizebox{0.92\textwidth}{!}{\input{figs/fig_block.tex}}
+\resizebox{0.92\textwidth}{!}{\input{../src/rsoc8/doc/figs/fig_block.tex}}
 \caption{Block diagram.}
 \end{figure}
 
@@ -174,6 +184,8 @@ Storage temperature & & \tbd & & \tbd & $^\circ$C \\
 \multicolumn{6}{@{}l}{\textit{Operating conditions}} \\
 Supply voltage, core & $V_{DD}$ & \tbd & 1.2 & \tbd & V \\
 Supply voltage, pins & $V_{DDIO}$ & \tbd & \tbd & \tbd & V \\
+Supply voltage, core (STA / PEX corners) & $V_{DD}$ & 1.08 & 1.20 & 1.32 & V \\
+Supply voltage, pins & $V_{DDIO}$ & \tbd & 3.3 & \tbd & V \\
 Ambient temperature & $T_A$ & \tbd & & \tbd & $^\circ$C \\
 External clock frequency & $f_{CLK}$ & & & 60 & MHz \\
 System clock with core divider 1 (\reg{CLKCDIV} = 0) & & & & 30 & MHz \\
@@ -199,6 +211,7 @@ Relaxation oscillator over supply, 1.08 to 1.32\,V (schematic) & & $-1.4$ & & $+
 Relaxation oscillator over temperature, $-40$ to 125\,$^\circ$C (schematic) & & $-3.3$ & & $+1.7$ & \% \\
 Supply current, ring at 60\,MHz & & & 72.2 & & $\mu$A \\
 Supply current, relaxation oscillator & & & 4.2 & & $\mu$A \\
+Deep-standby leakage (both oscillators off) & & & 6.05 & 68.7 & nA \\
 \midrule
 \multicolumn{6}{@{}l}{\textit{Host link}} \\
 SPI host clock frequency & $f_{HCK}$ & & & $f_{SYS}/8$ & \\
@@ -210,6 +223,7 @@ Set-up and hold of HDI and HCS to HCK & & \tbd & & & ns \\
 of the host clock follows from the design: the host link pins are sampled with the system clock. The corners
 of the oscillator values are typical (1.20\,V, 25\,$^\circ$C), slow (1.08\,V, 125\,$^\circ$C) and fast (1.32\,V,
 $-40\,^\circ$C); minimum and maximum are the lowest and highest of the three. They are not measured.}
+\caption{Electrical characteristics. The core supply of 1.2\,V is the nominal value of the technology; STA and oscillator PEX corners span typical (1.20\,V, 25\,$^\circ$C), slow (1.08\,V, 125\,$^\circ$C) and fast (1.32\,V, $-40\,^\circ$C). Forty-seed post-layout Monte Carlo mismatch simulation yields $43.68\pm 3.73$\,MHz at \reg{OSCTRIM} = 128 ($58.92\pm 4.71$\,MHz at 201) and $97.60\pm 5.62$\,kHz on the relaxation oscillator. Minimum and maximum are the lowest and highest of the three corners and are not measured on silicon. The host clock limit follows from sampling with the system clock.}
 \end{table}
 
 \section{Memory}\label{sec:mem}
@@ -258,7 +272,7 @@ Stores by a core to a code memory are ignored unless they are enabled: \reg{PWE}
 \reg{XWE} for the other one. \reg{PMLIM} protects the lower part of both code memories in steps of four words.
 \reg{LOCK} blocks all program writes until the next reset. Writes by the host link are not affected.
 
-\input{ds_gen/mem.tex}
+\input{../src/rsoc8/doc/ds_gen/mem.tex}
 
 \section{Clocking and reset}\label{sec:clk}
 
@@ -317,7 +331,7 @@ is measured although other events lie in between. Each valid measurement sets th
 \reg{LOOP} set, each valid measurement also moves \reg{OSCTRIM} by one step towards the target. The host can do
 the same through the host link before any firmware runs.
 
-\lstinputlisting[firstline=3]{examples/ex_clock.c}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_clock.c}
 
 The frequency of the relaxation oscillator differs from chip to chip (84 to 116\,kHz over the simulated
 corners) and changes little with supply and temperature. The example therefore trims the ring against an
@@ -329,7 +343,7 @@ it is enabled before the first trim.
 The example was compiled (252 bytes). The loop with the reference pin and the loop and single measurement
 with the relaxation oscillator are part of a simulated test of the clocking block, with other values.
 
-\input{ds_gen/clock.tex}
+\input{../src/rsoc8/doc/ds_gen/clock.tex}
 
 \section{CPU core}\label{sec:core}
 
@@ -351,6 +365,7 @@ Item & Description \\
 Registers & r16 to r31, 8 bit each. Three pairs are 16-bit pointers for indirect addressing: X = r27:r26, Y = r29:r28, Z = r31:r30 \\
 Status register \reg{SREG} & flags I (interrupt enable), T (bit copy), S (sign, N xor V), V (overflow), N (negative), Z (zero), C (carry). Bit 5 reads as zero \\
 Stack pointer \reg{SP} & 12 bit, in the data memory, grows downwards. PUSH stores at SP and then decrements it. A call or an interrupt stores the return address in two bytes. Zero after reset; the start-up code sets it \\
+Stack pointer \reg{SP} & 12 bit, in the data memory, grows downwards. PUSH stores at SP and then decrements it. A call or an interrupt stores the return address in two bytes. Resets to \texttt{0x083F} (core 0) and \texttt{0x043F} (core 1); the start-up code may relocate it \\
 Program counter & in words. Core 0: 11 bit, 2\,048 words in two code memories. Core 1: 10 bit, 1\,024 words \\
 Reset & execution starts at word 0 of the core's code memory, with all flags cleared \\
 \bottomrule
@@ -358,14 +373,14 @@ Reset & execution starts at word 0 of the core's code memory, with all flags cle
 \caption{Programming model of a core.}
 \end{table}
 
-\input{ds_gen/core.tex}
+\input{../src/rsoc8/doc/ds_gen/core.tex}
 
 \subsection{Instruction set}
 
 There is no multiply instruction and no instruction with a displacement in the address. Codes that are not in
 the table execute as no operation.
 
-\input{ds_gen/instr.tex}
+\input{../src/rsoc8/doc/ds_gen/instr.tex}
 
 \noindent\textsuperscript{a} Load through a pointer: 2 cycles from the data memory, 1 cycle from a register (fast I/O or
 configuration page), 3 cycles from the core's own code memory.\\
@@ -465,6 +480,8 @@ this chip.
 
 The machine option selects the instruction subset and the libraries only. The memory layout is set by two
 linker symbols, and the peripheral registers of that device do not exist here: programs include \texttt{rpe.h}
+The machine option selects the instruction subset and the libraries only. The memory layout is set by linker
+symbols (or \texttt{sdk/crt/crt0.S}), and the peripheral registers of that device do not exist here: programs include \texttt{changeling.h} (from \texttt{sdk/include/}; legacy \texttt{rpe.h} wraps it)
 and not the device header of the compiler. Three properties of the generated code matter for timing-critical
 routines: function arguments are passed in r25 down to r20 and further arguments on the stack; there is no
 load or store with displacement, so access to structure members and stack variables costs extra instructions;
@@ -505,7 +522,7 @@ it is one if the core holds the lock. Clearing the bit releases it. The header f
 either core sets and clears with a single-bit instruction; the other core can wait for them or take an
 interrupt. Section~\ref{sec:ex2c} has an example.
 
-\input{ds_gen/twocore.tex}
+\input{../src/rsoc8/doc/ds_gen/twocore.tex}
 
 \section{I/O ports}\label{sec:ports}
 
@@ -520,9 +537,10 @@ at the pin. A change of a pin of the bidirectional port whose bit is set in \reg
 \reg{PC}. A line cell can use any pin of the bidirectional port as input; a pin whose output is claimed by a
 transmit cell does not follow \reg{PORT}.
 
-\input{ds_gen/ports.tex}
+\input{../src/rsoc8/doc/ds_gen/ports.tex}
 
 \noindent Pin positions in \reg{PINB} and \reg{PORTC} are provisional (section~\ref{sec:pins}).
+\noindent Pin positions in \reg{PINB} and \reg{PORTC} are fixed for the Tiny Tapeout top module (\nolinkurl{tt_um_cpldcpu_changeling_alpha}, section~\ref{sec:pins}).
 
 \section{Events, wait and time base}\label{sec:events}
 
@@ -533,7 +551,7 @@ interrupt if its bit in \reg{IERL}/\reg{IERH} is set, or be read and cleared by 
 the pin change, the trim counter and the mailbox are shared by both cores. The four line cell flags are seen
 only by the owner core of the pair. \reg{DLY} exists once per core.
 
-\input{ds_gen/events.tex}
+\input{../src/rsoc8/doc/ds_gen/events.tex}
 
 \subsection{Waiting for events}
 
@@ -574,7 +592,7 @@ data out and the receive cell for data in.
 
 \begin{figure}[H]
 \centering
-\resizebox{0.84\textwidth}{!}{\input{figs/fig_pair.tex}}
+\resizebox{0.84\textwidth}{!}{\input{../src/rsoc8/doc/figs/fig_pair.tex}}
 \caption{A pair of line cells and its connections.}
 \end{figure}
 
@@ -593,7 +611,7 @@ high time for a one and C the high time for a zero.
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{\input{figs/fig_rx.tex}}
+\resizebox{\textwidth}{!}{\input{../src/rsoc8/doc/figs/fig_rx.tex}}
 \caption{Receive cell. Left: input path and timing. Right: decoding and data path.}
 \end{figure}
 
@@ -636,7 +654,7 @@ pattern, to the CRC unit. A selected event (\reg{REF}) goes to the trim counter 
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{\input{figs/fig_tx.tex}}
+\resizebox{\textwidth}{!}{\input{../src/rsoc8/doc/figs/fig_tx.tex}}
 \caption{Transmit cell.}
 \end{figure}
 
@@ -705,6 +723,8 @@ I2C & slave with line cells at 100 and 400\,kHz, start and stop from the bus con
 WS2812 & controller at 800\,kbit/s; LED with forwarding & forwarding keeps the bit period of the input \\
 USB low-speed & device (HID with enumeration) from the 60\,MHz clock or from the internal oscillator trimmed by the bus & core clock of 15\,MHz or more for the device stack \\
 10BASE-T & frames up to 1\,518 bytes, frame check with the CRC unit, ARP and ping endpoint & idle pulse single-ended by firmware; no link pulses; line driver and transformer external \\
+USB full-speed & 12\,Mbit/s device (EP0 Control 64\,B + EP1 Bulk 64\,B loopback) at 60\,MHz external or SOF-trimmed internal oscillator & 5 cycles/bit; requires active-J rearm and HW CRC5/CRC16 (\texttt{examples/05\_usb\_fs\_bulk}) \\
+10BASE-T & frames up to 1\,518 bytes, frame check with the CRC unit, ARP/ping/HTTP & idle pulse single-ended by firmware; no hardware link pulses (16\,ms NLP via Timer~0); line driver and transformer external \\
 \bottomrule
 \end{tabularx}
 \caption{Protocols with tested configurations. Rates are from RTL simulation with ideal signals; rates on
@@ -722,11 +742,11 @@ listed are zero.
 listens on the pin of the transmit cell. For another rate: B = bit time, A = 1.5 bit times, with \reg{PRE} so that
 both fit into 8 bit (115\,200 baud at 60\,MHz: \reg{PRE} = 2, B = 130, A = 195).
 
-{\small\input{figs/lcex_1.tex}}
+{\small\input{../src/rsoc8/doc/figs/lcex_1.tex}}
 
 \begin{figure}[H]
 \centering
-\input{figs/wave_1.tex}
+\input{../src/rsoc8/doc/figs/wave_1.tex}
 \caption{Example 1. \reg{TXE} is set again as soon as the frame has moved to the shift register. The first sample
 is A = 12 cycles after the start edge, the others follow every B = 8 cycles. \reg{RXF} is set with the eighth
 sample; the stop bit is not sampled.}
@@ -759,11 +779,11 @@ The file \texttt{fw20\_i2cs9.c} of the RTL package is a complete slave. No timin
 \texttt{0xA6}. The second output is the clock. The receive cell takes one sample per transmitted bit; in the
 simulation it listens on the data output.
 
-{\small\input{figs/lcex_2.tex}}
+{\small\input{../src/rsoc8/doc/figs/lcex_2.tex}}
 
 \begin{figure}[H]
 \centering
-\input{figs/wave_2.tex}
+\input{../src/rsoc8/doc/figs/wave_2.tex}
 \caption{Example 2. The level that the receive cell takes is the one at the pin four clock cycles before the
 rising clock edge. A device that answers on the falling clock edge has to deliver its data within half a bit
 time minus four clock cycles: zero at B = 4, four cycles at B = 8.}
@@ -772,11 +792,11 @@ time minus four clock cycles: zero at B = 4, four cycles at B = 8.}
 \paragraph{Example 3: compare mode (pulse width, as for WS2812).} Frame \texttt{0xB0}. For WS2812 at 60\,MHz:
 A = 48, B = 75, C = 24.
 
-{\small\input{figs/lcex_3.tex}}
+{\small\input{../src/rsoc8/doc/figs/lcex_3.tex}}
 
 \begin{figure}[H]
 \centering
-\input{figs/wave_3.tex}
+\input{../src/rsoc8/doc/figs/wave_3.tex}
 \caption{Example 3. Each bit lasts B = 20 cycles; the output is high for A = 12 cycles for a one and for C = 5
 cycles for a zero.}
 \end{figure}
@@ -786,11 +806,11 @@ byte, the match pattern and one data byte. The receive cell uses the time unit o
 its timing from every bit: the edge in the middle of a bit is accepted and the sample follows three quarters of
 a bit later.
 
-{\small\input{figs/lcex_4.tex}}
+{\small\input{../src/rsoc8/doc/figs/lcex_4.tex}}
 
 \begin{figure}[H]
 \centering
-\input{figs/wave_4.tex}
+\input{../src/rsoc8/doc/figs/wave_4.tex}
 \caption{Example 4, from the end of the preamble. The edges at the bit boundaries arrive while the timer runs
 and are not accepted. \reg{MATCH} is set when the last eight bits equal \texttt{0xD5}; \reg{RXF} is set eight bits
 later. \reg{IDLE} is set when no edge has arrived for B = 24 time units.}
@@ -799,11 +819,11 @@ later. \reg{IDLE} is set when no edge has arrived for B = 24 time units.}
 \paragraph{Example 5: NRZI with bit stuffing and end of packet on two outputs (USB low-speed framing).} Here at
 10 clock cycles per bit; frame \texttt{0xFE}. At 60\,MHz a USB low-speed bit is 40 cycles (B = 40).
 
-{\small\input{figs/lcex_5.tex}}
+{\small\input{../src/rsoc8/doc/figs/lcex_5.tex}}
 
 \begin{figure}[H]
 \centering
-\input{figs/wave_5.tex}
+\input{../src/rsoc8/doc/figs/wave_5.tex}
 \caption{Example 5. A zero toggles the outputs, a one keeps them. After six ones the cell inserts a zero. Then
 both outputs are low for two bit times, and \reg{BUSY} stays set until then. The dashed line is the released pin.}
 \end{figure}
@@ -1243,7 +1263,7 @@ The 16-bit registers are read low byte first and written high byte first; the he
 \texttt{timer\_count}, \texttt{timer\_capture} and \texttt{timer\_set}. There is one timer for both cores.
 Section~\ref{sec:expwm} has an example.
 
-\input{ds_gen/timer.tex}
+\input{../src/rsoc8/doc/ds_gen/timer.tex}
 
 \section{PWM}\label{sec:pwm}
 
@@ -1254,7 +1274,7 @@ constant high level. A new duty value is taken over when the counter restarts, s
 enabled channel drives its output pin (PWM0 to PWM2) in place of the port bit. In simulation a period of 100
 cycles with duty values of 25, 50 and 75 was exact while both cores ran protocols.
 
-\input{ds_gen/pwm.tex}
+\input{../src/rsoc8/doc/ds_gen/pwm.tex}
 
 \section{CRC unit}\label{sec:crc}
 
@@ -1279,11 +1299,11 @@ the CRC5 of USB.
 still be correct, so both are checked. There is one unit; a core claims it with \reg{OWNER} while the unit is
 disabled, and the other core then reads zero.
 
-\lstinputlisting[firstline=3]{examples/ex_crc.c}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_crc.c}
 
 The example was compiled (385 bytes) and not simulated in this form; both uses are part of simulated firmware.
 
-\input{ds_gen/crc.tex}
+\input{../src/rsoc8/doc/ds_gen/crc.tex}
 
 \section{Host link, mailbox and debug}\label{sec:host}
 
@@ -1373,7 +1393,7 @@ the reference event of a receive cell, or the transmitted bit of a transmit cell
 the state of the trim counter and the output of the relaxation oscillator. This makes the timing of a
 line cell visible on an oscilloscope next to the line signal.
 
-\input{ds_gen/host.tex}
+\input{../src/rsoc8/doc/ds_gen/host.tex}
 
 \section{Software}
 
@@ -1396,6 +1416,7 @@ avr-objcopy -O binary app.elf app.bin
 \end{lstlisting}
 
 For new applications, the freestanding SDK in \texttt{sdk/} provides \texttt{changeling.h} (which legacy \texttt{src/rsoc8/fw/rpe.h} now delegates to), startup code \texttt{sdk/crt/crt0.S} with optional 16-entry interrupt vectors (\texttt{USE\_INTERRUPTS=1}), opt-in \texttt{mbx\_printf} (\texttt{USE\_MBX\_PRINTF=1}), shared Make rules (\texttt{sdk/mk/changeling.mk}), and the dual-mode programmer \texttt{sdk/tools/chload.py}.
+For new applications, the freestanding SDK in \texttt{sdk/} provides \nolinkurl{changeling.h} (which legacy \nolinkurl{src/rsoc8/fw/rpe.h} wraps), startup code \nolinkurl{sdk/crt/crt0.S} with optional 16-entry interrupt vectors (\nolinkurl{USE_INTERRUPTS=1}), opt-in \nolinkurl{mbx_printf} (\nolinkurl{USE_MBX_PRINTF=1}), shared Make rules (\nolinkurl{sdk/mk/changeling.mk}), and the dual-mode programmer \nolinkurl{sdk/tools/chload.py}.
 
 Rules for code on this core: a function gets its arguments in six registers, which is three arguments of up to 16 bit, and further arguments on the stack; protected registers are
 written with \texttt{prot\_write(REG\_*, value)} (or \texttt{PROT\_WRITE} in legacy mode); a core waits for events with \texttt{wait\_for} and does not poll
@@ -1423,45 +1444,58 @@ def load(image0, image1=b""):
     cmd(0x04, 0x00)                                  # release the core reset: core 0 starts
 \end{lstlisting}
 
+For 1-wire auto-baud UART (\texttt{uio[7]}, with \texttt{HCS} = 1), sync after a break and issue counted chunks (up to 256 bytes, encoded as \texttt{len(chunk) - 1}):
+\begin{lstlisting}[language=Python]
+def load_1w(ser, image0, image1=b""):
+    ser.send_break(0.005); ser.write(b"\x55")        # >= 256 sys clks low + auto-baud 0x55
+    ser.write(b"\x9F"); assert ser.read(2) == b"\xCA\x01"
+    ser.write(b"\x04\x80")                           # hold cores in reset
+    for base, image in ((0x4000, image0), (0x4800, image1)):
+        for i in range(0, len(image), 256):
+            ch = image[i:i + 256]; a = base + i
+            ser.write(bytes([0x02, a >> 8, a & 0xFF, len(ch) - 1]) + ch)
+    ser.write(b"\x04\x00")                           # release core 0 reset
+\end{lstlisting}
+
 \subsection{Example: UART echo at 115\,200 baud}
 
 Simulated against an independent UART model at bit time errors of $-3$, 0 and $+3\,\%$; 196 bytes of code.
 
-\lstinputlisting[firstline=3]{examples/ex_uart_echo.c}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_uart_echo.c}
 
 \subsection{Example: SPI master}
 
 The cell settings are those of the tested SPI master firmware; the example itself was compiled (240 bytes) and
 not simulated.
 
-\lstinputlisting[firstline=3]{examples/ex_spi_master.c}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_spi_master.c}
 
 \subsection{Example: WS2812 controller}
 
 The cell settings are those of the tested WS2812 firmware; compiled (251 bytes), not simulated in this form.
 
-\lstinputlisting[firstline=3]{examples/ex_ws2812.c}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_ws2812.c}
 
 \subsection{Example: PWM and a periodic timer event}\label{sec:expwm}
 
 Compiled (148 bytes), not simulated in this form.
 
-\lstinputlisting[firstline=3]{examples/ex_pwm_timer.c}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_pwm_timer.c}
 
 \subsection{Example: two cores with a lock and a software flag}\label{sec:ex2c}
 
 Three files: a header with the shared variable and one image per core. The pattern is that of the tested
 two-core firmware; compiled (124 and 136 bytes), not simulated in this form.
 
-\lstinputlisting[firstline=3]{examples/ex_shared.h}
-\lstinputlisting[firstline=3]{examples/ex_two_c0.c}
-\lstinputlisting[firstline=3]{examples/ex_two_c1.c}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_shared.h}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_two_c0.c}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_two_c1.c}
 
 \subsection{Example: I2C master read, started by an interrupt line}
 
 Uses the tested I2C master library \texttt{i2cm.h}; compiled (816 bytes), not simulated in this form.
 
-\lstinputlisting[firstline=3]{examples/ex_i2c_read.c}
+\lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_i2c_read.c}
 
 \subsection{Further firmware}
 
@@ -1470,12 +1504,33 @@ The design package contains complete, simulated firmware for: a USB low-speed HI
 10BASE-T endpoint that answers ARP and ping (\texttt{fweth.c}), an SPI slave and an I2C slave with line cells
 (\texttt{fw16\_spis.c}, \texttt{fw18\_i2cs.c}), a bridge from the host link mailbox to UART (\texttt{fwu\_mbx.c}) and
 from UART to WS2812 (\texttt{fwu\_ws.c}).
+Eight standalone application projects in \texttt{examples/} build on top of the shared SDK drivers (\texttt{sdk/drivers/}) and include C/ASM firmware, host tools, and pin-level SPI and 1-wire simulations:
+\begin{itemize}
+\item \texttt{00\_template}: starter application with \texttt{mbx\_printf}, \texttt{EV\_MBX}, and freed \texttt{uo\_out[0]} output;
+\item \texttt{01\_microwire}: USB low-speed to WS2812 bridge (Little-Wire compatible);
+\item \texttt{02\_usb\_uart}: dual-core full-duplex USB low-speed CDC to 8N1 UART bridge (9.6\,kbps--1\,Mbps);
+\item \texttt{03\_eth\_ws2812}: dual-core 10BASE-T Art-Net (\texttt{OpDmx}/\texttt{OpPoll}) to 170-LED WS2812 controller;
+\item \texttt{04\_eth\_webserver}: dual-core 10BASE-T HTTP/1.0 server with I2C, PWM, and GPIO JSON API;
+\item \texttt{05\_usb\_fs\_bulk}: USB full-speed (12\,Mbit/s) EP0 Control + EP1 64-byte Bulk loopback;
+\item \texttt{06\_osc\_test}: internal ring and relaxation oscillator bring-up, trim sweep, and 60\,MHz lock;
+\item \texttt{07\_rgb\_pwm}: interrupt-driven 3-channel RGB PWM with \texttt{sleep()} between timer and pin-change IRQs.
+\end{itemize}
+The RTL regression suite in \texttt{src/rsoc8/fw/} also contains standalone protocol images for USB low-speed HID (\texttt{fwusb.c}, \texttt{usb\_stack.S}), I2C-to-USB sensor bridging (\texttt{fwsens\_c1.c}), 10BASE-T ARP/ping (\texttt{fweth.c}), SPI/I2C slaves (\texttt{fw16\_spis.c}, \texttt{fw18\_i2cs.c}), and UART mailbox/WS2812 bridges (\texttt{fwu\_mbx.c}, \texttt{fwu\_ws.c}).
 
 \section{Application information}
 
 \tbd: reference circuits for USB low-speed (series resistors, pull-up on D$-$), 10BASE-T (line driver,
 transformer), I2C pull-ups, WS2812 level; decoupling; connection of the host link to a host controller;
 layout notes.
+External hook-up requirements verified in board/simulation testbenches:
+\begin{itemize}
+\item \textbf{1-wire host link (\texttt{uio[7]}):} pull-up resistor (4.7--10\,k$\Omega$) to $V_{DDIO}$, and \texttt{HCS} (\texttt{ui\_in[1]}) tied high; add a $\sim$1\,k$\Omega$ series resistor on a push-pull USB-UART adapter TX output to prevent contention with open-drain chip replies.
+\item \textbf{I2C:} external pull-up resistors on SDA and SCL (open-drain enabled via \reg{ODE} or direction switching).
+\item \textbf{USB low-speed / full-speed:} series line resistors ($\sim$22--33\,$\Omega$) and a 1.5\,k$\Omega$ pull-up to 3.3\,V on \texttt{D$-$} (low-speed) or \texttt{D$+$} (full-speed).
+\item \textbf{10BASE-T Ethernet:} external line driver / magnetic transformer for transmit and comparator or differential receiver for receive (16\,ms NLP idle pulse generated single-ended by firmware).
+\item \textbf{WS2812 LEDs:} level shifter from $V_{DDIO}$ to 5\,V when driving 5\,V LED strings.
+\end{itemize}
+\noindent\tbd: full reference schematics, supply decoupling networks, and PCB layout guidelines.
 
 \section{Known limitations of this revision}
 
@@ -1490,6 +1545,7 @@ cell on the same pin can sample the stop bit.
 \item The ring oscillator can be set faster than the logic allows (above 60\,MHz).
 \item The system clock cannot be taken from the relaxation oscillator; there is no sleep state on the slow clock.
 \item The protocol tests from the internal oscillator were simulated with an oscillator model at 15\,MHz, not at 60\,MHz.
+\item While the legacy internal-oscillator regression used a 15\,MHz placeholder stub, the SDK examples (\texttt{05\_usb\_fs\_bulk}, \texttt{06\_osc\_test}) and 1-wire testbench (\texttt{tb\_host\_1w.v}) simulate 44.5--60\,MHz operation against the behavioural model of \texttt{rpe\_clk\_analog}.
 \item A host access to memory or registers halts both cores.
 \item The time base repeats after 65\,536 clock cycles (1.09\,ms at 60\,MHz).
 \end{itemize}
@@ -1514,6 +1570,7 @@ Revision & Date & Changes \\
 0.3 & 21 November 2026 & line cells: additional frame bit (parity, ninth bit), start at the shift edge, bus condition detector and edge count; registers \reg{LCX} and \reg{LCEC}, status bit \reg{FERR} \\
 0.4 & 25 November 2026 & core divider 2 after reset and limit for divider 1; ring oscillator for 60\,MHz and relaxation oscillator with simulated data; \reg{RELAXEN}, \reg{REFSEL} = 3, debug signal 15; clock example \\
 0.5 & 28 November 2026 & dual-mode 1-wire auto-baud UART host link on \texttt{uio[7]}, \texttt{0x9F} chip ID, \texttt{0x0C} mailbox exchange, \texttt{uo\_out[0]} output sharing, and \reg{HOSTCTL} (\texttt{0x3F5A}) lockout bits \\
+0.6 & 29 November 2026 & retitled \emph{Changeling-$\alpha$ Datasheet} and moved to \texttt{docs/}; added Gemini 4 Neon drafting attribution; fixed \reg{SP} reset values (\texttt{0x083F}/\texttt{0x043F}), \reg{SREG.H}, and \reg{TRINT.MEAS}; added USB full-speed (12\,Mbit/s), 1-wire loader snippet, SDK examples, analog standby/MC data, and application hookup notes \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1546,16 +1603,16 @@ Program addresses: core 0 executes code memory 0 at word addresses 0 to 1\,023 a
 
 \subsection{Fast I/O registers}
 
-\input{ds_gen/app_fast.tex}
+\input{../src/rsoc8/doc/ds_gen/app_fast.tex}
 
 \subsection{Configuration page}
 
-\input{ds_gen/app_cfg.tex}
+\input{../src/rsoc8/doc/ds_gen/app_cfg.tex}
 
 \subsection{Bit fields of all registers}
 
 The bit fields of the line cell registers are in section~\ref{sec:lcregs}.
 
-\input{ds_gen/app_bits.tex}
+\input{../src/rsoc8/doc/ds_gen/app_bits.tex}
 
 \end{document}

@@ -38,8 +38,8 @@ Addr. & Name & Access & Reset & Per core & Function \\
 \texttt{0x2A} & \reg{CRCIN}, \reg{CRCST} & R/W & \texttt{0x00} & & Write: feeds one byte to the CRC unit. Read: status of the CRC unit, bit 7 \reg{EQF}, bit 6 \reg{EQ}, bit 5 \reg{BUSY} \\
 \midrule
 \texttt{0x3C} & \reg{CCP} & W & -- & yes & Signature for protected writes \\
-\texttt{0x3D} & \reg{SPL} & R/W & \texttt{0x00} & yes & Stack pointer, low byte \\
-\texttt{0x3E} & \reg{SPH} & R/W & \texttt{0x00} & yes & Stack pointer, bits 11 to 8 \\
+\texttt{0x3D} & \reg{SPL} & R/W & \texttt{0x3F} & yes & Stack pointer, low byte \\
+\texttt{0x3E} & \reg{SPH} & R/W & \texttt{0x08}/\texttt{0x04} & yes & Stack pointer, bits 11 to 8 \\
 \texttt{0x3F} & \reg{SREG} & R/W & \texttt{0x00} & yes & Status flags \\
 \bottomrule
 \end{tabularx}

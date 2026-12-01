@@ -32,26 +32,26 @@
 
 | Document | Content |
 |---|---|
-| [Changeling-alpha datasheet](src/rsoc8/doc/pdf/rpe_datasheet.pdf) | user documentation: blocks, instruction set, registers, examples |
+| [Changeling-α datasheet](docs/changeling_alpha_datasheet.pdf) | user documentation: blocks, instruction set, registers, examples |
 | [Verification report](test/report/rpe_verification.pdf) | methods, results, location of every test |
 | [Architecture specification](src/rsoc8/doc/pdf/rpe_spec.pdf) | rules, design decisions, review history |
-| [Design & die-size report](docs/report/rpe_design_report.pdf) | implementation summary, Yosys block area breakdown, Tiny Tapeout & standalone ASIC die estimates |
+| [Design & die-size report](src/report/rpe_design_report.pdf) | implementation summary, Yosys block area breakdown, Tiny Tapeout & standalone ASIC die estimates |
 | [Tiny Tapeout project page](docs/info.md) | short description, how to test, external hardware |
 
 ## Repository map
 
 | Path | Content |
 |---|---|
-| `src/rsoc8/` | the design: RTL (`rtl/`), firmware, headers and examples (`fw/`), area synthesis script (`syn/`), specification and datasheet (`doc/`). See [src/rsoc8/README.md](src/rsoc8/README.md) |
+| `src/rsoc8/` | the design: RTL (`rtl/`), firmware, headers and examples (`fw/`), area synthesis script (`syn/`), architecture specification (`doc/`). See [src/rsoc8/README.md](src/rsoc8/README.md) |
+| `src/report/` | [design & die-size estimation report](src/report/rpe_design_report.pdf) (LaTeX source and PDF) |
 | `sdk/` | shared hardware SDK: C/asm-safe headers (`include/`), freestanding `avrtiny` startup (`crt/`), protocol & `mbx_printf` drivers (`drivers/`), GNU Make rules (`mk/`), and SPI/1-wire programmer [`tools/chload.py`](sdk/tools/README.md). See [sdk/README.md](sdk/README.md) |
 | `examples/` | standalone numbered example applications (`00_template/` through `07_rgb_pwm/`: firmware, pin-level SPI & 1-wire simulations, host CLIs, Makefile). See [examples/README.md](examples/README.md) |
 | `src/tt_um_cpldcpu_changeling_alpha.v`, `src/sram_bb.v`, `src/rpe_clk_analog_bb.v`, `src/timing.sdc`, `src/config.json`, `src/pdn_cfg.tcl` | Tiny Tapeout top module, SRAM blackbox, flow configuration with the three SRAM macros |
 | `librelane_plugin_sram_pdn.py`, `odb_stripes.py` | power connection of the SRAM macros, from the Tiny Tapeout CMOS5L SRAM example |
-| `info.yaml`, `docs/info.md` | Tiny Tapeout project data and project page |
+| `info.yaml`, `docs/` | Tiny Tapeout project data, [project page](docs/info.md), [Changeling-α datasheet](docs/changeling_alpha_datasheet.pdf), and [hardening notes](docs/hardening.md) |
 | `test/` | verification suites (`tests/`, `tb/`, `model/`, `blocks/`, `formal/`), cocotb tests through the pins (`test.py`), [verification report](test/report/rpe_verification.pdf) and [plan](test/report/verification_plan.md). See [test/README.md](test/README.md) |
 | `analog/` | clock macro `rpe_clk_analog` (ring oscillator, relaxation oscillator): schematics, layout generator, simulation results, [report](analog/report/analog_clock_report.pdf); status in [analog/HANDOVER.md](analog/HANDOVER.md) |
 | `docs/hardening.md` | [hardening setup, floorplan notes, run history, and local LibreLane flow](docs/hardening.md) |
-| `docs/report/` | [design & die-size estimation report](docs/report/rpe_design_report.pdf) (LaTeX source and PDF) |
 | `.github/workflows/` | Tiny Tapeout flow (gds, precheck, gate-level test, docs, fpga), `regression` and `doc` |
 
 ## Status and known limitations

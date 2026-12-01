@@ -10,7 +10,7 @@ instantiates `rpe_chip`, and its own macro and clock set-up.
 | `rtl/` | `rcore8d.v` core, `rdual.v` two cores with arbiter and locks, `rlinecells.v` line cells, `rlcports.v` ports and pin multiplexer, `revents.v` event flags and wait, `rtimers.v` timer, PWM and CRC unit, `rclock.v` clocking, `rhost.v` host link and protection, `rpe_top.v` chip level `rpe_chip`, `rpe_osc_stub.v` placeholder of the oscillator |
 | `fw/` | compatibility header `rpe.h` (delegates to [`../../sdk/include/changeling.h`](../../sdk/include/changeling.h)), firmware of the tests, protocol libraries, build scripts `build*.sh`, `examples/` |
 | `syn/` | synthesis script for an area estimate with yosys |
-| `doc/` | LaTeX sources of specification and datasheet, generators, `pdf/` built documents, `history/` records of the development |
+| `doc/` | LaTeX source of specification (`rpe_spec.tex`), shared figures/tables/generators (`figs/`, `ds_gen/`, `build_ds.py`) used by [`docs/changeling_alpha_datasheet.tex`](../../docs/changeling_alpha_datasheet.tex), `pdf/` built specification, `history/` records of the development |
 
 Generated files go to `test/build/` (not committed).
 
@@ -49,9 +49,13 @@ instantiated in `rtl/rpe_top.v` (module `rpe_mem`).
 ```
 cd src/rsoc8/doc
 python3 build_ds.py                           # regenerates ds_gen/ from the register map of the specification
-latexmk -pdf rpe_spec.tex rpe_datasheet.tex
-cd ../../../test/report
+latexmk -pdf rpe_spec.tex
+cd ../../../docs
+latexmk -pdf changeling_alpha_datasheet.tex
+cd ../test/report
 latexmk -pdf rpe_verification.tex
+cd ../../src/report
+latexmk -pdf rpe_design_report.tex
 ```
 
 The timing diagrams and settings tables in `doc/figs/` are generated from simulation logs by

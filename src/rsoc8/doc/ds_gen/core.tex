@@ -5,13 +5,13 @@
 \end{minipage}\par
 
 \par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
-\reghead{SPL}{0x3D}{R/W, per core}{\texttt{0x00}}
+\reghead{SPL}{0x3D}{R/W, per core}{\texttt{0x3F}}
 \vspace{2pt}
 {\small\noindent Stack pointer, low byte (bits 7 to 0)\par}
 \end{minipage}\par
 
 \par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
-\reghead{SPH}{0x3E}{R/W, per core}{\texttt{0x00}}
+\reghead{SPH}{0x3E}{R/W, per core}{\texttt{0x08}/\texttt{0x04}}
 \vspace{2pt}
 {\centering\footnotesize\setlength{\tabcolsep}{2pt}%
 \begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
@@ -24,7 +24,7 @@
 \toprule
 Bits & Field & Description \\
 \midrule
-\texttt{3:0} & \reg{SPH} & Stack pointer, high bits (bits 11 to 8) \\
+\texttt{3:0} & \reg{SPH} & Stack pointer, high bits (bits 11 to 8; resets to \texttt{0x08} on core 0, \texttt{0x04} on core 1) \\
 \bottomrule
 \end{tabularx}\par}
 \end{minipage}\par
@@ -45,7 +45,7 @@ Bits & Field & Description \\
 \midrule
 \texttt{7} & \reg{I} & Global interrupt enable (set by \texttt{SEI}/\texttt{RETI}, cleared on interrupt entry or \texttt{CLI}) \\
 \texttt{6} & \reg{T} & Bit copy storage (used by \texttt{BST} and \texttt{BLD}) \\
-\texttt{5} & \reg{H} & Half-carry flag \\
+\texttt{5} & \reg{H} & Half-carry flag (unimplemented in this revision, reads as 0; \texttt{HAS\_H = 0}) \\
 \texttt{4} & \reg{S} & Sign flag ($N \oplus V$) \\
 \texttt{3} & \reg{V} & Two's complement overflow flag \\
 \texttt{2} & \reg{N} & Negative flag \\

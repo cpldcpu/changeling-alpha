@@ -80,7 +80,7 @@ Bits & Field & Description \\
 \toprule
 Bits & Field & Description \\
 \midrule
-\texttt{7} & \reg{MEAS} & Write 1 to start a single measurement against host link or reference pin and clear \reg{MDONE}. Reads 1 while waiting/running; reads 0 for line-cell reference \\
+\texttt{7} & \reg{MEAS} & Write 1 to start a single measurement against host link, reference pin, or relaxation oscillator (\reg{REFSEL} = 0, 1, 3) and clear \reg{MDONE}. Reads 1 while waiting/running; reads 0 for line-cell reference \\
 \texttt{6:0} & \reg{INT} & Reference periods per measurement, minus one (1 to 128). Not used with a line-cell reference, which runs from one event to the next \\
 \bottomrule
 \end{tabularx}\par}
