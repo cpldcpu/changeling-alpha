@@ -82,12 +82,12 @@ def directed():
     s = Seq(); N = lambda n, **k: s.idle(n, **k)
     # K4: strap low: external clock, oscillator off; reset values
     s.idle(3, strap=0)
-    chk(s.rd(OSCTRIM) == 0x80 and s.rd(CDIV) == 1 and s.rd(TRINT) == 0 and s.rd(CLKCTL) == 0, 'reset values')
+    chk(s.rd(OSCTRIM) == 0x80 and s.rd(CDIV) == 0 and s.rd(TRINT) == 0 and s.rd(CLKCTL) == 0, 'reset values')
     # reserved bits read as zero: CLKCTL bit 7, CLKOUT, DBGSEL
     s.wr(CLKOUT, 0xFF); chk(s.rd(CLKOUT) == 0x87, 'CLKOUT writable bits')
     s.wr(DBGSEL, 0xFF); chk(s.rd(DBGSEL) == 0x8F, 'DBGSEL writable bits')
     # protected registers
-    s.wr(CDIV, 5); chk(s.rd(CDIV) == 1, 'CLKCDIV write without unlock ignored'); s.wr(CDIV, 5, unlock=1); chk(s.rd(CDIV) == 5, 'with unlock')
+    s.wr(CDIV, 5); chk(s.rd(CDIV) == 0, 'CLKCDIV write without unlock ignored'); s.wr(CDIV, 5, unlock=1); chk(s.rd(CDIV) == 5, 'with unlock')
     s.wr(CDIV, 0, host=1); chk(s.rd(CDIV) == 0, 'host writes without unlock'); s.wr(PDIV, 3); chk(s.rd(PDIV) == 3, 'CLKPDIV not protected')
     # K5: dividers
     s.wr(CDIV, 3, unlock=1); s.idle(8); o = s.idle(16)
@@ -147,12 +147,12 @@ def rand_case(seed, n=6000):
         ref['t'] = ref.get('t', 0) + 1
         wspan = m.win_r * 64
         if ref['t'] >= ev_period + r.choice([0, 0, 0, 1, -1, 3]) and r.random() < 0.9:
-            ref['t'] = 0; evs[m.refcell() if r.random() < 0.8 else 1 - m.refcell()] = 1
+            ref['t'] = 0; evs[0] = 1
         # an extra early event near the window boundary relative to the current count
         elif wspan and r.random() < 0.15 and m.st == 2:
             want = m.tgt - wspan + r.choice([-2, -1, 0, 1, 2])
-            if m.cnt == want: evs[m.refcell()] = 1; ref['t'] = ref['t'] if r.random() < 0.5 else 0
-        elif r.random() < 0.01: evs[r.getrandbits(1)] = 1
+            if m.cnt == want: evs[0] = 1; ref['t'] = ref['t'] if r.random() < 0.5 else 0
+        elif r.random() < 0.01: evs[0] = 1
         d['ref_evt'] = tuple(evs)
         for key in ('smp', 'acc', 'txs', 'ccen'): d[key] = (r.getrandbits(1), r.getrandbits(1))
         d['hold'] = r.getrandbits(1)

@@ -24,22 +24,22 @@ def memval(mem, a):
 
 class Host:
     def __init__(s):
-        s.c_rst = 1; s.c_core = 0; s.c_halt = 0; s.err = 0
+        s.c_rst = 1; s.c_halt = 0; s.err = 0
         s.mb_rxf = 0; s.mb_txe = 1; s.mb_rx = 0; s.mb_tx = 0
         s.mem = {}; s.hold = 0
-        s.env = dict(quiet=0, busy=0, brk=0, en=0, wait=0, pc0=0, pc1=0)
+        s.env = dict(quiet=0, busy=0, brk=0, en=0, wait=0, pc=0)
         s.cov = Counter()
 
     # ---- environment
-    def set_env(s, quiet, busy, fail, brk, en, wait, pc0, pc1):
-        s.env = dict(quiet=quiet, busy=busy, brk=brk, en=en, wait=wait, pc0=pc0, pc1=pc1)
+    def set_env(s, quiet, busy, fail, brk, en, wait, pc):
+        s.env = dict(quiet=quiet, busy=busy, brk=brk & 1, en=en & 1, wait=wait & 1, pc=pc & 0x7FF)
         if fail: s.err = 1; s.cov['inj_fail_pulse'] += 1
 
     def acc_ok(s): return s.c_rst or s.env['quiet']
 
     def core_ok(s, honour_rst_busy):
-        c = s.c_core; halted = s.c_halt | s.env['brk']
-        ok = (halted >> c) & 1 and (s.env['en'] >> c) & 1 and not (s.env['wait'] >> c) & 1
+        halted = s.c_halt | s.env['brk']
+        ok = halted and s.env['en'] and not s.env['wait']
         if honour_rst_busy: ok = ok and not s.c_rst and not s.env['busy']
         return bool(ok)
 
@@ -69,7 +69,7 @@ class Host:
             if k == 0:
                 cmd = b; cv['cmd_%02x' % b] += 1
                 if b == 0x0A:
-                    if s.core_ok(s.GAP_REST_BUSY): acts.append(('I', 3, s.c_core, None)); cv['step_ok'] += 1
+                    if s.core_ok(s.GAP_REST_BUSY): acts.append(('I', 3, None)); cv['step_ok'] += 1
                     else: s.err = 1; cv['step_refused'] += 1
             elif cmd == 0x02:
                 if k == 1: addr = b << 8
@@ -103,17 +103,16 @@ class Host:
                         if hold != 0 and not s.acc_ok(): cv['refused_register_read_repeats_nonzero'] += 1
             elif cmd == 0x04:
                 if k == 1:
-                    newh = b & 3
-                    m = s.c_halt & ~newh & 3
+                    newh = b & 1
+                    m = s.c_halt & ~newh
                     if m: acts.append(('B', m)); cv['brk_clear'] += 1
-                    cv['control_rst%d_core%d_halt%d' % (b >> 7, (b >> 4) & 1, newh)] += 1
-                    s.c_rst = (b >> 7) & 1; s.c_core = (b >> 4) & 1; s.c_halt = newh
+                    cv['control_rst%d_halt%d' % (b >> 7, newh)] += 1
+                    s.c_rst = (b >> 7) & 1; s.c_halt = newh
             elif cmd == 0x05:
-                c = s.c_core
                 e = s.env
-                st0 = ((1 if s.acc_ok() else 0) << 7) | (e['busy'] << 6) | (e['brk'] << 4) | ((s.c_halt | e['brk']) & 3)
-                st1 = (s.err << 7) | (s.c_rst << 6) | (e['wait'] << 4) | (c << 2) | e['en']
-                pc = e['pc1'] if c else e['pc0']
+                st0 = ((1 if s.acc_ok() else 0) << 7) | (e['busy'] << 6) | (e['brk'] << 4) | (s.c_halt | e['brk'])
+                st1 = (s.err << 7) | (s.c_rst << 6) | (e['wait'] << 4) | e['en']
+                pc = e['pc']
                 if k == 1: nxt = st0
                 elif k == 2: nxt = st1; cv['status_err_%d' % s.err] += 1; s.err = 0
                 elif k == 3: nxt = (pc >> 8) & 7
@@ -122,18 +121,25 @@ class Host:
                 if k == 1: word = b << 8
                 elif k == 2:
                     word |= b
-                    if s.core_ok(s.GAP_REST_BUSY): acts.append(('I', 1 if cmd == 0x06 else 2, s.c_core, word)); cv['inject_ok' if cmd == 6 else 'execute_ok'] += 1
+                    if s.core_ok(s.GAP_REST_BUSY): acts.append(('I', 1 if cmd == 0x06 else 2, word)); cv['inject_ok' if cmd == 6 else 'execute_ok'] += 1
                     else: s.err = 1; cv['inject_refused'] += 1
             elif cmd == 0x07:
                 if k == 1:
                     if not s.mb_rxf: s.mb_rx = b; s.mb_rxf = 1; cv['mbox_write_ok'] += 1
                     else: s.err = 1; cv['mbox_write_refused'] += 1
-            elif cmd == 0x08:
-                if k == 1: nxt = (s.mb_rxf << 7) | (s.mb_txe << 6)
+            elif cmd in (0x08, 0x0C):
+                if k == 1:
+                    if cmd == 0x0C:
+                        if not s.mb_rxf: s.mb_rx = b; s.mb_rxf = 1; cv['mbox_write_ok'] += 1
+                        else: s.err = 1; cv['mbox_write_refused'] += 1
+                    nxt = (s.mb_rxf << 7) | (s.mb_txe << 6)
                 elif k == 2: nxt = s.mb_tx; take = int(not s.mb_txe)
+            elif cmd == 0x9F:
+                if k == 1: nxt = 0xCA
+                elif k == 2: nxt = 0x02
             out[k + 1] = nxt
         # a byte after the second byte of a mailbox read, clocked at least in part: TXE is set
-        if cmd == 0x08 and take and (nfull >= 4 or (nfull == 3 and extra >= 1)):
+        if cmd in (0x08, 0x0C) and take and (nfull >= 4 or (nfull == 3 and extra >= 1)):
             s.mb_txe = 1; cv['mbox_read_takes_byte'] += 1
         s.hold = hold if cmd == 0x03 else s.hold
-        return out[:nfull], acts, (1 - s.c_rst, s.c_halt, s.c_core, s.mb_rxf)
+        return out[:nfull], acts, (1 - s.c_rst, s.c_halt, s.mb_rxf)

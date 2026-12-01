@@ -17,9 +17,9 @@ if LIT not in ('1', 'inj'): Host.GAP_REST_BUSY = True
 
 class Run:
     def __init__(s): s.m = Host(); s.lines = []; s.exp = []      # exp: list of ('X', miso, acts, state) or ('F', rdata, mbx)
-    def env(s, quiet=0, busy=0, fail=0, brk=0, en=0, wait=0, pc0=0, pc1=0):
-        s.m.set_env(quiet, busy, fail, brk, en, wait, pc0, pc1)
-        s.lines.append([0, quiet, busy, fail, brk, en, wait, pc0, pc1])
+    def env(s, quiet=0, busy=0, fail=0, brk=0, en=0, wait=0, pc=0):
+        s.m.set_env(quiet, busy, fail, brk, en, wait, pc)
+        s.lines.append([0, quiet, busy, fail, brk, en, wait, pc])
     def x(s, data, nbits=None):
         nbits = 8 * len(data) if nbits is None else nbits
         data = list(data) + [0] * (((nbits + 7) // 8) - len(data))
@@ -45,10 +45,10 @@ def run_rtl(r, name, ph=4):
         if not w: continue
         if w[0] == 'W': acts.append(('W', int(w[1], 16), int(w[2], 16)))
         elif w[0] == 'R': acts.append(('R', int(w[1], 16)))
-        elif w[0] == 'I': acts.append(('I', int(w[1]), int(w[2]), int(w[3], 16) if int(w[1]) != 3 else None))
+        elif w[0] == 'I': acts.append(('I', int(w[1]), int(w[2], 16) if int(w[1]) != 3 else None))
         elif w[0] == 'B': acts.append(('B', int(w[1])))
         elif w[0] == 'MISO': miso = [int(x, 16) for x in w[1:]]
-        elif w[0] == 'ST': recs.append(('X', miso, acts, (int(w[1]), int(w[2], 2), int(w[3]), int(w[4])))); acts = []
+        elif w[0] == 'ST': recs.append(('X', miso, acts, (int(w[1]), int(w[2]), int(w[3])))); acts = []
         elif w[0] == 'F': recs.append(('F', int(w[1], 16), int(w[2])))
     if len(recs) != len(r.exp): return f'record count rtl {len(recs)} model {len(r.exp)}'
     xi = 0
@@ -86,8 +86,8 @@ def rand_run(seed, n=120):
     for _ in range(n):
         x = rng.random()
         if x < 0.25:
-            q = rng.choice([0, 1, 1]); r.env(quiet=q, busy=int(rng.random() < 0.1), fail=int(rng.random() < 0.05), brk=rng.getrandbits(2), en=rng.choice([3, 3, 1, 2, 0]),
-                                             wait=rng.choice([0, 0, 0, 1, 2, 3]), pc0=rng.getrandbits(11), pc1=rng.getrandbits(10))
+            q = rng.choice([0, 1, 1]); r.env(quiet=q, busy=int(rng.random() < 0.1), fail=int(rng.random() < 0.05), brk=rng.getrandbits(1), en=rng.choice([1, 1, 0]),
+                                             wait=rng.choice([0, 0, 0, 1]), pc=rng.getrandbits(11))
         elif x < 0.37:
             r.fw(rng.choice([0x0C, 0x0D, 0x0D, 0x0C, 0x20]), re=rng.getrandbits(1), we=rng.getrandbits(1) if False else 0, host=int(rng.random() < 0.1))
             if rng.random() < 0.5: r.fw(0x0D, we=1, wd=rng.getrandbits(8), host=int(rng.random() < 0.1))
@@ -99,13 +99,13 @@ def directed():
     errs = []; r = Run()
     def chk(c, msg):
         if not c: errs.append(msg)
-    r.env(quiet=0, en=3)
+    r.env(quiet=0, en=1)
     # L3, L4: after reset the core reset is set: access allowed; a status command shows it
-    miso, a = r.x([5, 0, 0, 0, 0]); chk(miso[2] == 0x80 and miso[3] == 0x43 - 0 * 1 or miso[3] & 0x40, 'status after reset: access allowed, core reset set %r' % miso)
+    miso, a = r.x([5, 0, 0, 0, 0]); chk(miso[2] == 0x80 and (miso[3] & 0x40), 'status after reset: access allowed, core reset set %r' % miso)
     # write and read back
     r.x([2, 0x01, 0x00, 0xAA, 0xBB]); miso, a = r.x([3, 0x01, 0x00, 0, 0, 0]); chk(miso[4:6] == [0xAA, 0xBB], 'write then read: %r' % miso)
-    # control: release reset; with the cores running access is refused with the error bit
-    r.x([4, 0x00]); r.env(quiet=0, en=3)
+    # control: release reset; with the core running access is refused with the error bit
+    r.x([4, 0x00]); r.env(quiet=0, en=1)
     miso, a = r.x([2, 0x01, 0x00, 0x11]); chk(a == [], 'write refused while a core runs')
     miso, a = r.x([5, 0, 0, 0, 0]); chk(miso[3] & 0x80 == 0x80 and miso[2] == 0x00, 'status: no access allowed, error bit set by the refused write: %r' % miso)
     miso, a = r.x([5, 0, 0, 0, 0]); chk(miso[3] & 0x80 == 0, 'error bit cleared by the previous status command')

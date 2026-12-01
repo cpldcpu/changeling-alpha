@@ -18,7 +18,7 @@ module tb_clk;
     reg rst_n = 1, strap = 0; initial #10 rst_n = 0;
     reg [8:0] io_addr = 0; reg io_host = 0, io_re = 0, io_we = 0, io_unlock = 0; reg [7:0] io_wdata = 0;
     wire [7:0] io_rdata; wire io_prot, clk, rst_sys_n, cke, ptick, trim_evt, cko_en, cko, dbg_en, dbg;
-    reg ref_host = 0, ref_pin = 0; reg [1:0] ref_evt = 0;
+    reg ref_host = 0, ref_pin = 0, ref_evt = 0;
     // relaxation oscillator model: 98.54 kHz (value after extraction, typical corner) while enabled
     wire relax_en; reg clk_slow = 0; real slow_half = 5074200.0;
     always begin #(slow_half); if (relax_en) clk_slow = ~clk_slow; else clk_slow = 0; end
@@ -26,7 +26,7 @@ module tb_clk;
         .osc_en(osc_en), .relax_en(relax_en), .osc_trim(osc_trim), .io_addr(io_addr), .io_host(io_host), .io_re(io_re), .io_we(io_we),
         .io_wdata(io_wdata), .io_rdata(io_rdata), .io_unlock(io_unlock), .io_prot(io_prot), .cke(cke), .ptick(ptick),
         .ref_host(ref_host), .ref_pin(ref_pin), .ref_evt(ref_evt), .trim_evt(trim_evt),
-        .smp_evt(2'b00), .acc_evt(2'b00), .tx_strobe(2'b00), .core_cen(2'b00), .bus_hold(1'b0),
+        .smp_evt(1'b0), .acc_evt(1'b0), .tx_strobe(1'b0), .core_cen(1'b0), .bus_hold(1'b0),
         .cko_en(cko_en), .cko(cko), .dbg_en(dbg_en), .dbg(dbg));
 
     // ---------------------------------------------------------------- monitors
@@ -72,10 +72,10 @@ module tb_clk;
     always begin #(refp_half); if (refp_on) ref_pin = ~ref_pin; end
     real refh_half = 500000.0; reg refh_on = 0;
     always begin #(refh_half); if (refh_on) ref_host = ~ref_host; end
-    integer ev_per = 0, ev_cnt = 0, ev_cell = 1, ev_extra = 0;
+    integer ev_per = 0, ev_cnt = 0, ev_extra = 0;
     always @(negedge clk) begin
         ref_evt = 0;
-        if (ev_per > 0) begin ev_cnt = ev_cnt + 1; if (ev_cnt >= ev_per) begin ev_cnt = 0; ref_evt[ev_cell] = 1; end if (ev_extra > 0 && ev_cnt == ev_extra) ref_evt[ev_cell] = 1; end
+        if (ev_per > 0) begin ev_cnt = ev_cnt + 1; if (ev_cnt >= ev_per) begin ev_cnt = 0; ref_evt = 1; end if (ev_extra > 0 && ev_cnt == ev_extra) ref_evt = 1; end
     end
 
     integer i, n0, c0, p0, t0, seed = 1; real f, tp; reg [7:0] trim0;
@@ -90,7 +90,7 @@ module tb_clk;
         cycles(2200);
         expect_rd(9'h00F, 8'h06, 8'h04, "external clock present, oscillator not");
         // ---- 2. dividers; protected write
-        wr(9'h122, 8'd2, 0); expect_rd(9'h122, 8'hFF, 8'h01, "CLKCDIV needs the unlock");
+        wr(9'h122, 8'd2, 0); expect_rd(9'h122, 8'hFF, 8'h00, "CLKCDIV needs the unlock");
         wr(9'h122, 8'd2, 1); wr(9'h123, 8'd3, 0); cycles(20);
         n0 = n_clk; c0 = n_cke; p0 = n_pt; cycles(1200);
         if (n_cke - c0 != 400 || n_pt - p0 != 300) fail("divider ratios");
@@ -137,16 +137,15 @@ module tb_clk;
         expect_rd(9'h00F, 8'h08, 8'h08, "TRIMD in the status");
         refp_on = 0;
         // ---- 7. line cell reference: every interval is a measurement
-        ev_cell = 1; ev_per = 1500; wr(9'h129, 8'd0, 0);
+        ev_per = 1500; wr(9'h129, 8'd0, 0);
         wr(9'h120, 8'h6B, 1); t0 = n_tev; cycles(7000); rd_cnt;
         if (cntv != 1500) begin fail("interval between line cell events"); $display("  count %0d", cntv); end
         if (n_tev - t0 < 3 || n_tev - t0 > 4) fail("one event per interval");
         expect_rd(9'h124, 8'h80, 8'h00, "MEAS is 0 with a line cell reference");
-        ev_cell = 0; cycles(4000); t0 = n_tev; cycles(4000); if (n_tev != t0) fail("events of the other cell are not used");
         ev_per = 0;
         // ---- 7b. line cell reference with a window: events earlier than target - window are not used
         wr(9'h127, 8'hDC, 0); wr(9'h128, 8'h05, 0); wr(9'h129, 8'd1, 0);        // target 1500, window 64
-        ev_cell = 1; ev_per = 1500; ev_extra = 400;                             // a second event 400 cycles after each
+        ev_per = 1500; ev_extra = 400;                                           // a second event 400 cycles after each
         wr(9'h120, 8'h6B, 1); cycles(400); t0 = n_tev; cycles(9000); rd_cnt;
         if (cntv != 1500) begin fail("interval with events in between"); $display("  count %0d", cntv); end
         if (n_tev - t0 < 5 || n_tev - t0 > 7) begin fail("one valid measurement per period with events in between"); $display("  events %0d", n_tev - t0); end
@@ -155,7 +154,7 @@ module tb_clk;
         expect_rd(9'h00F, 8'h20, 8'h00, "interval longer than target + window is not valid");
         ev_extra = 0; ev_per = 0; wr(9'h129, 8'd0, 0);
         // ---- 8. count stops at 0xFFFF
-        ev_cell = 1; ev_per = 70000; cycles(150000); rd_cnt; if (cntv != 16'hFFFF) fail("count stops at 0xFFFF"); ev_per = 0;
+        ev_per = 70000; cycles(150000); rd_cnt; if (cntv != 16'hFFFF) fail("count stops at 0xFFFF"); ev_per = 0;
         // ---- 9. clock output and debug signal
         wr(9'h12A, 8'h81, 0); cycles(10); n0 = n_cko; cycles(400);
         if (n_cko - n0 != 100 || cko_en !== 1) fail("clock output divided by 4");

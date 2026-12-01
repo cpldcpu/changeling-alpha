@@ -7,8 +7,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'model'))
 from timers import Timers
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 RTLDIR = os.environ.get('RTLDIR', os.path.join(ROOT, '..', 'src', 'rsoc8', 'rtl'))
-KEYS = ('ptick', 'addr', 'core', 'host', 're', 'we', 'wd', 'pins', 'acc', 'ref', 'rxs', 'rxb', 'txs', 'txb', 'rxf')
-DEF = dict(ptick=1, addr=0, core=0, host=0, re=0, we=0, wd=0, pins=0xFF, acc=0, ref=0, rxs=0, rxb=0, txs=0, txb=0, rxf=0)
+KEYS = ('ptick', 'addr', 're', 'we', 'wd', 'pins', 'acc', 'ref', 'rxs', 'rxb', 'txs', 'txb', 'rxf')
+DEF = dict(ptick=1, addr=0, re=0, we=0, wd=0, pins=0xFF, acc=0, ref=0, rxs=0, rxb=0, txs=0, txb=0, rxf=0)
 
 class Seq:
     """Stimulus sequence, applied to the model while it is built."""
@@ -22,15 +22,15 @@ class Seq:
         for _ in range(n): r.append(s.cyc(**k))
         return r
     def rd16(s, a, **k): lo = s.rd(a, **k); return lo | (s.rd(a + 1, **k) << 8)
-    def crcval(s, **k): return sum(s.rd(0x146 + i, **k) << (8 * i) for i in range(4))
-    def crcset(s, poly, init, ln, right, src=0, owner=0, **k):
-        s.wr(0x140, owner, **k)
+    def crcval(s, **k): return s.rd(0x146, **k) | (s.rd(0x147, **k) << 8)
+    def crcset(s, poly, init, ln, right, src=0, **k):
+        s.wr(0x140, 0, **k)
         s.wr(0x141, ln, **k)
-        for i in range(4): s.wr(0x142 + i, (poly >> (8 * i)) & 255, **k); s.wr(0x146 + i, (init >> (8 * i)) & 255, **k)
-        s.wr(0x140, 0x80 | (right << 6) | (src << 3) | owner, **k)
+        for i in range(2): s.wr(0x142 + i, (poly >> (8 * i)) & 255, **k); s.wr(0x146 + i, (init >> (8 * i)) & 255, **k)
+        s.wr(0x140, 0x80 | (right << 6) | (src << 3), **k)
     def setref(s, v, **k):
-        for i in range(4): s.wr(0x14A + i, (v >> (8 * i)) & 255, **k)
-    def feed(s, data, gap=4, **k):
+        for i in range(2): s.wr(0x14A + i, (v >> (8 * i)) & 255, **k)
+    def feed(s, data, gap=8, **k):
         for b in data: s.wr(0x2A, b, **k); s.idle(gap, **k)
 
 def run_rtl(seq, name):
@@ -63,10 +63,8 @@ def directed():
     def chk(c, msg):
         if not c: errs.append(msg)
     msg = b'123456789'
-    # ---- CRC known answers (catalogue check values)
-    s.crcset(0xEDB88320, 0xFFFFFFFF, 31, 1); s.feed(msg)
-    chk(s.crcval() ^ 0xFFFFFFFF == 0xCBF43926 == zlib.crc32(msg), 'CRC-32')
-    s.wr(0x140, 0); s.crcset(0xA001, 0xFFFF, 15, 1); s.feed(msg)
+    # ---- CRC known answers (catalogue check values, 16-bit unit)
+    s.crcset(0xA001, 0xFFFF, 15, 1); s.feed(msg)
     chk((s.crcval() ^ 0xFFFF) & 0xFFFF == 0xB4C8, 'CRC-16/USB')
     s.wr(0x140, 0); s.crcset(0x1021, 0xFFFF, 15, 0); s.feed(msg)
     chk(s.crcval() & 0xFFFF == 0x29B1, 'CRC-16/CCITT-FALSE, left shift')
@@ -74,83 +72,62 @@ def directed():
     chk(s.crcval() & 0xFF == 0xA1, 'CRC-8/MAXIM (1-Wire)')
     s.wr(0x140, 0); s.crcset(0x4599, 0, 14, 0); s.feed(msg)
     chk(s.crcval() & 0x7FFF == 0x059E, 'CRC-15/CAN')
-    s.wr(0x140, 0); s.crcset(0x04C11DB7, 0xFFFFFFFF, 31, 0); s.feed(msg)
-    chk(s.crcval() == 0x0376E6E7, 'CRC-32/MPEG-2, left shift')
     s.wr(0x140, 0); s.crcset(0x14, 0x1F, 4, 1); s.feed(msg)
     chk((s.crcval() ^ 0x1F) & 0x1F == 0x19, 'CRC-5/USB')
-    # ---- USB token: 11 bits from receive cell 0, then the 5 CRC bits give the residual 0x06 (reflected 0x0C)
+    # ---- USB token: 11 bits from receive cell 0, then the 5 CRC bits give the residual 0x06
     s.wr(0x140, 0); s.crcset(0x14, 0x1F, 4, 1, src=1)
     bits = [(0x15 >> i) & 1 for i in range(7)] + [(0xE >> i) & 1 for i in range(4)]
     v = 0x1F
     for b in bits:
         fb = (v & 1) ^ b; v >>= 1
         if fb: v ^= 0x14
-    for b in bits: s.cyc(rxs=1, rxb=b); s.cyc(rxs=2, rxb=1); s.cyc(txs=3, txb=3)
+    for b in bits: s.cyc(rxs=1, rxb=b); s.cyc(txs=1, txb=1)
     chk(s.crcval() & 0x1F == v, 'CRC5 from receive cell 0')
     for i in range(5): s.cyc(rxs=1, rxb=((v ^ 0x1F) >> i) & 1)
     chk(s.crcval() & 0x1F == 0x06, 'CRC5 residual %02x' % (s.crcval() & 0x1F))
-    for src, kw in ((2, 'tx0'), (3, 'rx1'), (4, 'tx1')):
-        s.wr(0x140, 0); s.crcset(0xEDB88320, 0xFFFFFFFF, 31, 1, src=src)
-        for b in msg:
-            for i in range(8):
-                bit = (b >> i) & 1
-                s.cyc(**{'tx0': dict(txs=1, txb=bit, rxs=3, rxb=3), 'rx1': dict(rxs=2, rxb=bit << 1, txs=3),
-                         'tx1': dict(txs=2, txb=bit << 1, rxs=3)}[kw])
-        chk(s.crcval() ^ 0xFFFFFFFF == 0xCBF43926, 'CRC-32 from ' + kw)
+    s.wr(0x140, 0); s.crcset(0xA001, 0xFFFF, 15, 1, src=2)
+    for b in msg:
+        for i in range(8):
+            bit = (b >> i) & 1
+            s.cyc(txs=1, txb=bit)
+    chk((s.crcval() ^ 0xFFFF) == 0xB4C8, 'CRC-16 from tx0')
     # ---- reference value: EQ is the comparison now, EQF the comparison at the last frame boundary
-    fcs = zlib.crc32(msg)
-    frame = msg + bytes([(fcs >> (8 * i)) & 0xFF for i in range(4)])
-    s.wr(0x140, 0); s.setref(0xDEBB20E3); s.crcset(0xEDB88320, 0xFFFFFFFF, 31, 1); s.feed(frame)
-    chk(s.rd(0x2A) == 0xC0, 'CRC-32 residual 0xDEBB20E3 after a frame with its check sequence: EQ and EQF')
-    s.wr(0x140, 0); s.crcset(0xEDB88320, 0xFFFFFFFF, 31, 1); s.feed(frame[:3] + b'\x00' + frame[4:])
-    chk(s.rd(0x2A) == 0x00, 'frame with a wrong byte: neither EQ nor EQF')
-    # the same from receive cell 1, with three more bits after the last byte: EQF stays, EQ does not
-    s.wr(0x140, 0); s.crcset(0xEDB88320, 0xFFFFFFFF, 31, 1, src=3)
-    for b in frame:
-        for i in range(8): s.cyc(rxs=2, rxb=((b >> i) & 1) << 1, rxf=2 if i == 7 else 0); s.cyc(rxs=1, rxb=1, rxf=1)
-    chk(s.rd(0x2A) == 0xC0, 'frame from receive cell 1: EQ and EQF')
-    for i in range(3): s.cyc(rxs=2, rxb=0); s.cyc()
-    chk(s.rd(0x2A) == 0x80, 'bits behind the last frame boundary: EQF stays set, EQ is cleared')
-    # USB CRC-16 residual 0xB001, CAN CRC-15 residual 0 with left shift (bits above the width are ignored)
     c16 = crc_ref(msg, 16, 0xA001, 0xFFFF, True) ^ 0xFFFF
-    s.wr(0x140, 0); s.setref(0xB001); s.crcset(0xA001, 0xFFFF, 15, 1); s.feed(msg + bytes([c16 & 255, c16 >> 8]))
-    chk(s.rd(0x2A) == 0xC0, 'CRC-16 residual 0xB001')
+    frame = msg + bytes([c16 & 255, c16 >> 8])
+    s.wr(0x140, 0); s.setref(0xB001); s.crcset(0xA001, 0xFFFF, 15, 1); s.feed(frame)
+    chk(s.rd(0x2A) == 0xC0, 'CRC-16 residual 0xB001 after a frame: EQ and EQF')
+    s.wr(0x140, 0); s.crcset(0xA001, 0xFFFF, 15, 1); s.feed(frame[:3] + b'\x00' + frame[4:])
+    chk(s.rd(0x2A) == 0x00, 'frame with a wrong byte: neither EQ nor EQF')
+    # the same from receive cell 0, with three more bits after the last byte: EQF stays, EQ does not
+    s.wr(0x140, 0); s.crcset(0xA001, 0xFFFF, 15, 1, src=1)
+    for b in frame:
+        for i in range(8): s.cyc(rxs=1, rxb=(b >> i) & 1, rxf=1 if i == 7 else 0); s.cyc()
+    chk(s.rd(0x2A) == 0xC0, 'frame from receive cell 0: EQ and EQF')
+    for i in range(3): s.cyc(rxs=1, rxb=0); s.cyc()
+    chk(s.rd(0x2A) == 0x80, 'bits behind the last frame boundary: EQF stays set, EQ is cleared')
+    # CAN CRC-15 residual 0 with left shift (bit 15 above the width is ignored)
     c15 = crc_ref(msg, 15, 0x4599, 0, False)
-    s.wr(0x140, 0); s.setref(0); s.crcset(0x4599, 0, 14, 0); s.feed(msg)
-    for i in range(14, -1, -1): s.cyc(); 
-    s.wr(0x140, 0); s.crcset(0x4599, 0, 14, 0, src=1)
+    s.wr(0x140, 0); s.setref(0); s.crcset(0x4599, 0, 14, 0, src=1)
     bits = [(b >> (7 - i)) & 1 for b in msg for i in range(8)] + [(c15 >> i) & 1 for i in range(14, -1, -1)]
     for k, b in enumerate(bits): s.cyc(rxs=1, rxb=b, rxf=int(k == len(bits) - 1))
     s.cyc()
     chk(s.rd(0x2A) == 0xC0, 'CRC-15 of CAN: residual 0 in the low 15 bits')
-    chk(s.crcval() >> 15 != 0, 'CRC-15: bits above the width are not zero, as assumed by this check')
-    chk(s.rd(0x2A, core=1) == 0, 'status is zero for the core that does not own the unit')
-    s.wr(0x140, 0); s.crcset(0xEDB88320, 0x12345678, 31, 1)
-    # ---- owner: core 1 reads zero and cannot write; either core can claim the disabled unit
-    v0 = s.crcval()
-    chk(s.crcval(core=1) == 0 and s.rd(0x140, core=1) == 0, 'non-owner reads zero')
-    s.wr(0x146, 0x55, core=1); s.wr(0x140, 0x81, core=1); s.wr(0x2A, 1, core=1); s.idle(5)
-    chk(s.crcval() == v0, 'non-owner cannot write')
-    chk(s.crcval(core=1, host=1) == v0, 'host reads without owner check')
-    s.wr(0x140, 0x00); s.wr(0x140, 0x81, core=1)
-    chk(s.rd(0x140, core=1) == 0x81 and s.rd(0x140) == 0, 'claim by core 1')
-    s.wr(0x140, 0x01, core=1)
-    # ---- busy flag and timing of CRCIN
-    s.crcset(0xEDB88320, 0, 31, 1); s.wr(0x2A, 0xA5)
-    b = [s.rd(0x140) & 2 for _ in range(5)]
-    chk(b == [2, 2, 2, 2, 0], 'BUSY for four cycles: %r' % b)
-    chk(s.crcval() == crc_ref(b'\xA5', 32, 0xEDB88320, 0, True), 'value after four cycles')
+    s.wr(0x147, 0x80)
+    chk(s.crcval() >> 15 == 1 and s.rd(0x2A) == 0xC0, 'CRC-15: bit 15 above width is ignored by EQ')
+    # ---- busy flag and timing of CRCIN (1 bit/step -> 8 cycles busy)
+    s.wr(0x140, 0); s.crcset(0xA001, 0, 15, 1); s.wr(0x2A, 0xA5)
+    b = [s.rd(0x140) & 2 for _ in range(9)]
+    chk(b == [2] * 8 + [0], 'BUSY for eight cycles: %r' % b)
+    chk(s.crcval() == crc_ref(b'\xA5', 16, 0xA001, 0, True), 'value after eight cycles')
     # ---- disabling the unit stops the steps of a byte in progress
-    s.wr(0x140, 0); s.crcset(0xEDB88320, 0, 31, 1); s.wr(0x2A, 0xFF); s.wr(0x140, 0x40); s.idle(6)
-    v = 0
-    for _ in range(2): v = (v >> 1) ^ (0xEDB88320 if (v ^ 1) & 1 else 0)
-    chk(s.crcval() == v, 'steps stop when EN is cleared')
+    s.wr(0x140, 0); s.crcset(0xA001, 0, 15, 1); s.wr(0x2A, 0xFF); s.wr(0x140, 0x40); s.idle(9)
+    chk(s.crcval() == 0xA001, 'steps stop after 1 bit when EN is cleared')
     s.wr(0x140, 0)
-    # ---- timer: free running, prescaler, compare, overflow
-    s.wr(0x132, 0x10); s.wr(0x133, 0x00); s.wr(0x134, 0x05); s.wr(0x135, 0x00)
+    # ---- timer: free running, prescaler, compare A, overflow
+    s.wr(0x132, 0x10); s.wr(0x133, 0x00)
     s.wr(0x130, 0x80)
     o = s.idle(40)
-    chk([i for i, x in enumerate(o) if x[2]] == [15] and [i for i, x in enumerate(o) if x[3]] == [4], 'compare A at count 16, B at 5')
+    chk([i for i, x in enumerate(o) if x[2]] == [15] and not any(x[3] for x in o), 'compare A at count 16, no ocb')
     chk(s.rd16(0x26) == 40, 'count after 40 cycles'); s.rd(0x27)
     s.wr(0x130, 0x00); s.wr(0x27, 0xFF); s.wr(0x26, 0xFC); s.wr(0x130, 0x82)
     o = s.idle(24)
@@ -167,32 +144,29 @@ def directed():
     s.wr(0x130, 0x00); s.wr(0x27, 0); s.wr(0x26, 0); s.wr(0x130, 0x80)
     for i in range(30): s.cyc(ptick=int(i % 3 == 0))
     chk(s.rd16(0x26) == 10, 'peripheral clock enable')
-    # ---- capture: pin edge, falling edge, cell events, not while stopped
+    # ---- capture: pin edge, falling edge, cell 0 events, not while stopped
     s.wr(0x130, 0x00); s.wr(0x27, 0); s.wr(0x26, 0); s.wr(0x131, 0x03)
     s.idle(3, pins=0xF7); s.wr(0x130, 0x80, pins=0xF7); s.idle(6, pins=0xF7)
     o = s.idle(1, pins=0xFF); c = s.rd16(0x28)
     chk(o[0][1] == 1 and c == 6, 'capture on rising edge of pin 3: %d' % c)
     s.wr(0x131, 0x83); s.idle(2); o = s.idle(1, pins=0xF7)
     chk(o[0][1] == 1, 'capture on falling edge')
-    s.wr(0x131, 0x21); o = s.idle(1, acc=1) + s.idle(1, acc=2) + s.idle(1, ref=2)
-    chk([x[1] for x in o] == [0, 1, 0], 'capture on accepted edge of receive cell 1')
-    s.wr(0x131, 0x40); o = s.idle(1, ref=1) + s.idle(1, ref=2) + s.idle(1, acc=1)
-    chk([x[1] for x in o] == [1, 0, 0], 'capture on reference event of receive cell 0')
+    s.wr(0x131, 0x20); o = s.idle(1, acc=1) + s.idle(1, ref=1)
+    chk([x[1] for x in o] == [1, 0], 'capture on accepted edge of receive cell 0')
+    s.wr(0x131, 0x40); o = s.idle(1, ref=1) + s.idle(1, acc=1)
+    chk([x[1] for x in o] == [1, 0], 'capture on reference event of receive cell 0')
     s.wr(0x130, 0x00); o = s.idle(1, ref=1); chk(o[0][1] == 0, 'no capture while stopped')
-    # ---- high byte latches per core
-    s.wr(0x27, 0x12, core=0); s.wr(0x27, 0x34, core=1); s.wr(0x26, 0x56, core=0)
-    chk(s.rd(0x26, core=1) == 0x56 and s.rd(0x26, core=0) == 0x56, 'low byte')
-    s.wr(0x27, 0x77, core=1); s.wr(0x26, 0x01, core=1); s.rd(0x26, core=1)
-    chk(s.rd(0x27, core=0) == 0x12 and s.rd(0x27, core=1) == 0x77, 'high byte latch per core')
-    # ---- PWM: period TOP + 1, duty, update at the restart only
+    # ---- high byte latch
+    s.wr(0x27, 0x12); s.wr(0x26, 0x56)
+    chk(s.rd(0x26) == 0x56 and s.rd(0x27) == 0x12, 'low/high byte latch')
+    # ---- PWM (unbuffered): period TOP + 1, duty, immediate update
     s.wr(0x139, 9); s.wr(0x13A, 3); s.wr(0x13B, 0); s.wr(0x13C, 200); s.wr(0x138, 0x07)
     o = s.idle(40)
     chk(sum(x[6] & 1 for x in o) == 12 and sum((x[6] >> 1) & 1 for x in o) == 0 and sum((x[6] >> 2) & 1 for x in o) == 40, 'PWM duty')
     hi = [i for i, x in enumerate(o) if x[6] & 1]
     chk(hi == [0, 1, 2, 10, 11, 12, 20, 21, 22, 30, 31, 32], 'PWM period 10: %r' % hi)
-    s.idle(3); s.wr(0x13A, 7); o = s.idle(20); hi = [x[6] & 1 for x in o]
-    k = hi.index(1)
-    chk(k >= 3 and hi[k:k + 10] == [1] * 7 + [0] * 3, 'new duty takes effect at the restart: %r' % hi)
+    s.idle(3); s.wr(0x13A, 7); o = s.idle(14); hi = [x[6] & 1 for x in o]
+    chk(hi[:6] == [1, 1, 1, 0, 0, 0] and hi[6:13] == [1] * 7, 'unbuffered duty updates immediately: %r' % hi)
     s.wr(0x138, 0x15); o = s.idle(40)
     chk(all(x[5] == 5 for x in o) and sum(x[6] & 1 for x in o) == 28, 'PWM prescaler 2')
     s.wr(0x138, 0); o = s.idle(2); chk(o[1][5] == 0 and o[1][6] == 0, 'PWM off')
@@ -202,25 +176,25 @@ def directed():
 
 def rand_seq(seed, n=3000):
     r = random.Random(seed); s = Seq()
-    regs = [0x130, 0x131, 0x132, 0x133, 0x134, 0x135, 0x138, 0x139, 0x13A, 0x13B, 0x13C, 0x140, 0x141, 0x142, 0x143,
-            0x144, 0x145, 0x146, 0x147, 0x148, 0x149, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x136, 0x14A, 0x14B, 0x14C, 0x14D, 0x14E, 0x25]
+    regs = [0x130, 0x131, 0x132, 0x133, 0x138, 0x139, 0x13A, 0x13B, 0x13C, 0x140, 0x141, 0x142, 0x143,
+            0x146, 0x147, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x136, 0x14A, 0x14B, 0x25]
     pt = r.choice([1, 1, 0.5, 0.25]); pins = 0xFF
     for _ in range(n):
-        d = dict(ptick=int(r.random() < pt), core=r.getrandbits(1), host=int(r.random() < 0.05))
+        d = dict(ptick=int(r.random() < pt))
         if r.random() < 0.1: pins ^= 1 << r.randrange(8)
         d['pins'] = pins
-        d.update(acc=r.choice([0, 0, 0, 1, 2, 3]), ref=r.choice([0, 0, 0, 1, 2, 3]), rxs=r.choice([0, 0, 1, 2, 3]),
-                 rxb=r.getrandbits(2), txs=r.choice([0, 0, 1, 2, 3]), txb=r.getrandbits(2), rxf=r.choice([0, 0, 0, 1, 2, 3]))
+        d.update(acc=int(r.random() < 0.25), ref=int(r.random() < 0.25), rxs=int(r.random() < 0.4),
+                 rxb=r.getrandbits(1), txs=int(r.random() < 0.4), txb=r.getrandbits(1), rxf=int(r.random() < 0.2))
         x = r.random()
         if x < 0.25:
             a = r.choice(regs); v = r.getrandbits(8)
             if a == 0x130: v = r.choice([0x80, 0xC0, 0x81, 0xC2, 0x00, v])
-            if a in (0x133, 0x135, 0x27) and r.random() < 0.8: v = r.choice([0, 0, 0xFF])
-            if a in (0x132, 0x134) and r.random() < 0.5: v = r.randrange(16)
-            if a in (0x142, 0x143, 0x144, 0x145, 0x146, 0x147, 0x148, 0x149, 0x14A, 0x14B, 0x14C, 0x14D) and r.random() < 0.85: v = 0     # so that EQ occurs
+            if a in (0x133, 0x27) and r.random() < 0.8: v = r.choice([0, 0, 0xFF])
+            if a == 0x132 and r.random() < 0.5: v = r.randrange(16)
+            if a in (0x142, 0x143, 0x146, 0x147, 0x14A, 0x14B) and r.random() < 0.85: v = 0
             if a == 0x138: v = r.choice([0, 1, 7, 0x13, 0x25, v])
             if a == 0x139 and r.random() < 0.7: v = r.randrange(1, 12)
-            if a == 0x140: v = r.choice([0x80, 0xC0, 0x81, 0xC1, 0x88, 0xD0, 0x98, 0xE0, 0x00, 0x01, v])
+            if a == 0x140: v = r.choice([0x80, 0xC0, 0x88, 0xC8, 0x90, 0xD0, 0x98, 0x00, v])
             d.update(addr=a, we=1, wd=v)
         elif x < 0.5: d.update(addr=r.choice(regs), re=1)
         s.cyc(**d)

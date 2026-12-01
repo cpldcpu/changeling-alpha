@@ -23,7 +23,7 @@ class ClkCtl:
         s.booted = 0
         s.src = 0; s.oscen = 0; s.relaxen = 0; s.ctl = 0   # CLKCTL: RELAXEN REFCELL REFSEL TRIMD LOOP OSCEN SRC
         s.sel = 0                                # selected source (the one that rclk_src is told)
-        s.trim = 0x80; s.cdiv = 1; s.pdiv = 0; s.int = 0; s.tgt = 0; s.win_r = 0; s.cko_r = 0; s.dbg_r = 0
+        s.trim = 0x80; s.cdiv = 0; s.pdiv = 0; s.int = 0; s.tgt = 0; s.win_r = 0; s.cko_r = 0; s.dbg_r = 0
         s.cnth_lat = 0
         s.se = [0, 0, 0]; s.so = [0, 0, 0]; s.sa = [0, 0]
         s.wctr = 0; s.seen_e = 0; s.seen_o = 0; s.pres_e = 0; s.pres_o = 0
@@ -78,7 +78,7 @@ class ClkCtl:
         line = s.refsel() == 2
         slowref = s.refsel() == 3
         edge_pin = (s.ss[1] and not s.ss[2]) if slowref else ((s.sp[1] and not s.sp[2]) if (s.refsel() & 1) else (s.sh[1] and not s.sh[2]))
-        rev = (ref_evt[s.refcell()] if line else (edge_pin and (not (s.refsel() & 2) or slowref)))
+        rev = (ref_evt[0] if line else (edge_pin and (not (s.refsel() & 2) or slowref)))
         rev = int(bool(rev))
         wspan = s.win_r * 64
         # window rule for a line reference: an event earlier than target minus window is not used.
@@ -97,8 +97,8 @@ class ClkCtl:
         meas_wr = int(we and addr == TRINT and (wd >> 7) & 1)
         # ---- debug signal selection
         sel_d = s.dbg_r & 15
-        dsig = {0: smp[0], 1: smp[1], 2: txs[0], 3: txs[1], 4: acc[0], 5: acc[1], 6: ref_evt[0], 7: ref_evt[1],
-                8: ccen[0], 9: ccen[1], 10: hold, 11: s.ptick, 12: s.cke, 13: int(s.st != 0), 14: trim_evt, 15: s.ss[1]}.get(sel_d, 0)
+        dsig = {0: smp[0], 1: 0, 2: txs[0], 3: 0, 4: acc[0], 5: 0, 6: ref_evt[0], 7: 0,
+                8: ccen[0], 9: 0, 10: hold, 11: s.ptick, 12: s.cke, 13: int(s.st != 0), 14: trim_evt, 15: s.ss[1]}.get(sel_d, 0)
         out = (rd, prot, sel_o, osc_en, s.trim, s.cke, s.ptick, trim_evt, s.cko_r >> 7, s.cko_q, s.dbg_r >> 7, s.dbg_q)
         # ================= clock edge
         s.cko_r_old = s.cko_r
