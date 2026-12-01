@@ -609,3 +609,227 @@ module rlc_tx (
         end
     end
 endmodule
+
+// ------------------------------------------------------------------ merged lite cell (UART 8N1 RX+TX & WS2812 TX)
+// Shared-baud line cell pair replacement: 6 config regs, 1-byte RX buffer, 1-byte TX double-buffer.
+// Config (cfg_a):  0 LLCTRL  TXEN RXEN CMP LSBF IDLE PRE[2:0]
+//                  1 LLPIN   OUTSEL[2:0] INV INSEL[2:0] -
+//                  2 LLB     bit period in prescaled units (0 = 256)
+//                  3 LLA     compare high threshold for bit 1 (WS2812 T1H)
+//                  4 LLC     compare high threshold for bit 0 (WS2812 T0H)
+//                  5 LLEVM   TXE_EVT IDLE_EVT - - - RXF_EVT FERR_EVT OVR_EVT
+// Fast status:     rstat = {RXF, FERR, 3'b000, OVR, BUSY, 1'b0} (FERR/OVR are W1C)
+//                  tstat = {1'b0, TXE, BUSY, 5'b00000}
+module rlc_lite (
+    input            clk,
+    input            rst_n,
+    input            ptick,
+    input      [7:0] pins_r,
+
+    input            cfg_we,
+    input      [3:0] cfg_a,
+    input      [7:0] cfg_wdata,
+    output reg [7:0] cfg_rdata,
+
+    output     [7:0] rstat,
+    input            rstat_we,
+    input      [7:0] rstat_wdata,
+    output     [7:0] rdata,
+    input            data_re,
+
+    output     [7:0] tstat,
+    input            data_we,
+    input      [7:0] data_wdata,
+
+    output           o_tx,
+    output           o_claim,
+    output     [2:0] o_sel,
+    output           r_evt,
+    output           t_evt
+);
+    // ---------------------------------------------------------------- shared config registers
+    wire [7:0] r_ctrl, r_pin, r_b, r_a, r_c, r_evm;
+    rlc_reg #(8'hFF) g0 (clk, rst_n, cfg_we & (cfg_a == 4'd0), cfg_wdata, r_ctrl);
+    rlc_reg #(8'hFE) g1 (clk, rst_n, cfg_we & (cfg_a == 4'd1), cfg_wdata, r_pin);
+    rlc_reg #(8'hFF) g2 (clk, rst_n, cfg_we & (cfg_a == 4'd2), cfg_wdata, r_b);
+    rlc_reg #(8'hFF) g3 (clk, rst_n, cfg_we & (cfg_a == 4'd3), cfg_wdata, r_a);
+    rlc_reg #(8'hFF) g4 (clk, rst_n, cfg_we & (cfg_a == 4'd4), cfg_wdata, r_c);
+    rlc_reg #(8'hC7) g5 (clk, rst_n, cfg_we & (cfg_a == 4'd5), cfg_wdata, r_evm);
+    always @* case (cfg_a)
+        4'd0: cfg_rdata = r_ctrl;
+        4'd1: cfg_rdata = r_pin;
+        4'd2: cfg_rdata = r_b;
+        4'd3: cfg_rdata = r_a;
+        4'd4: cfg_rdata = r_c;
+        4'd5: cfg_rdata = r_evm;
+        default: cfg_rdata = 8'h00;
+    endcase
+
+    wire       TXEN = r_ctrl[7], RXEN = r_ctrl[6], CMP = r_ctrl[5], LSBF = r_ctrl[4], IDLE = r_ctrl[3];
+    wire [2:0] PRE  = r_ctrl[2:0];
+    wire [2:0] OUTSEL = r_pin[7:5], INSEL = r_pin[3:1];
+    wire       INV  = r_pin[4];
+    wire [6:0] pmax = (7'd1 << PRE) - 7'd1;
+    wire [8:0] b9   = {r_b == 8'd0, r_b};
+
+    // ---------------------------------------------------------------- transmit FSM
+    localparam [1:0] T_START = 2'd0, T_DATA = 2'd1, T_STOP = 2'd2, T_IDLE = 2'd3;
+    reg [7:0] tbuf, tsr, t_T;
+    reg [6:0] t_pcnt;
+    reg [2:0] tcnt;
+    reg [1:0] tstage;
+    reg       tbuf_full, tbusy, tcur;
+
+    wire       t_ut    = (t_pcnt == pmax);
+    wire       t_start = TXEN & ~tbusy & tbuf_full & ptick;
+    wire       t_exp   = TXEN &  tbusy & ptick & t_ut & (t_T == 8'd1);
+    wire       t_last  = t_exp & ((tstage == T_STOP) | (CMP & (tstage == T_DATA) & (tcnt == 3'd7)));
+    wire       t_load  = t_start | (t_last & tbuf_full);
+    wire       t_next_bit = LSBF ? tbuf[0] : tbuf[7];
+    wire [7:0] t_next_sr  = LSBF ? {1'b0, tbuf[7:1]} : {tbuf[6:0], 1'b0};
+    wire       tsr_bit    = LSBF ? tsr[0] : tsr[7];
+    wire [7:0] tsr_sh     = LSBF ? {1'b0, tsr[7:1]} : {tsr[6:0], 1'b0};
+
+    wire [7:0] thr    = tcur ? r_a : r_c;
+    wire [8:0] thr9   = {thr == 8'd0, thr};
+    wire [8:0] t9     = {t_T == 8'd0, t_T};
+    wire       cmp_hi = ((b9 - t9) < thr9);
+    assign o_tx    = tbusy ? (CMP ? cmp_hi : tcur) : IDLE;
+    assign o_claim = TXEN;
+    assign o_sel   = OUTSEL;
+
+    // ---------------------------------------------------------------- receive FSM (8N1 UART)
+    localparam [1:0] R_IDLE = 2'd0, R_START = 2'd1, R_DATA = 2'd2, R_STOP = 2'd3;
+    reg [7:0] r_h0, r_sh, r_T;
+    reg [6:0] r_pcnt;
+    reg [2:0] r_cnt;
+    reg [1:0] r_st;
+    reg       rx_last, r_full, r_ferr, r_ovr;
+
+    wire       r_in    = pins_r[INSEL] ^ INV;
+    wire       rx_fall = rx_last & ~r_in;
+    wire [7:0] half_b  = (b9[8:1] == 8'd0) ? 8'd1 : b9[8:1];
+    wire       r_ut    = (r_pcnt == pmax);
+    wire       r_step  = RXEN & (r_st != R_IDLE) & ptick & r_ut;
+    wire       r_exp   = r_step & (r_T == 8'd1);
+    wire       rx_push = r_exp & (r_st == R_STOP);
+    wire       rx_ferr = rx_push & ~r_in;
+    wire       rx_ovr  = rx_push &  r_full & ~data_re;
+
+    assign rstat = {r_full, r_ferr, 3'b000, r_ovr, (r_st != R_IDLE), 1'b0};
+    assign rdata = r_h0;
+    assign tstat = {1'b0, ~tbuf_full, tbusy, 5'b00000};
+    assign r_evt = (r_evm[2] & r_full) | (r_evm[1] & r_ferr) | (r_evm[0] & r_ovr);
+    assign t_evt = (r_evm[7] & ~tbuf_full) | (r_evm[6] & ~tbusy);
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            tbuf <= 8'd0; tsr <= 8'd0; t_T <= 8'd0; t_pcnt <= 7'd0; tcnt <= 3'd0;
+            tstage <= T_IDLE; tbuf_full <= 1'b0; tbusy <= 1'b0; tcur <= 1'b0;
+            r_h0 <= 8'd0; r_sh <= 8'd0; r_T <= 8'd0; r_pcnt <= 7'd0; r_cnt <= 3'd0;
+            r_st <= R_IDLE; rx_last <= 1'b1; r_full <= 1'b0; r_ferr <= 1'b0; r_ovr <= 1'b0;
+        end else begin
+            // ---- transmit datapath & FSM
+            if (!TXEN) begin
+                tbusy <= 1'b0; tstage <= T_IDLE; tbuf_full <= 1'b0; t_pcnt <= 7'd0; tcur <= IDLE;
+            end else begin
+                if (t_start)    t_pcnt <= 7'd0;
+                else if (ptick) t_pcnt <= t_ut ? 7'd0 : (t_pcnt + 7'd1);
+
+                if (data_we & (~tbuf_full | t_load)) begin
+                    tbuf <= data_wdata;
+                    tbuf_full <= 1'b1;
+                end else if (t_load) begin
+                    tbuf_full <= 1'b0;
+                end
+
+                if (t_start) begin
+                    tbusy  <= 1'b1;
+                    t_T    <= r_b;
+                    tcnt   <= 3'd0;
+                    if (CMP) begin
+                        tstage <= T_DATA; tcur <= t_next_bit; tsr <= t_next_sr;
+                    end else begin
+                        tstage <= T_START; tcur <= ~IDLE; tsr <= tbuf;
+                    end
+                end else if (t_exp) begin
+                    t_T <= r_b;
+                    case (tstage)
+                        T_START: begin
+                            tstage <= T_DATA; tcnt <= 3'd0;
+                            tcur <= tsr_bit; tsr <= tsr_sh;
+                        end
+                        T_DATA: begin
+                            if (tcnt != 3'd7) begin
+                                tcnt <= tcnt + 3'd1;
+                                tcur <= tsr_bit; tsr <= tsr_sh;
+                            end else if (!CMP) begin
+                                tstage <= T_STOP; tcur <= IDLE;
+                            end else if (tbuf_full) begin
+                                tstage <= T_DATA; tcnt <= 3'd0;
+                                tcur <= t_next_bit; tsr <= t_next_sr;
+                            end else begin
+                                tbusy <= 1'b0; tstage <= T_IDLE; tcur <= IDLE;
+                            end
+                        end
+                        T_STOP: begin
+                            if (tbuf_full) begin
+                                tstage <= T_START; tcnt <= 3'd0;
+                                tcur <= ~IDLE; tsr <= tbuf;
+                            end else begin
+                                tbusy <= 1'b0; tstage <= T_IDLE; tcur <= IDLE;
+                            end
+                        end
+                        default: begin
+                            tbusy <= 1'b0; tstage <= T_IDLE; tcur <= IDLE;
+                        end
+                    endcase
+                end else if (tbusy & ptick & t_ut) begin
+                    t_T <= t_T - 8'd1;
+                end
+            end
+
+            // ---- receive datapath & FSM
+            rx_last <= r_in;
+            if (!RXEN) begin
+                r_st <= R_IDLE; r_full <= 1'b0; r_ferr <= 1'b0; r_ovr <= 1'b0; r_pcnt <= 7'd0;
+            end else begin
+                if (r_st == R_IDLE) begin
+                    if (rx_fall) begin
+                        r_st <= R_START; r_pcnt <= 7'd0; r_T <= half_b;
+                    end
+                end else begin
+                    if (ptick) r_pcnt <= r_ut ? 7'd0 : (r_pcnt + 7'd1);
+                    if (r_step) begin
+                        if (r_T != 8'd1) begin
+                            r_T <= r_T - 8'd1;
+                        end else case (r_st)
+                            R_START: begin
+                                if (r_in) r_st <= R_IDLE;
+                                else begin r_st <= R_DATA; r_T <= r_b; r_cnt <= 3'd0; end
+                            end
+                            R_DATA: begin
+                                r_sh <= LSBF ? {r_in, r_sh[7:1]} : {r_sh[6:0], r_in};
+                                r_T  <= r_b;
+                                if (r_cnt == 3'd7) r_st <= R_STOP;
+                                else               r_cnt <= r_cnt + 3'd1;
+                            end
+                            default: r_st <= R_IDLE; // R_STOP
+                        endcase
+                    end
+                end
+
+                if (rx_push & (~r_full | data_re)) begin
+                    r_h0   <= r_sh;
+                    r_full <= 1'b1;
+                end else if (data_re) begin
+                    r_full <= 1'b0;
+                end
+                if (rx_ferr)                         r_ferr <= 1'b1;
+                else if (rstat_we & rstat_wdata[6])  r_ferr <= 1'b0;
+                if (rx_ovr)                          r_ovr  <= 1'b1;
+                else if (rstat_we & rstat_wdata[2])  r_ovr  <= 1'b0;
+            end
+        end
+    end
+endmodule

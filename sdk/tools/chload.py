@@ -17,6 +17,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 
 CHIP_ID = (0xCA, 0x01)
+CHIP_IDS = {(0xCA, 0x01), (0xCA, 0x02)}
 CODE0_BASE = 0x4000
 CODE1_BASE = 0x4800
 CODE_MEM_SIZE = 2048
@@ -466,8 +467,8 @@ class ChangelingHost:
 
     def verify_id(self) -> Tuple[int, int]:
         cid = self.t.cmd_id()
-        if cid != CHIP_ID:
-            raise RuntimeError(f"Unexpected Chip ID {cid[0]:02X} {cid[1]:02X} (expected CA 01)")
+        if cid not in CHIP_IDS:
+            raise RuntimeError(f"Unexpected Chip ID {cid[0]:02X} {cid[1]:02X} (expected CA 01 or CA 02)")
         return cid
 
     def load(

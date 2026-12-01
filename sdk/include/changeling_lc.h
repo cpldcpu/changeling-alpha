@@ -213,5 +213,23 @@ static inline uint8_t lc_get_owner(void) {
     0 \
 }
 
+/* Configure merged rlc_lite for full-duplex 8N1 UART (Pair 1 at 0x3F60..0x3F65). */
+static inline void lc_lite_uart_init(uint8_t rx_pin, uint8_t tx_pin, uint8_t pre, uint8_t b) {
+    LC_REG(LC_LITE, LL_PIN)  = (uint8_t)(LLP_OUTSEL(tx_pin) | LLP_INSEL(rx_pin));
+    LC_REG(LC_LITE, LL_B)    = b;
+    LC_REG(LC_LITE, LL_EVM)  = (uint8_t)(LLE_TXE | LLE_RXF);
+    LC_REG(LC_LITE, LL_CTRL) = (uint8_t)(LLC_TXEN | LLC_RXEN | LLC_LSBF | LLC_IDLE | LLC_PRE(pre));
+}
+
+/* Configure merged rlc_lite for WS2812 compare-mode TX (Pair 1 at 0x3F60..0x3F65). */
+static inline void lc_lite_ws2812_init(uint8_t pin, uint8_t t1h, uint8_t tbit, uint8_t t0h) {
+    LC_REG(LC_LITE, LL_PIN)  = (uint8_t)LLP_OUTSEL(pin);
+    LC_REG(LC_LITE, LL_B)    = tbit;
+    LC_REG(LC_LITE, LL_A)    = t1h;
+    LC_REG(LC_LITE, LL_C)    = t0h;
+    LC_REG(LC_LITE, LL_EVM)  = LLE_TXE;
+    LC_REG(LC_LITE, LL_CTRL) = (uint8_t)(LLC_TXEN | LLC_CMP);
+}
+
 #endif /* !__ASSEMBLER__ */
 #endif /* CHANGELING_LC_H */

@@ -90,10 +90,10 @@ module rclk_ctl (
     input            clk_slow,       // relaxation oscillator (~100 kHz)
     input            ref_host,       // host link clock pin
     input            ref_pin,        // reference pin
-    input      [1:0] ref_evt,        // reference events of the receive cells
+    input            ref_evt,        // reference event of full receive cell 0
     output           trim_evt,       // a measurement inside the window has ended
 
-    input      [1:0] smp_evt, acc_evt, tx_strobe, core_cen,   // signals for the debug pin
+    input            smp_evt, acc_evt, tx_strobe, core_cen,   // signals for the debug pin
     input            bus_hold,
     output           cko_en, cko,    // clock output takes over its pin
     output           dbg_en, dbg
@@ -111,10 +111,8 @@ module rclk_ctl (
     reg  [5:0] r_ctl;                     // REFCELL REFSEL TRIMD LOOP
     reg  [7:0] r_trim, cnth_lat;
     wire [7:0] r_cdiv, r_pdiv, r_int, tgtl, tgth, r_win, r_cko, r_dbg;
-    // Reset value 1: the cores run at half the system clock. The timing constraints give the paths from the
-    // code memories through the instruction inputs of the cores two clock cycles, which holds for a divider
-    // of 2 or more. Divider 1 (value 0) is for a system clock of 33 MHz or less.
-    rlc_reg #(8'hFF, 8'h01) u_cdiv (clk, rst_n, io_we & a_cdiv & ok, io_wdata, r_cdiv);
+    // Reset value 0: single-cycle core execution at 30 MHz. Writing 1 selects half rate for 60 MHz.
+    rlc_reg #(8'hFF, 8'h00) u_cdiv (clk, rst_n, io_we & a_cdiv & ok, io_wdata, r_cdiv);
     rlc_reg          u_pdiv (clk, rst_n, io_we & a_pdiv, io_wdata, r_pdiv);
     rlc_reg #(8'h7F) u_int  (clk, rst_n, io_we & a_int, io_wdata, r_int);
     rlc_reg          u_tgtl (clk, rst_n, io_we & pg & (lo == 4'h7), io_wdata, tgtl);
@@ -124,7 +122,6 @@ module rclk_ctl (
     rlc_reg #(8'h8F) u_dbg  (clk, rst_n, io_we & a_dbg, io_wdata, r_dbg);
     wire       loop = r_ctl[0], trimd = r_ctl[1];
     wire [1:0] refsel = r_ctl[3:2];
-    wire       refcell = r_ctl[4];
 
     // ---------------------------------------------------------------- presence of the two clocks (K2)
     reg  [2:0] se, so;                    // synchronisers and previous value
@@ -149,7 +146,7 @@ module rclk_ctl (
     wire        slowref  = (refsel == 2'd3);
     wire        edge_pin = slowref ? (ss[1] & ~ss[2]) : (refsel[0] ? (sp[1] & ~sp[2]) : (sh[1] & ~sh[2]));
     wire        line     = (refsel == 2'd2);
-    wire        rev      = line ? ref_evt[refcell] : (edge_pin & (~refsel[1] | slowref));
+    wire        rev      = line ? ref_evt : (edge_pin & (~refsel[1] | slowref));
     wire [15:0] cnt1     = (cnt == 16'hFFFF) ? cnt : cnt + 16'd1;
     wire        ctl_wr   = io_we & a_ctl & ok;
     wire        meas_wr  = io_we & a_int & io_wdata[7];
@@ -179,11 +176,11 @@ module rclk_ctl (
     reg        dsig;
     always @* begin
         case (r_dbg[3:0])
-            4'd0:  dsig = smp_evt[0];    4'd1:  dsig = smp_evt[1];
-            4'd2:  dsig = tx_strobe[0];  4'd3:  dsig = tx_strobe[1];
-            4'd4:  dsig = acc_evt[0];    4'd5:  dsig = acc_evt[1];
-            4'd6:  dsig = ref_evt[0];    4'd7:  dsig = ref_evt[1];
-            4'd8:  dsig = core_cen[0];   4'd9:  dsig = core_cen[1];
+            4'd0:  dsig = smp_evt;       4'd1:  dsig = 1'b0;
+            4'd2:  dsig = tx_strobe;     4'd3:  dsig = 1'b0;
+            4'd4:  dsig = acc_evt;       4'd5:  dsig = 1'b0;
+            4'd6:  dsig = ref_evt;       4'd7:  dsig = 1'b0;
+            4'd8:  dsig = core_cen;      4'd9:  dsig = 1'b0;
             4'd10: dsig = bus_hold;      4'd11: dsig = ptick;
             4'd12: dsig = cke;           4'd13: dsig = (st != 2'd0);
             4'd14: dsig = trim_evt;      4'd15: dsig = ss[1];
@@ -278,9 +275,9 @@ module rclock (
     output           io_prot,
     output           cke, ptick,
     input            ref_host, ref_pin,
-    input      [1:0] ref_evt,
+    input            ref_evt,
     output           trim_evt,
-    input      [1:0] smp_evt, acc_evt, tx_strobe, core_cen,
+    input            smp_evt, acc_evt, tx_strobe, core_cen,
     input            bus_hold,
     output           cko_en, cko, dbg_en, dbg
 );

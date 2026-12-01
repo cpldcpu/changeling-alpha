@@ -1,29 +1,20 @@
 # SPDX-FileCopyrightText: © 2026 Tim S. B. (GitHub: cpldcpu)
 # SPDX-License-Identifier: Apache-2.0
 #
-# Tests of Changeling-alpha through its pins only, so that the same file runs on the RTL and on the
-# gate-level netlist. The firmware is loaded through the host link, as on the demo board.
-#
-#   test_load_and_uart_echo   loads fw/uart_echo.hex (src/rsoc8/fw/fwu_echo.c, 60 clock cycles per bit), reads the
-#                             status and the code memory back in the core reset, starts core 0 and checks the
-#                             echo of four characters
-#
-# The complete regression (firmware tests against protocol models, block tests against Python models)
-# is in test/tests and test/blocks; see test/README.md.
+# Pin-level cocotb tests for Changeling-alpha-lite (30 MHz default target + 60 MHz CLKCDIV=1 check).
 
 import os
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, RisingEdge
 
-CLK_PS = 16666          # 60 MHz
-SPI_HALF = 6            # half period of the host link clock in clock cycles
-CPB = 60                # UART: clock cycles per bit (1 Mbit/s at 60 MHz)
-RX_PIN, TX_PIN = 4, 5   # bidirectional pins used by the firmware
+CLK_PS = 33334          # 30 MHz (must be divisible by 2 for cocotb Clock)
+SPI_HALF = 5            # half period of the host link clock (<= sysclk/8 -> >= 8 cycles/period -> 10 cycles/period)
+CPB = 30                # UART: clock cycles per bit (1 Mbit/s at 30 MHz)
 
 
 def bit(sig, n):
-    """Bit n of a pin vector; other bits may be undefined (gate level before the cores run)."""
+    """Bit n of a pin vector; other bits may be undefined (gate level before init)."""
     return 1 if str(sig.value)[-1 - n] == "1" else 0
 
 
@@ -34,8 +25,8 @@ class Host:
         self.dut = dut
         self.ui = 0b00000010
 
-    def _set(self, bit, v):
-        self.ui = (self.ui & ~(1 << bit)) | (v << bit)
+    def _set(self, bit_idx, v):
+        self.ui = (self.ui & ~(1 << bit_idx)) | (v << bit_idx)
         self.dut.ui_in.value = self.ui
 
     async def start(self):
@@ -58,10 +49,17 @@ class Host:
             self._set(0, 0)
         return r
 
-    async def control(self, v):                  # bit 7 core reset, bit 4 selected core, bits 1:0 halt requests
+    async def chip_id(self):
+        await self.start(); await self.byte(0x9F)
+        await self.byte(0)
+        c0 = await self.byte(0); c1 = await self.byte(0)
+        await self.stop()
+        return (c0, c1)
+
+    async def control(self, v):
         await self.start(); await self.byte(0x04); await self.byte(v); await self.stop()
 
-    async def inject(self, word):                # inject 16-bit AVR instruction into halted core and return
+    async def inject(self, word):
         await self.start(); await self.byte(0x06); await self.byte(word >> 8); await self.byte(word & 255); await self.stop()
 
     async def write(self, addr, data):
@@ -79,7 +77,6 @@ class Host:
 
 
 def load_hex(name):
-    """One 16-bit word per line; returns the bytes in memory order (low byte first)."""
     path = os.path.join(os.path.dirname(__file__), "fw", name)
     out = []
     for line in open(path):
@@ -88,17 +85,16 @@ def load_hex(name):
     return out
 
 
-async def uart_send(dut, state, ch):
+async def uart_send(dut, state, rx_pin, ch):
     for b in [0] + [(ch >> i) & 1 for i in range(8)] + [1]:
-        state["uio"] = (state["uio"] & ~(1 << RX_PIN)) | (b << RX_PIN)
+        state["uio"] = (state["uio"] & ~(1 << rx_pin)) | (b << rx_pin)
         dut.uio_in.value = state["uio"]
         await ClockCycles(dut.clk, CPB)
 
 
-async def uart_receive(dut, timeout_bits=40):
-    """Waits for a start bit on the transmit pin and samples eight data bits in the middle of each bit."""
+async def uart_receive(dut, tx_pin, timeout_bits=50):
     def tx():
-        return bit(dut.uio_out, TX_PIN)
+        return bit(dut.uio_out, tx_pin)
     for _ in range(timeout_bits * CPB):
         await RisingEdge(dut.clk)
         if tx() == 0:
@@ -106,72 +102,167 @@ async def uart_receive(dut, timeout_bits=40):
     else:
         return None
     await ClockCycles(dut.clk, CPB // 2)
-    assert tx() == 0, "start bit too short"
+    assert tx() == 0, f"pin {tx_pin}: start bit too short"
     v = 0
     for i in range(8):
         await ClockCycles(dut.clk, CPB)
         v |= tx() << i
     await ClockCycles(dut.clk, CPB)
-    assert tx() == 1, "stop bit missing"
+    assert tx() == 1, f"pin {tx_pin}: stop bit missing"
     return v
 
 
-@cocotb.test()
-async def test_load_and_uart_echo(dut):
+async def init_and_load(dut, cdiv=0):
     cocotb.start_soon(Clock(dut.clk, CLK_PS, unit="ps").start())
     host = Host(dut)
     state = {"uio": 0xFF}
 
-    dut._log.info("Reset")
     dut.ena.value = 1
-    dut.ui_in.value = host.ui                    # strap low: external clock
+    dut.ui_in.value = host.ui
     dut.uio_in.value = state["uio"]
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 10)
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 20)
 
-    dut._log.info("Load the firmware into the code memory of core 0 through the host link")
-    image = load_hex("uart_echo.hex")
+    cid = await host.chip_id()
+    assert cid == (0xCA, 0x02), f"Unexpected chip ID {cid}"
+
+    image = load_hex("uart_echo_lite.hex")
     await host.write(0x4000, image)
 
-
-    dut._log.info("Read the status and the code memory back while the core reset is still set")
     await host.start()
     st = [await host.byte(b) for b in (0x05, 0, 0, 0)]
     await host.stop()
-    assert st[2] & 0x80, f"status {st[2]:#04x}: access not allowed in the core reset"
+    assert st[2] & 0x80, f"status {st[2]:#04x}: access not allowed in core reset"
     back = await host.read(0x4000, len(image))
     assert back == image, "code memory differs from the image"
 
-    # Seed unused SRAM output registers (dr_r) with arbitrary 2-state values via the host link.
-    # On silicon SRAM outputs are always 2-state; leaving behavioral dr_r=X causes GL X-pessimism
-    # across synthesized cm0_rdata/cm1_rdata muxes.
-    await host.write(0x4800, [0x5A, 0xA5, 0x3C, 0xC3])
-    await host.read(0x4800, 2)
+    # Also verify data-space read/write in the unified 4 KB SRAM (0x0100..0x0103)
     await host.write(0x0100, [0x5A, 0xA5, 0x3C, 0xC3])
-    await host.read(0x0100, 2)
+    dback = await host.read(0x0100, 4)
+    assert dback == [0x5A, 0xA5, 0x3C, 0xC3], f"data RAM mismatch: {dback}"
     await host.read(0x4000, 2)
 
-    # Seed unreset AVR register file R[0..15] (r16..r31) with arbitrary 2-state value 0x5A via host
-    # link instruction injection so 4-state GL sim matches silicon on startup EOR r17, r17.
-    await host.control(0x01)                     # release core reset while halting core 0
+    await host.control(0x01)                     # release core reset while halted
     await ClockCycles(dut.clk, 10)
     for k in range(16):
-        await host.inject(0xE50A | (k << 4))     # LDI r(16+k), 0x5A
-    await host.control(0x80)                     # return PC/state/SP/SREG to reset before starting
-
-    dut._log.info("Release the core reset")
+        await host.inject(0xE50A | (k << 4))
+    if cdiv:
+        await host.write(0x3F22, [cdiv])         # CLKCDIV
+    await host.control(0x80)
     await host.control(0x00)
-    await ClockCycles(dut.clk, 2000)             # the firmware sets up the line cells
-    assert bit(dut.uio_oe, TX_PIN) == 1, "transmit pin is not an output"
+    if cdiv:
+        # Re-apply CLKCDIV after core reset release
+        await host.control(0x01)
+        await host.write(0x3F22, [cdiv])
+        await host.control(0x00)
+    await ClockCycles(dut.clk, 4000)
+    return host, state
+
+
+@cocotb.test()
+async def test_load_and_uart_echo(dut):
+    """Test unified 4 KB SRAM boot + simultaneous UART echo on Pair 0 (full) and Pair 1 (rlc_lite)."""
+    _, state = await init_and_load(dut, cdiv=0)
+    assert bit(dut.uio_oe, 5) == 1, "Pair 0 TX (pin 5) not driven"
+    assert bit(dut.uio_oe, 3) == 1, "Pair 1 rlc_lite TX (pin 3) not driven"
 
     for ch in (0x55, 0xA3, 0x00, 0xFF):
-        rx = cocotb.start_soon(uart_receive(dut))
-        await uart_send(dut, state, ch)
-        got = await rx
-        assert got == ch, f"sent {ch:#04x}, echo {got}"
-        dut._log.info(f"echo of {ch:#04x} ok")
+        rx0 = cocotb.start_soon(uart_receive(dut, 5))
+        await uart_send(dut, state, 4, ch)
+        got0 = await rx0
+        assert got0 == ch, f"Pair 0 echo mismatch: sent {ch:#04x}, got {got0}"
+
+        rx1 = cocotb.start_soon(uart_receive(dut, 3))
+        await uart_send(dut, state, 2, ch)
+        got1 = await rx1
+        assert got1 == ch, f"Pair 1 rlc_lite echo mismatch: sent {ch:#04x}, got {got1}"
+
+    dut._log.info("Pair 0 (full) and Pair 1 (rlc_lite) simultaneous UART echo passed")
+
+
+@cocotb.test()
+async def test_unified_sram_cdiv1(dut):
+    """Verify CLKCDIV=1 (60 MHz stretch-goal half-rate core mode) on unified 4 KB SRAM."""
+    _, state = await init_and_load(dut, cdiv=1)
+    assert bit(dut.uio_oe, 5) == 1, "Pair 0 TX not driven with CLKCDIV=1"
+    assert bit(dut.uio_oe, 3) == 1, "Pair 1 TX not driven with CLKCDIV=1"
+
+    for ch in (0x5A, 0xC3):
+        rx0 = cocotb.start_soon(uart_receive(dut, 5))
+        await uart_send(dut, state, 4, ch)
+        assert await rx0 == ch
+        rx1 = cocotb.start_soon(uart_receive(dut, 3))
+        await uart_send(dut, state, 2, ch)
+        assert await rx1 == ch
+
+
+@cocotb.test()
+async def test_rlc_lite_ws2812(dut):
+    """Test merged rlc_lite in CMP=1 WS2812 mode with two back-to-back bytes (exact pulse widths)."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PS, unit="ps").start())
+    host = Host(dut)
+    dut.ena.value = 1
+    dut.ui_in.value = host.ui
+    dut.uio_in.value = 0xFF
+    dut.rst_n.value = 0
+    await ClockCycles(dut.clk, 10)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 20)
+
+    await host.control(0x01)                     # release core reset while core remains halted
+    await ClockCycles(dut.clk, 10)
+
+    # Configure rlc_lite (0x3F60..0x3F65) for WS2812 on pin 3: Tbit=38, T1H=24, T0H=11, PRE=0, MSB-first, IDLE=0
+    await host.write(0x3F61, [0x60])             # LLPIN: OUTSEL=3
+    await host.write(0x3F62, [38, 24, 11, 0x80]) # LLB=38, LLA=24, LLC=11, LLEVM=TXE
+    await host.write(0x3F60, [0xA0])             # LLCTRL: TXEN=1, CMP=1, LSBF=0, IDLE=0, PRE=0
+    await ClockCycles(dut.clk, 4)
+    assert bit(dut.uio_oe, 3) == 1 and bit(dut.uio_out, 3) == 0
+
+    async def check_ws2812_waveform():
+        # Wait for first rising edge on uio_out[3]
+        for _ in range(500):
+            await RisingEdge(dut.clk)
+            if bit(dut.uio_out, 3) == 1:
+                break
+        else:
+            assert False, "WS2812 waveform did not start on pin 3"
+
+        expected_bits = [(0xA5 >> (7 - i)) & 1 for i in range(8)] + [(0x3C >> (7 - i)) & 1 for i in range(8)]
+        for idx, b in enumerate(expected_bits):
+            hi_want = 24 if b else 11
+            lo_want = 38 - hi_want
+            hi_got = 0
+            while bit(dut.uio_out, 3) == 1 and hi_got < 45:
+                hi_got += 1
+                await RisingEdge(dut.clk)
+            assert hi_got == hi_want, f"bit {idx} ({b}): high cycles {hi_got} != {hi_want}"
+
+            if idx < 15:
+                lo_got = 0
+                while bit(dut.uio_out, 3) == 0 and lo_got < 45:
+                    lo_got += 1
+                    await RisingEdge(dut.clk)
+                assert lo_got == lo_want, f"bit {idx} ({b}): low cycles {lo_got} != {lo_want}"
+            else:
+                for _ in range(lo_want + 10):
+                    await RisingEdge(dut.clk)
+                    assert bit(dut.uio_out, 3) == 0, "line did not remain idle low after last bit"
+
+    mon = cocotb.start_soon(check_ws2812_waveform())
+    # Transmit 0xA5 (1010_0101) and 0x3C (0011_1100) back-to-back into LT1DATA (0x0013)
+    # Use SPI_HALF=4 (8 sysclk/SPI bit) so the 2nd write lands inside the 304-cycle window of byte 1.
+    global SPI_HALF
+    orig_half = SPI_HALF
+    SPI_HALF = 4
+    await host.write(0x0013, [0xA5])
+    await host.write(0x0013, [0x3C])
+    SPI_HALF = orig_half
+    await mon
+
+    dut._log.info("rlc_lite WS2812 back-to-back waveform verified (exact 24/11/38 timing)")
 
 
 @cocotb.test()
@@ -181,42 +272,79 @@ async def test_internal_osc_and_relax(dut):
     host = Host(dut)
 
     dut.ena.value = 1
-    dut.ui_in.value = host.ui                    # strap low: external clock
+    dut.ui_in.value = host.ui
     dut.uio_in.value = 0xFF
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 10)
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 20)
 
-    # 1. Enable relax oscillator (CLKCTL[7] = RELAXEN) and route clk_slow to dbg uo_out[2] (DBGSEL = 0x8F)
     await host.write(0x3F20, [0x80])
     await host.write(0x3F52, [0x8F])
     seen = set()
     for _ in range(500):
-        await ClockCycles(dut.clk, 2)            # ~1000 cycles = ~16.7 us > 1 period at 98.5 kHz
+        await ClockCycles(dut.clk, 2)
         seen.add(bit(dut.uo_out, 2))
         if seen == {0, 1}:
             break
     assert seen == {0, 1}, f"clk_slow did not toggle on dbg pin uo_out[2]: seen={seen}"
-    dut._log.info("relax_core clk_slow observed toggling on uo_out[2]")
 
-    # 2. Set OSCTRIM=155 (~60 MHz post-PEX), power on ring oscillator (OSCEN=1), verify presence flag
     await host.write(0x3F21, [155])
     await host.write(0x3F20, [0x82])
     await ClockCycles(dut.clk, 2500)
     st = (await host.read(0x000F, 1))[0]
-    assert st & 0x02, f"CLKSTAT={st:#04x}: ring oscillator presence (pres_o) not detected"
+    assert st & 0x02, f"CLKSTAT={st:#04x}: ring oscillator presence not detected"
 
-    # 3. Switch system clock to internal ring oscillator (SRC=1) and confirm act=1
     await host.write(0x3F20, [0x83])
     await ClockCycles(dut.clk, 200)
     st = (await host.read(0x000F, 1))[0]
-    assert (st & 0x03) == 0x03, f"CLKSTAT={st:#04x}: failed to switch system clock to internal ring oscillator"
-    dut._log.info(f"Switched system clock to rpe_clk_analog (CLKSTAT={st:#04x})")
+    assert (st & 0x03) == 0x03, f"CLKSTAT={st:#04x}: failed to switch to internal ring oscillator"
 
-    # 4. Switch back to external clock and power down both internal oscillators
     await host.write(0x3F20, [0x00])
     await host.write(0x3F52, [0x00])
     await ClockCycles(dut.clk, 2500)
     st = (await host.read(0x000F, 1))[0]
     assert (st & 0x01) == 0, f"CLKSTAT={st:#04x}: failed to return to external clock"
+
+
+@cocotb.test()
+async def test_crc16_and_pwm(dut):
+    """Verify 1-bit/step CRC-16 unit (USB CRC-16 residual) and unbuffered 3-channel PWM output."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PS, unit="ps").start())
+    host = Host(dut)
+    dut.ena.value = 1
+    dut.ui_in.value = host.ui
+    dut.uio_in.value = 0xFF
+    dut.rst_n.value = 0
+    await ClockCycles(dut.clk, 10)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 20)
+
+    await host.control(0x01)                     # release peripheral reset while core remains halted
+    await ClockCycles(dut.clk, 10)
+
+    # 1. USB CRC-16 (poly 0xA001, init 0xFFFF, right-shift, residual 0xB001)
+    await host.write(0x3F40, [0xC0, 15, 0x01, 0xA0])          # CRCCTL, CRCLEN=15, CRCPOLY=0xA001
+    await host.write(0x3F46, [0xFF, 0xFF])                    # CRCVAL=0xFFFF
+    await host.write(0x3F4A, [0x01, 0xB0])                    # CRCREF=0xB001
+    for b in (0x80, 0x06):
+        await host.write(0x002A, [b])
+        await ClockCycles(dut.clk, 10)
+    crc = [(await host.read(0x3F46, 1))[0], (await host.read(0x3F47, 1))[0]]
+    for b in (crc[0] ^ 0xFF, crc[1] ^ 0xFF):
+        await host.write(0x002A, [b])
+        await ClockCycles(dut.clk, 10)
+    st = (await host.read(0x002A, 1))[0]
+    assert (st & 0xE0) == 0xC0, f"CRCST={st:#04x}: expected EQF=1, EQ=1, BUSY=0"
+
+    # 2. Unbuffered PWM channel 0 on uo_out[5]: PWMTOP=9 (period 10), PWM0=3 (30% duty)
+    await host.write(0x3F39, [9, 3])                          # PWMTOP=9, PWM0=3
+    await host.write(0x3F38, [0x01])                          # PWMC: PS=0, PEN0=1
+    await ClockCycles(dut.clk, 12)
+    samples = []
+    for _ in range(20):
+        await RisingEdge(dut.clk)
+        samples.append(bit(dut.uo_out, 5))
+    assert sum(samples) == 6, f"PWM0 high count {sum(samples)} != 6 over 20 cycles: {samples}"
+    assert sum(samples[:10]) == 3 and sum(samples[10:]) == 3, f"PWM0 duty mismatch per period: {samples}"
+    dut._log.info(f"CRC-16 (val={crc[1]:02x}{crc[0]:02x}) and unbuffered PWM verified")

@@ -65,11 +65,38 @@
 #define LC_T0               0x10
 #define LC_R1               0x60
 #define LC_T1               0x70
+#define LC_LITE             0x60
 
 #define REG_LC_R0           (CFG_BASE + LC_R0)
 #define REG_LC_T0           (CFG_BASE + LC_T0)
 #define REG_LC_R1           (CFG_BASE + LC_R1)
 #define REG_LC_T1           (CFG_BASE + LC_T1)
+#define REG_LC_LITE         (CFG_BASE + LC_LITE)
+
+/* Merged Lite Cell (0x3F60..0x3F65) offsets & bitfields (alpha-lite) */
+#define LL_CTRL             0x0
+#define LL_PIN              0x1
+#define LL_B                0x2
+#define LL_A                0x3
+#define LL_C                0x4
+#define LL_EVM              0x5
+
+#define LLC_TXEN            0x80
+#define LLC_RXEN            0x40
+#define LLC_CMP             0x20
+#define LLC_LSBF            0x10
+#define LLC_IDLE            0x08
+#define LLC_PRE(n)          ((n) & 7)
+
+#define LLP_OUTSEL(p)       (((p) & 7) << 5)
+#define LLP_INV             0x10
+#define LLP_INSEL(p)        (((p) & 7) << 1)
+
+#define LLE_TXE             0x80
+#define LLE_IDLE            0x40
+#define LLE_RXF             0x04
+#define LLE_FERR            0x02
+#define LLE_OVR             0x01
 
 /* Clocking */
 #define OFF_CLKCTL          0x20    /* CCP-protected */

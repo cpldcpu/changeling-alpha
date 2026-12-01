@@ -83,7 +83,7 @@ RTL_SRCS = \
 	$(SRC_DIR)/sram_bb.v \
 	$(SRC_DIR)/rpe_clk_analog_bb.v \
 	$(SRC_DIR)/rsoc8/rtl/rcore8d.v \
-	$(SRC_DIR)/rsoc8/rtl/rdual.v \
+	$(SRC_DIR)/rsoc8/rtl/rsingle.v \
 	$(SRC_DIR)/rsoc8/rtl/rlinecells.v \
 	$(SRC_DIR)/rsoc8/rtl/rlcports.v \
 	$(SRC_DIR)/rsoc8/rtl/revents.v \
@@ -91,7 +91,7 @@ RTL_SRCS = \
 	$(SRC_DIR)/rsoc8/rtl/rclock.v \
 	$(SRC_DIR)/rsoc8/rtl/rhost.v \
 	$(SRC_DIR)/rsoc8/rtl/rpe_top.v \
-	$(TEST_DIR)/sram_model/RM_IHPSG13_1P_1024x16_c2_bm_bist.v \
+	$(TEST_DIR)/sram_model/RM_IHPSG13_1P_1024x32_c2_bm_bist.v \
 	$(TEST_DIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
 	$(TEST_DIR)/rpe_clk_analog_model.v
 
@@ -105,7 +105,7 @@ $(TARGET).bin: $(TARGET).elf
 	$(AVR_OBJCOPY) -O binary $< $@
 
 $(TARGET).hex: $(TARGET).bin
-	$(PYTHON3) -c "b=open('$<','rb').read(); b+=b'\\x00'*(len(b)%2); assert len(b)<=2048, f'Firmware {len(b)} B exceeds 2048 B code memory'; open('$@','w').write('\n'.join('%04x'%(b[i]|(b[i+1]<<8)) for i in range(0,len(b),2))+'\n')"
+	$(PYTHON3) -c "b=open('$<','rb').read(); b+=b'\\x00'*(len(b)%2); assert len(b)<=4096, f'Firmware {len(b)} B exceeds 4096 B code memory'; open('$@','w').write('\n'.join('%04x'%(b[i]|(b[i+1]<<8)) for i in range(0,len(b),2))+'\n')"
 
 .PHONY: hex size clean flash-1w flash-spi console-1w console-spi
 hex: $(TARGET).hex size

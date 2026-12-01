@@ -13,9 +13,8 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "//": "Changeling-alpha: 40. The movable cells fill about 30 % of the area outside the macros. With 60 the placer packed them",
-  "//": "densely and routing did not converge on the three routing layers below the power stripes (Metal3 overflow, run 45008997433).",
-  "PL_TARGET_DENSITY_PCT": 40,
+  "//": "Changeling-alpha-lite (4x4): 45 target density for unified 1024x32 SRAM + single-core netlist.",
+  "PL_TARGET_DENSITY_PCT": 45,
   "PL_TIMING_DRIVEN": true,
   "RUN_POST_GRT_DESIGN_REPAIR": true,
   "RUN_POST_GRT_RESIZER_TIMING": true,
@@ -32,9 +31,8 @@
     }
   },
 
-  "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
-  "//": "The value is in nanoseconds, so 20ns == 50MHz. Changeling-alpha is specified for 60 MHz.",
-  "CLOCK_PERIOD": 16.67,
+  "//": "CLOCK_PERIOD - 33.33 ns (30 MHz) default target; 16.67 ns (60 MHz with CLKCDIV=1) is the stretch goal.",
+  "CLOCK_PERIOD": 33.33,
 
   "//": "Timing repair during place and route works on the default corner. With the typical corner it found nothing to",
   "//": "repair while the slow corner failed by 9.6 ns (run 45045076268), so the slow corner is the default corner here.",
@@ -59,39 +57,32 @@
   "//": "https://tinytapeout.com/faq/#how-can-i-map-an-additional-external-clock-to-one-of-the-gpios",
   "CLOCK_PORT": "clk",
 
-  "//": "======== IHP SRAM macros: three RM_IHPSG13_1P_1024x16_c2_bm_bist (code memory of core 0 and core 1, data memory) ========",
-  "//": "This section follows the Tiny Tapeout example ttcodebot/ttihp-cmos5l-sram-example (after Ken Pettit's CMOS5L SRAM design).",
-
+  "//": "======== IHP SRAM macro: single RM_IHPSG13_1P_1024x32_c2_bm_bist (unified 4 KB program + data) ========",
   "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
   "meta": {
     "flow": "Classic",
     "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes" }
   },
 
-  "//": "Macro views straight from the PDK (sg13cmos5l_sram is a link to sg13g2_sram).",
-  "//": "A macro is 236.8 x 336.46 um; the 8x4 project area is 1724.16 x 710.64 um. The three instances stand side by side",
-  "//": "along the bottom edge, flipped (FS) so that their pins face up towards the logic, with m_data centered between",
-  "//": "m_code0 and m_code1. x = 3.36 + n x 11.24 um keeps every macro's power columns under the PDN stripes (n = 0, 53, 106).",
-  "//": "Gaps between macros are wide enough for power stripes (PDN-0179 otherwise).",
-  "//": "Instance names: hierarchy below the top module.",
+  "//": "4x4 tile footprint is 854.40 x 710.64 um.",
+  "//": "1024x32 macro is 416.64 x 336.46 um, placed at x = 25.84 um (3.36 + 2 * 11.24 um) FS (pins facing north).",
+  "//": "rpe_clk_analog is 171.50 x 137.00 um, placed at x = 660.64 um (15 * 44.96 - 13.76 um) N (pins facing west).",
   "MACROS": {
-    "RM_IHPSG13_1P_1024x16_c2_bm_bist": {
+    "RM_IHPSG13_1P_1024x32_c2_bm_bist": {
       "instances": {
-        "chip.u.m_code0.u_mem": { "location": [700.24, 3.78], "orientation": "FS" },
-        "chip.u.m_data.u_mem":  { "location": [947.52, 3.78], "orientation": "FS" },
-        "chip.u.m_code1.u_mem": { "location": [1194.8, 3.78], "orientation": "FS" }
+        "chip.u.m_mem.u_mem": { "location": [25.84, 3.78], "orientation": "FS" }
       },
-      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x16_c2_bm_bist.gds"],
-      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef"],
+      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"],
+      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"],
       "lib": {
-        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"],
-        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib"],
-        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib"]
+        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"],
+        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"],
+        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"]
       }
     },
     "rpe_clk_analog": {
       "instances": {
-        "chip.u.osc.u_analog": { "location": [1514.88, 3.78], "orientation": "N" }
+        "chip.u.osc.u_analog": { "location": [660.64, 3.78], "orientation": "N" }
       },
       "gds": ["dir::../analog/clk_macro/layout/rpe_clk_analog_tt.gds"],
       "lef": ["dir::../analog/clk_macro/layout/rpe_clk_analog.lef"],
@@ -105,12 +96,8 @@
 
   "//": "The SRAM has two supply rails (VDD!, VDDARRAY!) and one ground rail (VSS!).",
   "PDN_MACRO_CONNECTIONS": [
-    "chip.u.m_code0.u_mem VPWR VGND VDD! VSS!",
-    "chip.u.m_code0.u_mem VPWR VGND VDDARRAY! VSS!",
-    "chip.u.m_code1.u_mem VPWR VGND VDD! VSS!",
-    "chip.u.m_code1.u_mem VPWR VGND VDDARRAY! VSS!",
-    "chip.u.m_data.u_mem VPWR VGND VDD! VSS!",
-    "chip.u.m_data.u_mem VPWR VGND VDDARRAY! VSS!",
+    "chip.u.m_mem.u_mem VPWR VGND VDD! VSS!",
+    "chip.u.m_mem.u_mem VPWR VGND VDDARRAY! VSS!",
     "chip.u.osc.u_analog VPWR VGND VDD VSS"
   ],
 
