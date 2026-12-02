@@ -23,11 +23,18 @@ class Seq:
         return r
     def rd16(s, a, **k): lo = s.rd(a, **k); return lo | (s.rd(a + 1, **k) << 8)
     def crcval(s, **k): return s.rd(0x146, **k) | (s.rd(0x147, **k) << 8)
+    def crcval32(s, **k):
+        return sum(s.rd(0x146 + i, **k) << (8 * i) for i in range(4))
     def crcset(s, poly, init, ln, right, src=0, **k):
         s.wr(0x140, 0, **k)
         s.wr(0x141, ln, **k)
         for i in range(2): s.wr(0x142 + i, (poly >> (8 * i)) & 255, **k); s.wr(0x146 + i, (init >> (8 * i)) & 255, **k)
         s.wr(0x140, 0x80 | (right << 6) | (src << 3), **k)
+    def crcset32(s, init=0xFFFFFFFF, src=0, **k):
+        s.wr(0x140, 0, **k)
+        s.wr(0x141, 31, **k)
+        for i in range(4): s.wr(0x146 + i, (init >> (8 * i)) & 255, **k)
+        s.wr(0x140, 0xC0 | (src << 3), **k)
     def setref(s, v, **k):
         for i in range(2): s.wr(0x14A + i, (v >> (8 * i)) & 255, **k)
     def feed(s, data, gap=8, **k):
@@ -123,6 +130,26 @@ def directed():
     s.wr(0x140, 0); s.crcset(0xA001, 0, 15, 1); s.wr(0x2A, 0xFF); s.wr(0x140, 0x40); s.idle(9)
     chk(s.crcval() == 0xA001, 'steps stop after 1 bit when EN is cleared')
     s.wr(0x140, 0)
+    # ---- fixed Ethernet CRC-32 mode (CRCLEN[4]=1: 0xEDB88320, residual 0xDEBB20E3)
+    s.crcset32(); s.feed(msg)
+    chk((s.crcval32() ^ 0xFFFFFFFF) == zlib.crc32(msg), 'Ethernet CRC-32 on 123456789')
+    fcs32 = zlib.crc32(msg).to_bytes(4, 'little')
+    eth_frame = msg + fcs32
+    s.crcset32(); s.feed(eth_frame)
+    chk(s.rd(0x2A) == 0xC0, 'Ethernet CRC-32 residual 0xDEBB20E3: EQ and EQF')
+    s.crcset32(); s.feed(eth_frame[:3] + b'\x00' + eth_frame[4:])
+    chk(s.rd(0x2A) == 0x00, 'Ethernet CRC-32 with a wrong byte: neither EQ nor EQF')
+    s.crcset32(src=1)
+    for b in eth_frame:
+        for i in range(8): s.cyc(rxs=1, rxb=(b >> i) & 1, rxf=1 if i == 7 else 0); s.cyc()
+    chk(s.rd(0x2A) == 0xC0, 'Ethernet CRC-32 from receive cell 0: EQ and EQF')
+    for i in range(3): s.cyc(rxs=1, rxb=0); s.cyc()
+    chk(s.rd(0x2A) == 0x80, 'Ethernet CRC-32 extra bits: EQF stays set, EQ cleared')
+    s.crcset32(src=2)
+    for b in msg:
+        for i in range(8): s.cyc(txs=1, txb=(b >> i) & 1)
+    chk((s.crcval32() ^ 0xFFFFFFFF) == zlib.crc32(msg), 'Ethernet CRC-32 from tx0')
+    s.wr(0x140, 0)
     # ---- timer: free running, prescaler, compare A, overflow
     s.wr(0x132, 0x10); s.wr(0x133, 0x00)
     s.wr(0x130, 0x80)
@@ -177,7 +204,7 @@ def directed():
 def rand_seq(seed, n=3000):
     r = random.Random(seed); s = Seq()
     regs = [0x130, 0x131, 0x132, 0x133, 0x138, 0x139, 0x13A, 0x13B, 0x13C, 0x140, 0x141, 0x142, 0x143,
-            0x146, 0x147, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x136, 0x14A, 0x14B, 0x25]
+            0x146, 0x147, 0x148, 0x149, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x136, 0x14A, 0x14B, 0x25]
     pt = r.choice([1, 1, 0.5, 0.25]); pins = 0xFF
     for _ in range(n):
         d = dict(ptick=int(r.random() < pt))
@@ -191,7 +218,8 @@ def rand_seq(seed, n=3000):
             if a == 0x130: v = r.choice([0x80, 0xC0, 0x81, 0xC2, 0x00, v])
             if a in (0x133, 0x27) and r.random() < 0.8: v = r.choice([0, 0, 0xFF])
             if a == 0x132 and r.random() < 0.5: v = r.randrange(16)
-            if a in (0x142, 0x143, 0x146, 0x147, 0x14A, 0x14B) and r.random() < 0.85: v = 0
+            if a in (0x142, 0x143, 0x146, 0x147, 0x148, 0x149, 0x14A, 0x14B) and r.random() < 0.85: v = r.choice([0, 0, 0xFF])
+            if a == 0x141: v = r.choice([4, 7, 14, 15, 31, v])
             if a == 0x138: v = r.choice([0, 1, 7, 0x13, 0x25, v])
             if a == 0x139 and r.random() < 0.7: v = r.randrange(1, 12)
             if a == 0x140: v = r.choice([0x80, 0xC0, 0x88, 0xC8, 0x90, 0xD0, 0x98, 0x00, v])

@@ -337,6 +337,22 @@ async def test_crc16_and_pwm(dut):
     st = (await host.read(0x002A, 1))[0]
     assert (st & 0xE0) == 0xC0, f"CRCST={st:#04x}: expected EQF=1, EQ=1, BUSY=0"
 
+    # 1b. Fixed Ethernet CRC-32 mode (CRCLEN=31, 0xEDB88320, residual 0xDEBB20E3)
+    await host.write(0x3F40, [0x00, 31])                       # CRCLEN[4]=1 -> fixed IEEE 802.3 CRC-32
+    await host.write(0x3F46, [0xFF, 0xFF, 0xFF, 0xFF])         # CRCVAL=0xFFFFFFFF
+    await host.write(0x3F40, [0xC0])                           # CRCCTL: EN=1, RIGHT=1, SRC=SW
+    for b in b"123456789":
+        await host.write(0x002A, [b])
+        await ClockCycles(dut.clk, 10)
+    crc32 = [((await host.read(0x3F46 + i, 1))[0]) for i in range(4)]
+    val32 = sum(crc32[i] << (8 * i) for i in range(4))
+    assert (val32 ^ 0xFFFFFFFF) == 0xCBF43926, f"Ethernet CRC-32 mismatch: {(val32 ^ 0xFFFFFFFF):#010x}"
+    for b in crc32:
+        await host.write(0x002A, [b ^ 0xFF])
+        await ClockCycles(dut.clk, 10)
+    st32 = (await host.read(0x002A, 1))[0]
+    assert (st32 & 0xE0) == 0xC0, f"Ethernet CRC-32 CRCST={st32:#04x}: expected EQF=1, EQ=1, BUSY=0"
+
     # 2. Unbuffered PWM channel 0 on uo_out[5]: PWMTOP=9 (period 10), PWM0=3 (30% duty)
     await host.write(0x3F39, [9, 3])                          # PWMTOP=9, PWM0=3
     await host.write(0x3F38, [0x01])                          # PWMC: PS=0, PEN0=1

@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
 // SPDX-License-Identifier: Apache-2.0
-// rtimers - 16-bit timer (OCRA + ICR), unbuffered 3-ch 8-bit PWM, 1-bit/step CRC-16 unit (alpha-lite).
+// rtimers - 16-bit timer (OCRA + ICR), unbuffered 3-ch 8-bit PWM, 1-bit/step CRC-16 + fixed Ethernet CRC-32 unit (alpha-lite).
 //
 // Registers:  fast tier  0x26 TCNTL  0x27 TCNTH  0x28 ICRL  0x29 ICRH  0x2A CRCIN (write)
 //             page       0x130 TCR  0x131 TCAP  0x132/133 OCRA
 //                        0x138 PWMC  0x139 PWMTOP  0x13A-13C PWM0..2
-//                        0x140 CRCCTL  0x141 CRCLEN  0x142-143 CRCPOLY  0x146-147 CRCVAL  0x14A-14B CRCREF
+//                        0x140 CRCCTL  0x141 CRCLEN  0x142-143 CRCPOLY  0x146-149 CRCVAL  0x14A-14B CRCREF
 
 module rtimers (
     input            clk,
@@ -106,18 +106,20 @@ module rtimers (
     assign pwm_en  = pen;
     assign pwm_out = {pen[2] & (pcnt < pwm2), pen[1] & (pcnt < pwm1), pen[0] & (pcnt < pwm0)};
 
-    // ---------------------------------------------------------------- 1-bit/step CRC-16 unit
+    // ---------------------------------------------------------------- 1-bit/step CRC-16 + fixed Ethernet CRC-32 unit
     wire        c_en  = crcctl[7], right = crcctl[6];
     wire [2:0]  csrc  = crcctl[5:3];
     rlc_reg #(8'hF8) u_cctl (clk, rst_n, io_we & pg4 & (lo == 4'h0), io_wdata, crcctl);
-    rlc_reg #(8'h0F) u_clen (clk, rst_n, io_we & pg4 & (lo == 4'h1), io_wdata, crclen);
+    rlc_reg #(8'h1F) u_clen (clk, rst_n, io_we & pg4 & (lo == 4'h1), io_wdata, crclen);
     rlc_reg          u_pl0  (clk, rst_n, io_we & pg4 & (lo == 4'h2), io_wdata, poly0);
     rlc_reg          u_pl1  (clk, rst_n, io_we & pg4 & (lo == 4'h3), io_wdata, poly1);
     rlc_reg          u_rf0  (clk, rst_n, io_we & pg4 & (lo == 4'hA), io_wdata, ref0);
     rlc_reg          u_rf1  (clk, rst_n, io_we & pg4 & (lo == 4'hB), io_wdata, ref1);
     wire [15:0] poly = {poly1, poly0};
     wire [15:0] cref = {ref1, ref0};
-    reg  [15:0] val;
+    wire        eth32     = crclen[4];
+    wire        right_eff = right | eth32;
+    reg  [31:0] val;
     reg  [7:0]  sbuf;
     reg  [3:0]  scnt;
     wire        busy = (scnt != 4'd0);
@@ -140,14 +142,16 @@ module rtimers (
     end
     wire        sw    = (csrc == 3'd0);
     wire        e1    = c_en & (sw ? busy : lstb);
-    wire        b1    = sw ? (right ? sbuf[0] : sbuf[7]) : lbit;
-    wire [15:0] v1    = e1 ? cstep(val, b1, right, crclen[3:0], poly) : val;
+    wire        b1    = sw ? (right_eff ? sbuf[0] : sbuf[7]) : lbit;
+    wire        fb32  = val[0] ^ b1;
+    wire [31:0] v1_32 = {1'b0, val[31:1]} ^ (fb32 ? 32'hEDB88320 : 32'd0);
+    wire [31:0] v1_16 = {val[31:16], cstep(val[15:0], b1, right, crclen[3:0], poly)};
+    wire [31:0] v1    = e1 ? (eth32 ? v1_32 : v1_16) : val;
     wire        in_wr = io_we & a_crcin & c_en & sw;
     wire [15:0] cmask = right ? 16'hFFFF : ~(16'hFFFE << crclen[3:0]);
-    wire        eq    = (((val ^ cref) & cmask) == 16'd0);
+    wire        eq    = eth32 ? (val == 32'hDEBB20E3) : (((val[15:0] ^ cref) & cmask) == 16'd0);
     wire        fbnd  = c_en & (sw ? (scnt == 4'd1) : (csrc == 3'd1) ? rx_frame : 1'b0);
     reg         fbnd_q, eqf;
-    wire        v_wr  = io_we & pg4 & ((lo == 4'h6) | (lo == 4'h7));
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin val <= 0; sbuf <= 0; scnt <= 0; fbnd_q <= 0; eqf <= 0; end
@@ -155,12 +159,15 @@ module rtimers (
             fbnd_q <= fbnd;
             if (fbnd_q) eqf <= eq;
             val <= v1;
-            if (v_wr) begin
-                if (lo[0]) val[15:8] <= io_wdata;
-                else       val[7:0]  <= io_wdata;
-            end
+            if (io_we & pg4) case (lo)
+                4'h6: val[7:0]   <= io_wdata;
+                4'h7: val[15:8]  <= io_wdata;
+                4'h8: val[23:16] <= io_wdata;
+                4'h9: val[31:24] <= io_wdata;
+                default: ;
+            endcase
             if (in_wr)     begin sbuf <= io_wdata; scnt <= 4'd8; end
-            else if (busy) begin sbuf <= right ? {1'b0, sbuf[7:1]} : {sbuf[6:0], 1'b0}; scnt <= scnt - 4'd1; end
+            else if (busy) begin sbuf <= right_eff ? {1'b0, sbuf[7:1]} : {sbuf[6:0], 1'b0}; scnt <= scnt - 4'd1; end
         end
     end
 
@@ -182,6 +189,7 @@ module rtimers (
             4'h1: io_rdata = crclen;
             4'h2: io_rdata = poly0;      4'h3: io_rdata = poly1;
             4'h6: io_rdata = val[7:0];   4'h7: io_rdata = val[15:8];
+            4'h8: io_rdata = val[23:16]; 4'h9: io_rdata = val[31:24];
             4'hA: io_rdata = ref0;       4'hB: io_rdata = ref1;
             default: ;
         endcase

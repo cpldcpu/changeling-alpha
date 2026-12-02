@@ -30,6 +30,10 @@ printf "fwusb (USB HID device, enumeration by the host model), divider 1 and 3: 
 printf "fwusb, HID class requests (GET/SET_REPORT with OUT data stage, GET_CONFIGURATION, GET_IDLE, protocol) and endpoint 0 robustness, short enumeration: "; u +hex=build/fwusb.hex +usbhost +quick +feat +ep0 +maxcyc=20000000; echo
 iverilog -g2005 -o build/tb_sync.vvp tb/tb_sync.v $RTLDIR/rlcports.v $RTLDIR/rlinecells.v && vvp -n build/tb_sync.vvp | grep -E "PASS|errors"
 iverilog -g2005 -o build/tb_clk.vvp tb/tb_clk.v $RTLDIR/rclock.v $RTLDIR/rlinecells.v && printf "clocking block, two unrelated clocks: " && vvp -n build/tb_clk.vvp | grep -E "PASS|FAIL|errors|shortest" | tr "\n" " "; echo
+# 10BASE-T frame check with fixed Ethernet CRC-32 mode
+sh $FW/build.sh fw14 > /dev/null || exit 1; cp build/fw14.hex build/fw14_good.hex
+EXTRA=-DBAD sh $FW/build.sh fw14 > /dev/null || exit 1; cp build/fw14.hex build/fw14_bad.hex
+printf "fw14 (10BASE-T frame check with the CRC unit), good frame, then a wrong bit: "; r +hex=build/fw14_good.hex +eth=60000 +ethfcs +ethstart=15000000 +maxcyc=60000 | tr '\n' ' '; r +hex=build/fw14_bad.hex +eth=60000 +ethfcs +ethbad=7 +ethstart=15000000 +maxcyc=60000
 # oscillator: the same top level with the oscillator model in place of the stub
 sh $FW/build.sh fw9 > /dev/null || exit 1
 iverilog -g2005 -DSIM -DFUNCTIONAL -DOSCMODEL -o build/tb_sys_osc.vvp tb/tb_sys.v tb/osc_model.v $(echo $RTL | sed "s# $RTLDIR/rpe_osc_stub.v##") || exit 1
