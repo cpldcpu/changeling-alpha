@@ -4,11 +4,11 @@ fw7 (clocking: dividers, measurement against a reference pin, window, outputs): 
 fw8 (program protection: write enables, limit, lock):                         EXIT 0 (core 0) cycles 121 
 fw1 loaded through the host link:                                             HOST load ok HOST read in reset ok EXIT 0 (core 0) cycles 1596 
 host link: status, mailbox, halt, memory and register access, step, inject, break: HOST PASS EXIT 0 (core 0) cycles 45401 
-the same with the core clock enabled every third cycle:                          HOST PASS EXIT 0 (core 0) cycles 45438 
-the same with the core clock enabled every second cycle:                         HOST PASS EXIT 0 (core 0) cycles 45439 
+the same with the core clock enabled every third cycle:                          HOST PASS EXIT 0 (core 0) cycles 45436 
+the same with the core clock enabled every second cycle (reset value):           HOST PASS EXIT 0 (core 0) cycles 45439 
 -- core at half the clock rate (+cdiv=2), peripherals at the full rate
-fw1: EXIT 0 (core 0) cycles 2253 
-fw6: PWM cycles 3003 high 753 1503 3003 EXIT 0 (core 0) cycles 17043 
+fw1: EXIT 0 (core 0) cycles 2252 
+fw6: PWM cycles 3003 high 753 1503 3003 EXIT 0 (core 0) cycles 17042 
 directed: 1455 cycles, 0 errors
 random: seeds 0..99, 0 mismatching
 fwusb (USB HID device, enumeration by the host model), divider 1 and 3:  USB PASS USB PASS 

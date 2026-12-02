@@ -31,8 +31,8 @@
     }
   },
 
-  "//": "CLOCK_PERIOD - 33.33 ns (30 MHz) default target; 16.67 ns (60 MHz with CLKCDIV=1) is the stretch goal.",
-  "CLOCK_PERIOD": 33.33,
+  "//": "CLOCK_PERIOD - 16.67 ns (60 MHz system/line-cell clock; core runs at 30 MHz via CLKCDIV=1 reset).",
+  "CLOCK_PERIOD": 16.67,
 
   "//": "Timing repair during place and route works on the default corner. With the typical corner it found nothing to",
   "//": "repair while the slow corner failed by 9.6 ns (run 45045076268), so the slow corner is the default corner here.",

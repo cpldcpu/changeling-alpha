@@ -93,7 +93,7 @@ module rsingle #(
     reg         valid;                  // mem_rdata holds last program read for core
     reg         was_ldf1;               // core is in S_LDF2 needing previous pm word on resume
     reg  [10:0] last_pm_addr;           // last 16-bit word address requested by pm
-    reg         pm_half;                // selects low [15:0] or high [31:16] half-word
+    (* keep *) reg pm_half;                // selects low [15:0] or high [31:16] half-word (changes only on cke = 1)
     reg  [1:0]  dm_lane;                // byte lane of last data read
 
     // ---------------------------------------------------------------- host address decode

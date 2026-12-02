@@ -42,14 +42,17 @@ if { $::env(CLOCK_PERIOD) < 25.0 } {
     set ca_one  [concat [ca_flops chip.u.host.tx_next*] [ca_flops chip.u.host.tx_hold*] \
                         [ca_flops chip.u.cores.core0.dq* dq_v]]
     puts "\[INFO] Changeling-alpha-lite: [llength $ca_mems] memory with two-cycle exception, [llength $ca_one] single-cycle flip-flops excluded"
-    if { [llength $ca_mems] != 1 } {
-        error "Changeling-alpha-lite: unified SRAM macro not found"
+    if { [llength $ca_mems] != 1 || [llength $ca_one] != 24 } {
+        error "Changeling-alpha-lite: expected 1 SRAM macro and 24 single-cycle flip-flops, found [llength $ca_mems] and [llength $ca_one]"
     }
     set ca_core [concat [ca_flops chip.u.cores.core0.state*] \
                         [ca_flops chip.u.cores.core0.ir* irq] \
                         [ca_flops chip.u.cores.jst*] [ca_flops chip.u.cores.jmode*] \
-                        [ca_flops chip.u.cores.jword*]]
+                        [ca_flops chip.u.cores.jword*] [ca_flops chip.u.cores.pm_half*]]
     puts "\[INFO] Changeling-alpha-lite: [llength $ca_core] core and injection flip-flops with two-cycle exception"
+    if { [llength $ca_core] != 42 } {
+        error "Changeling-alpha-lite: expected 42 core and injection flip-flops, found [llength $ca_core]"
+    }
     set_multicycle_path 2 -setup -from $ca_mems
     set_multicycle_path 1 -hold  -from $ca_mems
     set_multicycle_path 1 -setup -from $ca_mems -to $ca_one

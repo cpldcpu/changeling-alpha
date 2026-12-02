@@ -1,16 +1,16 @@
 # SPDX-FileCopyrightText: © 2026 Tim S. B. (GitHub: cpldcpu)
 # SPDX-License-Identifier: Apache-2.0
 #
-# Pin-level cocotb tests for Changeling-alpha-lite (30 MHz default target + 60 MHz CLKCDIV=1 check).
+# Pin-level cocotb tests for Changeling-alpha-lite (60 MHz system clock, CLKCDIV=1 reset -> 30 MHz core).
 
 import os
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, RisingEdge
 
-CLK_PS = 33334          # 30 MHz (must be divisible by 2 for cocotb Clock)
-SPI_HALF = 5            # half period of the host link clock (<= sysclk/8 -> >= 8 cycles/period -> 10 cycles/period)
-CPB = 30                # UART: clock cycles per bit (1 Mbit/s at 30 MHz)
+CLK_PS = 16666          # 60 MHz (must be divisible by 2 for cocotb Clock)
+SPI_HALF = 6            # half period of the host link clock in clock cycles
+CPB = 60                # UART: clock cycles per bit (1 Mbit/s at 60 MHz)
 
 
 def bit(sig, n):
@@ -112,7 +112,7 @@ async def uart_receive(dut, tx_pin, timeout_bits=50):
     return v
 
 
-async def init_and_load(dut, cdiv=0):
+async def init_and_load(dut, cdiv=None):
     cocotb.start_soon(Clock(dut.clk, CLK_PS, unit="ps").start())
     host = Host(dut)
     state = {"uio": 0xFF}
@@ -148,11 +148,11 @@ async def init_and_load(dut, cdiv=0):
     await ClockCycles(dut.clk, 10)
     for k in range(16):
         await host.inject(0xE50A | (k << 4))
-    if cdiv:
+    if cdiv is not None:
         await host.write(0x3F22, [cdiv])         # CLKCDIV
     await host.control(0x80)
     await host.control(0x00)
-    if cdiv:
+    if cdiv is not None:
         # Re-apply CLKCDIV after core reset release
         await host.control(0x01)
         await host.write(0x3F22, [cdiv])
@@ -163,8 +163,8 @@ async def init_and_load(dut, cdiv=0):
 
 @cocotb.test()
 async def test_load_and_uart_echo(dut):
-    """Test unified 4 KB SRAM boot + simultaneous UART echo on Pair 0 (full) and Pair 1 (rlc_lite)."""
-    _, state = await init_and_load(dut, cdiv=0)
+    """Test unified 4 KB SRAM boot at 60 MHz (CLKCDIV=1 reset) + UART echo on Pair 0 and Pair 1."""
+    _, state = await init_and_load(dut)
     assert bit(dut.uio_oe, 5) == 1, "Pair 0 TX (pin 5) not driven"
     assert bit(dut.uio_oe, 3) == 1, "Pair 1 rlc_lite TX (pin 3) not driven"
 
@@ -183,11 +183,11 @@ async def test_load_and_uart_echo(dut):
 
 
 @cocotb.test()
-async def test_unified_sram_cdiv1(dut):
-    """Verify CLKCDIV=1 (60 MHz stretch-goal half-rate core mode) on unified 4 KB SRAM."""
-    _, state = await init_and_load(dut, cdiv=1)
-    assert bit(dut.uio_oe, 5) == 1, "Pair 0 TX not driven with CLKCDIV=1"
-    assert bit(dut.uio_oe, 3) == 1, "Pair 1 TX not driven with CLKCDIV=1"
+async def test_unified_sram_cdiv2(dut):
+    """Verify CLKCDIV=2 (divider 3 -> 20 MHz core at 60 MHz sysclk) on unified 4 KB SRAM."""
+    _, state = await init_and_load(dut, cdiv=2)
+    assert bit(dut.uio_oe, 5) == 1, "Pair 0 TX not driven with CLKCDIV=2"
+    assert bit(dut.uio_oe, 3) == 1, "Pair 1 TX not driven with CLKCDIV=2"
 
     for ch in (0x5A, 0xC3):
         rx0 = cocotb.start_soon(uart_receive(dut, 5))
@@ -282,7 +282,7 @@ async def test_internal_osc_and_relax(dut):
     await host.write(0x3F20, [0x80])
     await host.write(0x3F52, [0x8F])
     seen = set()
-    for _ in range(500):
+    for _ in range(800):
         await ClockCycles(dut.clk, 2)
         seen.add(bit(dut.uo_out, 2))
         if seen == {0, 1}:

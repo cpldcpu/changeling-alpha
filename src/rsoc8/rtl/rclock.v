@@ -111,8 +111,10 @@ module rclk_ctl (
     reg  [5:0] r_ctl;                     // REFCELL REFSEL TRIMD LOOP
     reg  [7:0] r_trim, cnth_lat;
     wire [7:0] r_cdiv, r_pdiv, r_int, tgtl, tgth, r_win, r_cko, r_dbg;
-    // Reset value 0: single-cycle core execution at 30 MHz. Writing 1 selects half rate for 60 MHz.
-    rlc_reg #(8'hFF, 8'h00) u_cdiv (clk, rst_n, io_we & a_cdiv & ok, io_wdata, r_cdiv);
+    // Reset value 1: the core runs at half the system clock (30 MHz at 60 MHz sysclk). The timing constraints give
+    // the paths from the unified SRAM and instruction registers two clock cycles, which holds for divider >= 2.
+    // Divider 1 (value 0) is for a system clock of 30 MHz or less.
+    rlc_reg #(8'hFF, 8'h01) u_cdiv (clk, rst_n, io_we & a_cdiv & ok, io_wdata, r_cdiv);
     rlc_reg          u_pdiv (clk, rst_n, io_we & a_pdiv, io_wdata, r_pdiv);
     rlc_reg #(8'h7F) u_int  (clk, rst_n, io_we & a_int, io_wdata, r_int);
     rlc_reg          u_tgtl (clk, rst_n, io_we & pg & (lo == 4'h7), io_wdata, tgtl);

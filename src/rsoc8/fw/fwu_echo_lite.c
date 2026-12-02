@@ -1,14 +1,14 @@
 /* SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
  * SPDX-License-Identifier: Apache-2.0 */
 /* Alpha-lite verification firmware:
- *  - Pair 0 (full rlc_rx/rlc_tx) on pins 4/5: 8N1 UART echo @ CPB=30 (1 Mbaud @ 30 MHz)
- *  - Pair 1 (merged rlc_lite)    on pins 2/3: 8N1 UART echo @ CPB=30 (1 Mbaud @ 30 MHz)
+ *  - Pair 0 (full rlc_rx/rlc_tx) on pins 4/5: 8N1 UART echo @ CPB=60 (1 Mbaud @ 60 MHz)
+ *  - Pair 1 (merged rlc_lite)    on pins 2/3: 8N1 UART echo @ CPB=60 (1 Mbaud @ 60 MHz)
  *  - Exercises .rodata (LDF), .data copy, .bss zeroing, stack (RCALL/RET), and SRAM (LD/ST).
  */
 #include <changeling.h>
 
 #ifndef CPB
-#define CPB 30
+#define CPB 60
 #endif
 
 static const uint8_t PROGMEM_PAD[4] = { 0x5A, 0xA5, 0x3C, 0x00 };
