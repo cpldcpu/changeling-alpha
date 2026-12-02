@@ -13,8 +13,10 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "//": "Changeling-alpha-lite (4x4): 45 target density for unified 1024x32 SRAM + single-core netlist.",
-  "PL_TARGET_DENSITY_PCT": 45,
+  "//": "Changeling-alpha-lite (4x4): 38 target density + 2-site cell padding to avoid Metal1-3 routing DRC.",
+  "PL_TARGET_DENSITY_PCT": 38,
+  "GPL_CELL_PADDING": 2,
+  "DPL_CELL_PADDING": 2,
   "PL_TIMING_DRIVEN": true,
   "RUN_POST_GRT_DESIGN_REPAIR": true,
   "RUN_POST_GRT_RESIZER_TIMING": true,
