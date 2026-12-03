@@ -13,10 +13,9 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "//": "Changeling-alpha-lite (4x4): 45 target density + GRT adjustment/wire-length tuning for 60 MHz routing.",
+  "//": "Changeling-alpha-lite (4x4): 45 target density + Metal4 macro routing blockages for 60 MHz routing.",
   "PL_TARGET_DENSITY_PCT": 45,
   "PL_TIMING_DRIVEN": true,
-  "GRT_ADJUSTMENT": 0.35,
   "GRT_OVERFLOW_ITERS": 100,
   "RUN_POST_GRT_DESIGN_REPAIR": true,
   "RUN_POST_GRT_RESIZER_TIMING": true,
@@ -24,6 +23,12 @@
   "GRT_RESIZER_SETUP_SLACK_MARGIN": 1.0,
   "DESIGN_REPAIR_MAX_WIRE_LENGTH": 300,
   "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": 300,
+  "//": "Block Metal4 signal routing over the SRAM and analog macros (Metal1-3 are already blocked in their LEFs,",
+  "//": "so Metal4 wires entering the macros get trapped between VPWR/VGND stripes and short to VPWR).",
+  "ROUTING_OBSTRUCTIONS": [
+    ["Metal4", 25.84, 3.78, 442.48, 340.24],
+    ["Metal4", 660.64, 3.78, 832.14, 140.78]
+  ],
   "LAYERS_RC": {
     "*": {
       "Metal1": { "res": 0.00084375, "cap": 0.00024 },
