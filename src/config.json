@@ -115,6 +115,8 @@
   "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
   "//": "pdngen checks the SRAM's power connections before ExtendPowerStripes makes them, so errors are expected at this stage.",
   "ERROR_ON_PDN_VIOLATIONS": 0,
+  "//": "LibreLane 3.1.0.dev8 OpenROAD PSM flags VPWR stripes crossing the 1024x32 SRAM LEF Metal4 OBS bridge between VDD! and VDDARRAY! as PSM-0043 shorts.",
+  "RUN_IRDROP_REPORT": false,
 
   "//": "Magic DRC flags many errors inside the SRAM macro (seen in the SG13G2 SRAM projects).",
   "//": "The Tiny Tapeout precheck runs the full KLayout DRC deck on the final GDS instead.",
