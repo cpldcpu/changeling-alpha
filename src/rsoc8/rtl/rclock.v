@@ -47,7 +47,15 @@ module rclk_src (
     wire gext, gosc;
     rlc_cg g_e (.clk(clk_ext), .en(e2), .gclk(gext));
     rlc_cg g_o (.clk(clk_osc), .en(o2), .gclk(gosc));
+`ifdef IHP_CELLS
+`ifdef IHP_SG13G2
+    sg13g2_or2_2 u_clk_or (.A(gext), .B(gosc), .X(clk));
+`else
+    sg13cmos5l_or2_2 u_clk_or (.A(gext), .B(gosc), .X(clk));
+`endif
+`else
     assign clk = gext | gosc;
+`endif
     assign open_osc = og;
 
     always @(posedge clk or negedge rst_n) if (!rst_n) rs <= 2'b00; else rs <= {rs[0], 1'b1};
