@@ -336,8 +336,9 @@ usb_fs_poll:
     rcall   .Ltx_rearm_fast
 #if USB_RET_ON_NAK
     cpi     r19, USB_PID_NAK
-    brne    .Lwait_b0
-    ldi     r24, USB_EVT_NAK
+    breq    1f
+    rjmp    .Lwait_b0
+1:  ldi     r24, USB_EVT_NAK
     rjmp    .Lret
 #else
     rjmp    .Lwait_b0

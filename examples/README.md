@@ -14,12 +14,14 @@ Select the target architecture when building (`ARCH=alpha-lite` default on the `
 | [05_usb_fs_bulk/](05_usb_fs_bulk/README.md) | USB 2.0 Full-Speed (12 Mbit/s) enumeration + 64-byte Bulk loopback (`VID 1209:C005`) | 60 MHz (`EXT60`/`INT60`, `CDIV=1`) | 60 MHz (`EXT60`/`INT60`) | Pair 0 (USB FS `D+/D-` with `BLEN` + active-J rearm), Hardware CRC5/CRC16, optional SOF clock trim |
 | [06_osc_test/](06_osc_test/README.md) | Internal ring & ~98.6 kHz relaxation oscillator bring-up, 8-point sweep & closed-loop lock via UART | 30 MHz lock (`2400`) | 60 MHz lock (`4800`) | `rpe_clk_analog` ring/relax, `TRCNT` freq counter, `CKC_LOOP`, `CLKOUT` (`uo_out[1]`), `DBG` (`uo_out[2]`), Pair 0 UART |
 | [07_rgb_pwm/](07_rgb_pwm/README.md) | Interrupt-driven 3-channel RGB PWM rainbow with `sleep()` between Timer 0 & button interrupts | 30 MHz (`PWMC_PS(3)`) | 60 MHz (`PWMC_PS(4)`) | `PWM0..2` (`uo_out[5:7]`), 16-bit Timer 0 (`VEC_OCA` ISR), pin change (`VEC_PC` on `uio[0]`), `sleep()`, `PORTC` |
+| [08_usb_swd/](08_usb_swd/README.md) | USB 2.0 Full-Speed (12 Mbit/s) CMSIS-DAP v2 SWD probe (`VID 1209:C008`, OpenOCD / pyOCD) | 60 MHz (`CDIV=1`, 1 core) | 60 MHz (`EXT60`/`INT60`, 2 cores) | Pair 0 (USB FS `D+/D-`), GPIO / Pair 1 `LC_T1`/`LC_R1` (`SWCLK`/`SWDIO` + open-drain `nRESET`), Hardware CRC5/CRC16 |
+| [09_usb_jtag/](09_usb_jtag/README.md) | USB 2.0 Full-Speed (12 Mbit/s) DirtyJTAG v2 IEEE 1149.1 JTAG probe (`VID 1209:C009`) | 60 MHz (`CDIV=1`, 1 core) | 60 MHz (`EXT60`/`INT60`, 2 cores) | Pair 0 (USB FS `D+/D-`), GPIO / Pair 1 `LC_T1`/`LC_R1` (`TCK`/`TDI`/`TDO`/`TMS`/`nTRST`), Hardware CRC5/CRC16 |
 
 ## Prerequisites
 
 - **Firmware build:** `avr-gcc`, `avr-objcopy`, `avr-size` (`avrtiny` / `attiny40` freestanding target; [`sdk/crt/crt0.S`](../sdk/crt/crt0.S) replaces `avr-libc`) and `python3`.
 - **RTL simulation:** `iverilog` and `vvp` (Icarus Verilog).
-- **Host CLI & programming:** `python3` (`pyserial` for 1-wire UART `chload.py` and `06_osc_test`; `spidev` or `pyftdi` for SPI `chload.py`; `pyusb` for USB examples `01`/`02`; stdlib-only for Ethernet examples `03`/`04`).
+- **Host CLI & programming:** `python3` (`pyserial` for 1-wire UART `chload.py` and `06_osc_test`; `spidev` or `pyftdi` for SPI `chload.py`; `pyusb` for USB examples `01`/`02`/`08`/`09`; stdlib-only for Ethernet examples `03`/`04`).
 
 ## Programming Hardware
 
