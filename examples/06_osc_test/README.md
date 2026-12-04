@@ -2,6 +2,9 @@
 
 Standalone single-core bring-up and characterization example for Changeling-alpha's hardened analog clock macro (`rpe_clk_analog`), testing both the **8-bit trimmed current-controlled ring oscillator** and the **~98.6 kHz relaxation oscillator**, the hardware frequency counter (`TRCNT`), hardware closed-loop auto-trim (`CKC_LOOP`), `CLKOUT`, and `DBG` over **115,200 8N1 UART**.
 
+> [!NOTE]
+> Under the default **`ARCH=alpha-lite`** build, firmware configures and locks the ring oscillator at **30.000 MHz** (`target = 2400`, starting `OSCTRIM = 96`, `CLKOUT` `/16` = `1.875 MHz`). Pass `ARCH=alpha` for the **60.000 MHz** target (`target = 4800`, `OSCTRIM = 128`, `CLKOUT` `/16` = `3.750 MHz`) described in the 60 MHz table below.
+
 ---
 
 ## What It Tests

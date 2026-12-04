@@ -1,5 +1,8 @@
 # Formal check of the two-cycle timing exception
 
+> [!NOTE]
+> This folder checks the dual-core `rdual.v` baseline (`alpha`: 3 `1024x16` SRAMs, 62 two-cycle FFs). On `alpha-lite` (`rsingle.v`), [`src/timing.sdc`](../../src/timing.sdc) applies the same two-cycle rule to `1` unified `1024x32` SRAM and `42` core/injection FFs (`24` single-cycle FFs excluded).
+
 `src/timing.sdc` gives two clock cycles to every path that starts at one of the three memories or at one of
 62 flip-flops (`state` and `ir` of both cores; `jst`, `jmode`, `jcore`, `jword` of the injection sequencer).
 Static timing analysis accepts these paths with up to 33.3 ns. This is correct only if nothing captures a

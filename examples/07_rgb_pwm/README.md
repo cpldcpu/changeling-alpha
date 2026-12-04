@@ -4,10 +4,10 @@ Basic peripheral demonstration driving a **3-channel hardware PWM RGB LED** upda
 
 ## How It Works
 
-1. **Hardware PWM (`uo_out[5:7]`):** `PWMTOP = 254` (8-bit resolution, `0..255`), `PWMC` prescaler `÷16` (`14.7 kHz` at 60 MHz `EXT60`) drives three double-buffered PWM channels (`PWM0` Red, `PWM1` Green, `PWM2` Blue) with a constant-brightness (`R + G + B = 255`) rainbow fade.
-2. **Timer Interrupt (`ISR(VEC_OCA)`):** Timer 0 runs in CTC mode (`OCR = 9374` with `÷64` prescaler -> `100 Hz` / `10 ms` tick), advancing the color state and toggling `uo_out[4]` as a heartbeat indicator.
+1. **Hardware PWM (`uo_out[5:7]`):** `PWMTOP = 254` (8-bit resolution, `0..255`), `PWMC` prescaler `÷8` under default `ARCH=alpha-lite` (30 MHz) or `÷16` under `ARCH=alpha` (60 MHz), driving three PWM channels (`PWM0` Red, `PWM1` Green, `PWM2` Blue — unbuffered on `alpha-lite`, double-buffered on `alpha`) at `14.7 kHz` with a constant-brightness (`R + G + B = 255`) rainbow fade.
+2. **Timer Interrupt (`ISR(VEC_OCA)`):** Timer 0 runs in CTC mode (`OCR = 9374` with `÷32` on `alpha-lite` or `÷64` on `alpha` -> `100 Hz` / `10 ms` tick), advancing the color state and toggling `uo_out[4]` as a heartbeat indicator.
 3. **Button Interrupt (`ISR(VEC_PC)`):** Rising edges on `uio[0]` (`PCMSK = 0x01`) toggle pause/resume, reflected on `uo_out[3]`.
-4. **Sleep Between Interrupts:** `main()` executes `for (;;) sleep();` (`core_wait[0] = 1`, `rdual.idle = 1`), waking only for the brief `ISR(VEC_OCA)` / `ISR(VEC_PC)` service routines (>99% idle on 60 MHz hardware, >=75% idle even at accelerated 1024-clock `SIM_FAST` simulation timing).
+4. **Sleep Between Interrupts:** `main()` executes `for (;;) sleep();` (`core_wait[0] = 1`, `rsingle.idle = 1` on `alpha-lite` / `rdual.idle = 1` on `alpha`), waking only for the brief `ISR(VEC_OCA)` / `ISR(VEC_PC)` service routines (>99% idle on hardware, >=75% idle even at accelerated 1024-clock `SIM_FAST` simulation timing).
 5. **Reclaimed Output:** `uo_out[0]` (`PORTC[0]`) is driven high whenever SPI `CS_N = 1`.
 
 ## Pinout

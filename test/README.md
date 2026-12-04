@@ -4,15 +4,15 @@ This directory contains all verification suites, pin-level cocotb tests, standal
 
 ## 1. Tiny Tapeout pin-level cocotb tests
 
-Runs `tb.v` (`tt_um_cpldcpu_changeling_alpha` with `sram_model/` and `rpe_clk_analog_model.v`) driven by `test.py` (`test_load_and_uart_echo` loading `fw/uart_echo.hex`, and `test_internal_osc_and_relax`):
+Runs `tb.v` (`tt_um_cpldcpu_changeling_alpha` with `sram_model/` and `rpe_clk_analog_model.v`) driven by `test.py` (`test_load_and_uart_echo` loading `fw/uart_echo_lite.hex`, `test_unified_sram_cdiv2`, `test_rlc_lite_ws2812`, `test_internal_osc_and_relax`, and `test_crc16_and_pwm`):
 
 ```sh
 cd test
 make -B                # RTL simulation
-make -B GATES=yes      # Gate-level simulation (requires gate_level_netlist.v and PDK_ROOT)
+make -B GATES=yes PDK_ROOT=~/.ciel/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26
 ```
 
-View waveforms with `gtkwave tb.fst tb.gtkw` or `surfer tb.fst`. Runs automatically in `.github/workflows/test.yaml` and `gl_test` in `.github/workflows/gds.yaml`.
+View waveforms with `gtkwave tb.fst tb.gtkw` or `surfer tb.fst`. Note that `GATES=yes` requires **Icarus Verilog 13.0** (`sg13cmos5l_stdcell.v` uses `delayed_CLK`/`delayed_D` timing-check ports, which Icarus Verilog 12.0 leaves undriven). Runs automatically in `.github/workflows/test.yaml` and `gl_test` in `.github/workflows/gds.yaml`.
 
 ## 2. CI & system regression suites (`tests/`)
 

@@ -1,5 +1,8 @@
 # 03_eth_ws2812 — Dual-Core 10BASE-T Art-Net to WS2812 Pixel Controller
 
+> [!NOTE]
+> **Targets `ARCH=alpha` (dual-core `8×4` build, e.g. `make ARCH=alpha clean hex` / `make ARCH=alpha sim`).** Although `alpha-lite` includes the fixed IEEE 802.3 Ethernet CRC-32 unit, this application requires two cores (`rdual.v`) to run 10BASE-T MAC + Art-Net parsing concurrently with WS2812 streaming.
+
 PHY-less **10BASE-T Ethernet Art-Net (`OpDmx` + `OpPoll`) to WS2812** LED controller running on Changeling-alpha at **60.000 MHz**, supporting up to a **full 170-LED (510-channel) DMX512 universe** per chip with zero bit-banging and zero frame tearing.
 
 Out of the box it speaks standard **Art-Net 4** on UDP port `6454` (tested with broadcast & unicast `ArtPoll` discovery and `ArtDmx` framing), making it compatible with xLights, WLED, QLC+, TouchDesigner, and [`host/artnet_cli.py`](host/artnet_cli.py).

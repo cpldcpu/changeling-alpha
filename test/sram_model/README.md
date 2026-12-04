@@ -1,4 +1,1 @@
-Behavioural models of the IHP SRAM macro RM_IHPSG13_1P_1024x16_c2_bm_bist, copied unmodified from
-IHP-Open-PDK (ihp-sg13g2/libs.ref/sg13g2_sram/verilog, which ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram
-links to). Apache-2.0, (c) IHP PDK Authors. Used for RTL and gate-level simulation only.
-The same two files are in src/rsoc8/tb/ihp for the regression of the portable tree.
+Behavioural models of the IHP SRAM macros `RM_IHPSG13_1P_1024x32_c2_bm_bist` (`alpha-lite` unified 4 KB SRAM) and `RM_IHPSG13_1P_1024x16_c2_bm_bist` (`alpha`), plus the shared core model `RM_IHPSG13_1P_core_behavioral_bm_bist.v`, copied unmodified from IHP-Open-PDK (`ihp-sg13g2/libs.ref/sg13g2_sram/verilog`, which `ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram` links to). Apache-2.0, (c) IHP PDK Authors. Used for RTL and gate-level simulation only. The `1024x16` and core files are also in `src/rsoc8/tb/ihp` for the standalone regression.

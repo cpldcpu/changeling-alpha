@@ -1,6 +1,10 @@
-# 02_usb_uart — Dual-Core Full-Duplex USB-to-UART Bridge
+# 02_usb_uart — Full-Duplex USB-to-UART Bridge
 
-Full-duplex **USB Low-Speed to UART (8N1)** adapter built on Changeling-alpha's two 8-bit cores and hardware Line Cells at **12.000 MHz**, supporting dynamic baud rate switching from **9,600 to 1,000,000 bps** over standard USB CDC `SET_LINE_CODING` / `GET_LINE_CODING` requests.
+Full-duplex **USB Low-Speed to UART (8N1)** adapter built on Changeling-alpha and hardware Line Cells at **12.000 MHz**, supporting dynamic baud rate switching from **9,600 to 1,000,000 bps** over standard USB CDC `SET_LINE_CODING` / `GET_LINE_CODING` requests.
+
+> [!NOTE]
+> - **`ARCH=alpha-lite` (default):** Compiles a **single-core** image (`firmware/uart_isr.S` + `firmware/main_c0.c`, loaded at `0x4000`) using **`rlc_lite` (`LC_LITE`)** and interrupt-driven UART RX/TX ISRs (`-DCRT0_VECTORS`).
+> - **`ARCH=alpha` (`make ARCH=alpha ...`):** Compiles the **dual-core** build (`main_c0.c` at `0x4000`, `main_c1.c` at `0x4800`) using shared-SRAM IPC (`0x0300`) and full Line Cell Pair 1 (`LC_R1`/`LC_T1`).
 
 ---
 
@@ -70,15 +74,16 @@ Clock build modes (`EXT12` 12 MHz, `EXT60` 60 MHz ÷5, crystal-less `INT36` 36 M
 
 ```text
 examples/02_usb_uart/
-├── Makefile                 Dual-core SDK build (USE_USB_LS=1, USB_CPB=8, USB_ENABLE_EP1=1)
+├── Makefile                 Builds single-core ARCH=alpha-lite (default) or dual-core ARCH=alpha
 ├── firmware/
-│   ├── ipc.h                Shared-SRAM lock-free IPC definitions at 0x0300 (VID 1209:C002)
+│   ├── ipc.h                Shared-SRAM lock-free IPC definitions at 0x0300 (ARCH=alpha, VID 1209:C002)
+│   ├── uart_isr.S           Single-core interrupt-driven UART RX/TX on LC_LITE (ARCH=alpha-lite)
 │   ├── gen_desc.py          Generates pre-packetized descriptors + 8 GET_LINE_CODING replies
 │   ├── uart_desc.h          Auto-generated EP0/EP1 descriptors and precomputed baud replies
-│   ├── main_c0.c            Core 0: clock/arbiter/IPC init, EP0 CDC requests, EP1 TX ring feed
-│   └── main_c1.c            Core 1: full-duplex 8N1 UART, 64 B RX ring, USB CRC-16, dynamic baud
+│   ├── main_c0.c            Core 0 (USB EP0/EP1, plus LC_LITE single-core loop under ARCH=alpha-lite)
+│   └── main_c1.c            Core 1 (ARCH=alpha only: full-duplex UART on LC_R1/LC_T1 + CRC-16)
 ├── sim/
-│   └── tb_usb_uart.v        Dual-core pin-level testbench (USB Host BFM + UART BFM @ 115.2k/1M)
+│   └── tb_usb_uart.v        Pin-level testbench (USB Host BFM + UART BFM @ 115.2k/1M, single or dual core)
 └── host/
     └── usb_uart_cli.py      PyUSB CLI + Linux PTY serial bridge (--baud, --send, --recv, --pty)
 ```

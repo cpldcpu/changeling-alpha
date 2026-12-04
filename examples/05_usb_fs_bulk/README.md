@@ -1,6 +1,6 @@
 # 05_usb_fs_bulk — USB 2.0 Full-Speed Enumeration & 64-Byte Bulk Loopback
 
-Minimal **USB 2.0 Full-Speed (12.000 Mbit/s)** example built on Core 0 and Changeling-alpha's hardware Line Cell Pair 0 + hardware CRC5/CRC16 at **60.000 MHz** peripheral clock (`cpb = 5`, `CDIV = 1` = 30.000 MHz core clock by default, optional `CDIV = 0` = 60.000 MHz core).
+Minimal **USB 2.0 Full-Speed (12.000 Mbit/s)** example built on Core 0 and Changeling-alpha's hardware Line Cell Pair 0 + hardware CRC5/CRC16 at **60.000 MHz** peripheral clock (`cpb = 5`, `CDIV = 1` = 30.000 MHz core clock by default, optional `CDIV = 0` = 60.000 MHz core). Runs identically on both **`ARCH=alpha-lite`** (default) and `ARCH=alpha`.
 
 Supports both **external 60 MHz (`EXT60`)** and **crystal-less SOF-trimmed internal ring oscillator (`INT60`)**, using [`clk_trim_usb_fs_sof()`](../../sdk/include/changeling_clk.h) to jump-trim onto 1.000 ms USB `SOF` EOPs within ~3–5 ms before handing off to tight hardware window tracking.
 

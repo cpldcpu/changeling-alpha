@@ -7,7 +7,7 @@ instantiates `rpe_chip`, and its own macro and clock set-up.
 
 | Path | Content |
 |---|---|
-| `rtl/` | `rcore8d.v` core, `rdual.v` two cores with arbiter and locks, `rlinecells.v` line cells, `rlcports.v` ports and pin multiplexer, `revents.v` event flags and wait, `rtimers.v` timer, PWM and CRC unit, `rclock.v` clocking, `rhost.v` host link and protection, `rpe_top.v` chip level `rpe_chip`, `rpe_osc_stub.v` placeholder of the oscillator |
+| `rtl/` | `rcore8d.v` core, `rsingle.v` single core with unified 4 KB SRAM (`alpha-lite`), `rdual.v` two cores with arbiter and locks (`alpha`), `rlinecells.v` Pair 0 full line cells + `rlc_lite` lightweight cell, `rlcports.v` ports and pin multiplexer, `revents.v` event flags and wait, `rtimers.v` timer, unbuffered PWM, 1-bit/step CRC-16 + fixed Ethernet CRC-32 unit, `rclock.v` clocking, `rhost.v` host link and protection, `rpe_top.v` chip level `rpe_chip`, `rpe_osc_stub.v` placeholder of the oscillator |
 | `fw/` | compatibility header `rpe.h` (delegates to [`../../sdk/include/changeling.h`](../../sdk/include/changeling.h)), firmware of the tests, protocol libraries, build scripts `build*.sh`, `examples/` |
 | `syn/` | synthesis script for an area estimate with yosys |
 | `doc/` | LaTeX source of specification (`rpe_spec.tex`), shared figures/tables/generators (`figs/`, `ds_gen/`, `build_ds.py`) used by [`docs/changeling_alpha_datasheet.tex`](../../docs/changeling_alpha_datasheet.tex), `pdf/` built specification, `history/` records of the development |
@@ -39,10 +39,11 @@ every test with its files and results. Its folder table uses the earlier package
 
 ## Library cells
 
-`rtl/rlinecells.v` instantiates a library clock gate when `IHP_CELLS` is defined: `sg13cmos5l_lgcp_1`, or
-`sg13g2_lgcp_1` when `IHP_SG13G2` is defined as well. Without `IHP_CELLS` a behavioural latch is used
-(simulation). No other file names a library cell. The SRAM macro `RM_IHPSG13_1P_1024x16_c2_bm_bist` is
-instantiated in `rtl/rpe_top.v` (module `rpe_mem`).
+When `IHP_CELLS` is defined:
+- `rtl/rlinecells.v` instantiates the library clock gate `sg13cmos5l_lgcp_1` (or `sg13g2_lgcp_1` when `IHP_SG13G2` is also defined).
+- `rtl/rclock.v` instantiates `sg13cmos5l_or2_2` (`u_clk_or`, or `sg13g2_or2_2` when `IHP_SG13G2` is defined) for the glitch-free clock mux output so synthesis/CTS does not split `clk_osc`/`clk` into `inv_1` leaf inverters.
+
+Without `IHP_CELLS`, behavioural logic is used (simulation). On `alpha-lite` (`info.yaml`), `rtl/rpe_top.v` instantiates the unified 4 KB SRAM macro `RM_IHPSG13_1P_1024x32_c2_bm_bist` (`rsingle.v`); dual-core `alpha` uses three `RM_IHPSG13_1P_1024x16_c2_bm_bist` macros (`rdual.v`).
 
 ## Documents
 
@@ -79,7 +80,8 @@ Changes made in this repository since specification draft 0.36:
 | Keep attribute on `state`, `ir` of the cores and on the injection registers | `rtl/rcore8d.v`, `rtl/rdual.v` | names for the timing constraints; the state encoding stays binary |
 | `RELAXEN` (bit 7 of `CLKCTL`), input `clk_slow` with synchroniser, `REFSEL` = 3, debug signal 15; second enable and second clock output at the oscillator | `rtl/rclock.v`, `rtl/rpe_top.v`, `rtl/rpe_osc_stub.v` | relaxation oscillator of the macro `rpe_clk_analog` as a reference of the trim counter (specification draft 0.37) |
 | Status `inj_busy` and `h_quiet` from the new register `jbusy` and from `jreq`, not from `jst`; `jto` changes only in cycles with the core clock enable | `rtl/rdual.v` | findings of the formal check of the timing exception (`formal/README.md`). The status stays active one enabled cycle longer after an injection |
-| Dual-mode 1-wire auto-baud open-drain UART host link (`uio[7]`, `BREAK` + `0x55`), `0x9F` chip ID (`CA 01`), `0x0C` full-duplex mailbox exchange, `miso_oe` sharing `uo_out[0]` with `PORTC[0]`, and CCP-protected `HOSTCTL` (`0x3F5A`, `OWDIS`/`SPIDIS`) | `rtl/rhost.v`, `rtl/rpe_top.v` | 1-pin host link option alongside 4-pin SPI with `uo_out[0]` output reclamation and runtime interface lockout (specification draft 0.38) |
+| Dual-mode 1-wire auto-baud open-drain UART host link (`uio[7]`, `BREAK` + `0x55`), `0x9F` chip ID (`CA 01` on `alpha`, `CA 02` on `alpha-lite`), `0x0C` full-duplex mailbox exchange, `miso_oe` sharing `uo_out[0]` with `PORTC[0]`, and CCP-protected `HOSTCTL` (`0x3F5A`, `OWDIS`/`SPIDIS`) | `rtl/rhost.v`, `rtl/rpe_top.v` | 1-pin host link option alongside 4-pin SPI with `uo_out[0]` output reclamation and runtime interface lockout (specification draft 0.38) |
+| **`alpha-lite` `4×4` variant:** single core with unified 4 KB SRAM (`rsingle.v`), merged UART/WS2812 Pair 1 cell (`rlc_lite` at `0x3F60`), unbuffered 3-ch PWM, 1-bit/step CRC-16 + fixed IEEE 802.3 Ethernet CRC-32 (`CRCLEN[4]=1`), explicit `sg13cmos5l_or2_2` clock mux gate | `rtl/rsingle.v`, `rtl/rpe_top.v`, `rtl/rlinecells.v`, `rtl/rlcports.v`, `rtl/rtimers.v`, `rtl/rclock.v`, `rtl/rhost.v` | fits in `4×4` tiles at 60 MHz (`CLKCDIV=1` = 30 MHz core) with `1` `1024x32` SRAM macro, clean `Metal3` clock-tree routing, and hardware Ethernet CRC-32 support |
 
 Side effect of the change of the output register: the clock output and the debug signal, whose enables belong to the clocking
 block, are no longer forced low while the core reset is set.

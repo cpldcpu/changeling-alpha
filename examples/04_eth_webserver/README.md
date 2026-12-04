@@ -1,6 +1,9 @@
-# 04_eth_webserver — Dual-Core 10BASE-T HTTP/1.0 Web Server & Control Node
+# 04_eth_webserver — PHY-less 10BASE-T HTTP/1.0 Web Server & Control Node
 
-PHY-less **10BASE-T Ethernet tiny web server & hardware control node** running on Changeling-alpha at **60.000 MHz**. Serving both an **HTML5 control dashboard (`/`)** and a **JSON telemetry/control API (`/api`)** over stateless single-segment TCP port `80`, it lets a browser, `curl`, or [`host/web_cli.py`](host/web_cli.py) monitor a live **LM75 I2C temperature sensor** and three digital inputs while adjusting three hardware **8-bit PWM channels** and two digital outputs.
+> [!NOTE]
+> Builds for both **`ARCH=alpha-lite`** (default: single-core `60 MHz` peripherals / `CLKCDIV=1` `30 MHz` core in unified 4 KB SRAM) and **`ARCH=alpha`** (dual-core `8×4` `60 MHz`).
+
+PHY-less **10BASE-T Ethernet tiny web server & hardware control node** running on Changeling-alpha at **60.000 MHz**. Serving both an **HTML5 control dashboard (`/`)** and a **JSON telemetry/control API (`/api`)** over stateless single-segment TCP port `80`, it lets a browser, `curl`, or [`host/web_cli.py`](host/web_cli.py) monitor a live **LM75 I2C temperature sensor** and three digital inputs while adjusting three hardware **PWM channels** and two digital outputs.
 
 ---
 
@@ -13,7 +16,17 @@ PHY-less **10BASE-T Ethernet tiny web server & hardware control node** running o
 | **Core 0** (`0x4000`) | 10BASE-T MAC & Network Stack | Runs [`sdk/drivers/eth_10baset.{h,S}`](../../sdk/drivers/eth_10baset.h): 60 MHz Manchester RX (`UNIT=1`), TX + `TP_IDL`, hardware CRC-32 FCS, periodic 16 ms Normal Link Pulses (NLP). Handles ARP, ICMP Echo Ping, and zero-buffer stateless single-segment TCP port `80` (`SYN -> SYN\|ACK`, `PSH\|ACK -> FIN\|PSH\|ACK`, `FIN\|ACK -> ACK`), handing HTTP payloads to Core 1 in shared SRAM. | Line Cell Pair 0 (`LC_R0`, `LC_T0`), CRC-32, Timer 0 (`EV_OCA` NLP), `ARB_CORE0` |
 | **Core 1** (`0x4800`) | HTTP Server & Hardware I/O | Parses HTTP routes (`/` vs `/api`) and URL query parameters (`?p0=..&p1=..&p2=..&g=..`), drives hardware `PWM0..2` (`uo_out[5:7]`) and `uio[3:2]` GPIO outputs, polls the LM75 sensor over open-drain I2C via [`sdk/drivers/i2c_master.h`](../../sdk/drivers/i2c_master.h), reads `ui_in[7:5]`, and formats the HTML/JSON HTTP/1.0 response in `ETH_BUF + 54`. | Hardware `PWM0..2` (`PWMC_PS(4)`, `PWMTOP=255`, ~14.65 kHz), `DDR`/`PORT` (`uio[5:2]`), `PINB[7:5]` (`ui_in[7:5]`) |
 
-### Shared 2 KiB SRAM Memory Map (`0x0040..0x083F`)
+### Single-Core `alpha-lite` Unified 4 KB SRAM Map (`firmware/alpha_lite.ld`)
+
+On `ARCH=alpha-lite`, `crt0`, `eth_10baset.S` (`CLKCDIV=1` 30 MHz core / 60 MHz peripherals, fixed IEEE 802.3 CRC-32), `main_c0.c`, and `main_c1.c` (with a compact open-drain LM75 I2C helper) link into one image packed around the fast `0x0040..0x024F` RAM window (`rsingle.v` physical `0x800..0xA0F`):
+
+| Range | Physical SRAM | Region | Purpose |
+|---|---|---|---|
+| `0x0000..0x07FF` | `0x000..0x7FF` | `text0` (`2048 B`) | `crt0` + `eth_10baset` + `main_c0` + `poll_i2c`/`i2c_q`/`i2c_wr` (`2022 B`) |
+| `0x0040..0x024F` | `0x800..0xA0F` | `data` (`528 B`) | `eth_frm[428]` (`ETH_BUF_SZ=416`) at `0x0040` + `13 B` `.bss` + `86 B` stack (`CRT_STACK_TOP=0x024F`) |
+| `0x0A10..0x0FFF` | `0xA10..0xFFF` | `text1` (`1520 B`) | HTTP/HTML/JSON formatting, query parser, remaining I2C/PWM helpers (`1468 B`) |
+
+### Shared 2 KiB SRAM Memory Map (`ARCH=alpha`, `0x0040..0x083F`)
 
 Core 0 compiles with zero `.data` and zero `.bss` so `eth_frm` is pinned at `0x0040` (`ETH_BUF = 0x0048`). Scalar IPC registers sit at `0x0400` in [`firmware/ipc.h`](firmware/ipc.h):
 
@@ -51,18 +64,22 @@ Core 0 compiles with zero `.data` and zero `.bss` so `eth_frm` is pinned at `0x0
 
 ```text
 examples/04_eth_webserver/
-├── Makefile                 Dual-core SDK build (USE_ETH_10BASET=1, ETH_BUF_SZ=768, ETH_NLP_OCR=7500)
+├── Makefile                 Builds single-core ARCH=alpha-lite (default) or dual-core ARCH=alpha
 ├── firmware/
+│   ├── alpha_lite.ld        Split-code unified 4 KB linker script (text0 / data / text1)
 │   ├── ipc.h                Shared SRAM map (`ETH_BUF=0x0048`, scalar IPC at `0x0400`) + net defaults
-│   ├── main_c0.c            Core 0: 10BASE-T MAC, ARP, ICMP Echo, stateless single-segment TCP:80
-│   └── main_c1.c            Core 1: HTTP/1.0 HTML/JSON server, query parser, LM75 I2C, PWM0..2, GPIO
+│   ├── main_c0.c            10BASE-T MAC, ARP, ICMP Echo, stateless single-segment TCP:80
+│   └── main_c1.c            HTTP/1.0 HTML/JSON server, query parser, LM75 I2C, PWM0..2, GPIO
 ├── sim/
-│   └── tb_eth_webserver.v   Dual-core pin-level 60 MHz testbench (10BASE-T + open-drain LM75 + PWM monitor)
+│   └── tb_eth_webserver.v   Pin-level 60 MHz testbench (10BASE-T + open-drain LM75 + PWM monitor)
 └── host/
     └── web_cli.py           Pure-stdlib HTTP JSON CLI (`status`, `set`, `watch`)
 ```
 
 Measured production memory footprint (`avr-gcc -mmcu=attiny40 -Os`, `ETH_NLP_OCR=7500`):
+
+- **`ARCH=alpha-lite` (single core, unified 4 KB SRAM):** `.text0 + .rodata0` = `2022 / 2048 B`, `.text1 + .rodata1` = `1468 / 1520 B`, `.noinit + .bss` = `441 B` (`_end = 0x01F9`, `86 B` stack headroom below `0x024F`), combined image **`4044 / 4096 B`**.
+- **`ARCH=alpha` (dual core):**
 
 | Image | Program (`avr-size` / `.bin`) | `.data` | `.bss` | `.noinit` | Code Limit |
 |---|---:|---:|---:|---:|---:|
@@ -76,10 +93,12 @@ Measured production memory footprint (`avr-gcc -mmcu=attiny40 -Os`, `ETH_NLP_OCR
 ### Build Firmware
 
 ```sh
+# Single-core alpha-lite (default -> build/ETH60/core0.hex at 0x4000)
 make -C examples/04_eth_webserver clean hex
-```
 
-Produces `build/ETH60/core0.hex` (for `0x4000`) and `build/ETH60/core1.hex` (for `0x4800`), verifying `eth_frm` links at `0x00800040` and both binaries fit strictly under `2048` bytes.
+# Dual-core alpha (build/ETH60/core0.hex + core1.hex)
+make -C examples/04_eth_webserver clean hex ARCH=alpha
+```
 
 ### Run Pin-Level RTL Simulation
 
@@ -87,7 +106,7 @@ Produces `build/ETH60/core0.hex` (for `0x4000`) and `build/ETH60/core1.hex` (for
 make -C examples/04_eth_webserver sim
 ```
 
-Builds a simulation-tuned image (`ETH_NLP_OCR=25` for 53.3 µs NLP intervals) and runs `tb_eth_webserver.v`, verifying:
+Builds a simulation-tuned image (`ETH_NLP_OCR=25` for 53.3 µs NLP intervals) and runs `tb_eth_webserver.v` (verified `ETH_WEBSERVER SIM PASS` on `alpha-lite` with `CLKCDIV=1` 30 MHz core / 60 MHz peripherals), verifying:
 1. Periodic ~100 ns 10BASE-T Normal Link Pulses (`uio[0]`).
 2. Broadcast ARP request & 60 B ARP reply (`02:C0:FF:EE:00:04` / `192.168.4.2`).
 3. ICMP Echo Ping request & reply checksums.

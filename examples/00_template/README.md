@@ -12,8 +12,8 @@ Minimal starting template for a Changeling-alpha firmware application with **`mb
 ## Start a New Project
 
 ```sh
-cp -r examples/00_template examples/07_my_app
-cd examples/07_my_app
+cp -r examples/00_template examples/08_my_app
+cd examples/08_my_app
 ```
 
 ## Build & Simulate
@@ -51,4 +51,4 @@ Changeling OK
 #1 rx=0x41 (65)
 ```
 
-To add a second core (`Core 1`), add a `CORE=1` build target using `sdk/mk/changeling.mk` (see [`examples/02_usb_uart/`](../02_usb_uart/README.md)) or attach Line Cell peripherals via `sdk/include/changeling_lc.h`.
+Builds for `ARCH=alpha-lite` by default (single core, unified 4 KB SRAM); pass `ARCH=alpha` for dual-core `rdual` (where you can add a `CORE=1` target using `sdk/mk/changeling.mk`, as in [`examples/02_usb_uart/`](../02_usb_uart/README.md)) or attach Line Cell peripherals via `sdk/include/changeling_lc.h`.

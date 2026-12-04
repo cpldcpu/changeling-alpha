@@ -36,7 +36,7 @@ Connect directly at target logic voltage (mode 0, MSB first, `SCK <= f_sys / 8`,
 ## CLI Examples
 
 ```sh
-# Check Chip ID (0xCA 0x01) and status
+# Check Chip ID (0xCA 0x02 on alpha-lite, 0xCA 0x01 on alpha) and status
 python3 sdk/tools/chload.py --mode 1w --port /dev/ttyUSB0 id
 python3 sdk/tools/chload.py --mode spi --spi-dev 0,0 status
 
@@ -50,7 +50,7 @@ python3 sdk/tools/chload.py --mode 1w --port /dev/ttyUSB0 load examples/00_templ
 python3 sdk/tools/chload.py --mode 1w --port /dev/ttyUSB0 console
 python3 sdk/tools/chload.py --mode spi --spi-dev 0,0 console --send "hello"
 
-# Load dual-core application and lock out 1-wire afterwards (HOSTCTL.OWDIS=1)
+# Load dual-core application (ARCH=alpha) and lock out 1-wire afterwards (HOSTCTL.OWDIS=1)
 python3 sdk/tools/chload.py --mode spi load fw0.hex --core1 fw1.hex --lock-1w
 
 # Single mailbox exchange (0x0C) with running firmware
