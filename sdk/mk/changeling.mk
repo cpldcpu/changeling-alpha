@@ -43,13 +43,25 @@ SIM_DEFS       = -DCHANGELING_ALPHA_LITE
 # Default .data/.bss at 0x0040 maps to unified SRAM 0x800..0xFFF; keep code <= 2048 B unless .data is relocated.
 MAX_CODE_BYTES ?= 2048
 SRAM_MOD_NAME  = RM_IHPSG13_1P_1024x32_c2_bm_bist
-CORE_TOP_RTL   = $(SRC_DIR)/rsoc8/rtl/rsingle.v
+VARIANT_RTL    = \
+	$(SRC_DIR)/rsoc8/rtl/rsingle.v \
+	$(SRC_DIR)/rsoc8/rtl/rlcports_lite.v \
+	$(SRC_DIR)/rsoc8/rtl/revents_lite.v \
+	$(SRC_DIR)/rsoc8/rtl/rtimers_lite.v \
+	$(SRC_DIR)/rsoc8/rtl/rhost_lite.v \
+	$(SRC_DIR)/rsoc8/rtl/rpe_top_lite.v
 else
 ARCH_DEFS      = -DCHANGELING_ALPHA
 SIM_DEFS       = -DCHANGELING_ALPHA
 MAX_CODE_BYTES ?= 2048
 SRAM_MOD_NAME  = RM_IHPSG13_1P_1024x16_c2_bm_bist
-CORE_TOP_RTL   = $(SRC_DIR)/rsoc8/rtl/rdual.v
+VARIANT_RTL    = \
+	$(SRC_DIR)/rsoc8/rtl/rdual.v \
+	$(SRC_DIR)/rsoc8/rtl/rlcports.v \
+	$(SRC_DIR)/rsoc8/rtl/revents.v \
+	$(SRC_DIR)/rsoc8/rtl/rtimers.v \
+	$(SRC_DIR)/rsoc8/rtl/rhost.v \
+	$(SRC_DIR)/rsoc8/rtl/rpe_top.v
 endif
 
 ifeq ($(CORE),1)
@@ -100,14 +112,9 @@ RTL_SRCS = \
 	$(SRC_DIR)/sram_bb.v \
 	$(SRC_DIR)/rpe_clk_analog_bb.v \
 	$(SRC_DIR)/rsoc8/rtl/rcore8d.v \
-	$(CORE_TOP_RTL) \
 	$(SRC_DIR)/rsoc8/rtl/rlinecells.v \
-	$(SRC_DIR)/rsoc8/rtl/rlcports.v \
-	$(SRC_DIR)/rsoc8/rtl/revents.v \
-	$(SRC_DIR)/rsoc8/rtl/rtimers.v \
 	$(SRC_DIR)/rsoc8/rtl/rclock.v \
-	$(SRC_DIR)/rsoc8/rtl/rhost.v \
-	$(SRC_DIR)/rsoc8/rtl/rpe_top.v \
+	$(VARIANT_RTL) \
 	$(TEST_DIR)/sram_model/$(SRAM_MOD_NAME).v \
 	$(TEST_DIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
 	$(TEST_DIR)/rpe_clk_analog_model.v

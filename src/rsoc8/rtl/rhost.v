@@ -9,15 +9,15 @@
 // Commands (SPI and 1-wire UART on uio[7]):
 //   0x02 write    AH AL [LEN] data...    SPI: address increments; 1W: LEN = count - 1 (1..256 B)
 //   0x03 read     AH AL [LEN/xx] -> data...  SPI: bursts until CS_N=1; 1W: LEN = count - 1 (1..256 B)
-//   0x04 control  byte: bit 7 core reset, bit 0 halt request
+//   0x04 control  byte: bit 7 core reset, bit 4 selected core, bits 1:0 halt requests
 //   0x05 status   -> S0 S1 PCH PCL
-//   0x06 inject   IH IL                  instruction for the core, which then returns to its position
+//   0x06 inject   IH IL                  instruction for the selected core, which then returns to its position
 //   0x07 mailbox write  byte
 //   0x08 mailbox read   -> status, byte
 //   0x09 execute  IH IL                  like inject, without the return (jumps)
-//   0x0A step                            the core executes one instruction
+//   0x0A step                            the selected core executes one instruction
 //   0x0C mailbox xchg   byte -> status, byte
-//   0x9F chip id        -> 0xCA 0x02 (alpha-lite)
+//   0x9F chip id        -> 0xCA 0x01
 //
 // 1-Wire Auto-Baud framing (active while CS_N == 1):
 //   BREAK (>= 256 sys clks low, or framing error) -> release high -> host sends 0x55 (8N1) to set baud -> commands
@@ -34,23 +34,26 @@ module rhost (
     input            ow_in,          // 1-wire host link input (uio_in[7])
     output reg       ow_oe,          // 1-wire open-drain pull-down enable on uio[7]
 
-    // host access port of rsingle
+    // host access port of rdual
     output reg       h_acc,
     output reg       h_we,
+    output           h_core,
     output reg [15:0] h_addr,
     output reg [7:0] h_wdata,
     input      [7:0] h_rdata,
     input            h_quiet,
     output reg [1:0] inj_cmd,
+    output           inj_core,
     output reg [15:0] inj_word,
     input            inj_busy,
     input            inj_fail,       // the core could not advance; the injection was ended
 
-    output reg       rst_core_n,     // reset of the core and the peripherals
-    output           halt_req,
-    output reg       brk_clr,
-    input            brk_flag, core_en, core_wait,
-    input     [10:0] pc,
+    output reg       rst_core_n,     // reset of the cores and the peripherals
+    output     [1:0] halt_req,
+    output reg [1:0] brk_clr,
+    input      [1:0] brk_flag, core_en, core_wait,
+    input     [10:0] pc0,
+    input      [9:0] pc1,
 
     // register bus (mailbox & HOSTCTL)
     input      [8:0] io_addr,
@@ -104,17 +107,20 @@ module rhost (
     assign miso = tx[7];
 
     // ---------------------------------------------------------------- control and status
-    reg       c_rst, c_halt, err, rd_pend, rd_ref, mb_rxf, mb_txe, take, take_n;
+    reg       c_rst, c_core, err, rd_pend, rd_ref, mb_rxf, mb_txe, take, take_n;
+    reg [1:0] c_halt;
     reg [7:0] mb_rx, mb_tx;
     assign halt_req = c_halt;
+    assign h_core   = c_core;
+    assign inj_core = c_core;
     assign mbx      = mb_rxf;
     wire       acc_ok  = c_rst | h_quiet;
     wire       is_reg  = ~h_addr[14] & ((&h_addr[13:8]) | (h_addr[13:6] == 8'h00));
-    wire       halted  = c_halt | brk_flag;
-    wire       core_ok = halted & core_en & ~core_wait & ~c_rst & ~inj_busy;
-    wire [7:0] st0 = {acc_ok, inj_busy, 1'b0, brk_flag, 3'b000, halted};
-    wire [7:0] st1 = {err, c_rst, 1'b0, core_wait, 3'b000, core_en};
-    wire [10:0] pcs = pc;
+    wire [1:0] halted  = c_halt | brk_flag;
+    wire       core_ok = halted[c_core] & core_en[c_core] & ~core_wait[c_core] & ~c_rst & ~inj_busy;
+    wire [7:0] st0 = {acc_ok, inj_busy, brk_flag, 2'b00, halted};
+    wire [7:0] st1 = {err, c_rst, core_wait, 1'b0, c_core, core_en};
+    wire [10:0] pcs = c_core ? {1'b0, pc1} : pc0;
     wire [15:0] h_addr_inc = h_addr + 16'd1;
     wire [2:0]  done_slot  = sel ? 3'd7 : 3'd0;
     wire a_st = (io_addr == 9'h00C), a_da = (io_addr == 9'h00D), a_hc = (io_addr == 9'h15A);
@@ -228,14 +234,14 @@ module rhost (
             ow_dis <= 1'b0; spi_dis <= 1'b0;
             rx <= 8'd0; tx <= 8'd0; tx_next <= 8'd0; bitn <= 3'd0; slot <= 3'd0;
             cmd <= 4'd0; ow_rem <= 8'd0; ow_tx_start <= 1'b0;
-            c_rst <= 1'b1; c_halt <= 1'b0; err <= 1'b0; rd_pend <= 1'b0; rd_ref <= 1'b0;
+            c_rst <= 1'b1; c_core <= 1'b0; c_halt <= 2'b00; err <= 1'b0; rd_pend <= 1'b0; rd_ref <= 1'b0;
             mb_rxf <= 1'b0; mb_txe <= 1'b1; take <= 1'b0; take_n <= 1'b0; mb_rx <= 8'd0; mb_tx <= 8'd0;
             h_acc <= 1'b0; h_we <= 1'b0; h_addr <= 16'd0; h_wdata <= 8'd0; inj_cmd <= 2'd0; inj_word <= 16'd0;
-            rst_core_n <= 1'b0; brk_clr <= 1'b0;
+            rst_core_n <= 1'b0; brk_clr <= 2'b00;
         end else begin
             s_ck <= {s_ck[1:0], sck}; s_cs <= {s_cs[1:0], cs_n}; s_di <= {s_di[0], mosi};
             sel_d <= sel; rst_core_n <= ~c_rst; ow_tx_start <= 1'b0;
-            h_acc <= 1'b0; inj_cmd <= 2'd0; brk_clr <= 1'b0; rd_ref <= 1'b0;
+            h_acc <= 1'b0; inj_cmd <= 2'd0; brk_clr <= 2'b00; rd_ref <= 1'b0;
             if (inj_fail) err <= 1'b1;
             rd_pend <= h_acc & ~h_we;
 
@@ -309,8 +315,8 @@ module rhost (
                         end
                     end
                     4'h4: if (slot == 3'd1) begin
-                        c_rst <= rxb[7]; c_halt <= rxb[0];
-                        brk_clr <= c_halt & ~rxb[0]; slot <= done_slot;
+                        c_rst <= rxb[7]; c_core <= rxb[4]; c_halt <= rxb[1:0];
+                        brk_clr <= c_halt & ~rxb[1:0]; slot <= done_slot;
                     end
                     4'h5: case (slot)
                         3'd1: begin tx_next <= st0; slot <= 3'd2; end
@@ -345,7 +351,7 @@ module rhost (
                     end
                     4'hF: case (slot)
                         3'd1: begin tx_next <= 8'hCA; slot <= 3'd2; end
-                        3'd2: begin tx_next <= 8'h02; slot <= done_slot; end
+                        3'd2: begin tx_next <= 8'h01; slot <= done_slot; end
                         default: ;
                     endcase
                     default: ;
@@ -364,7 +370,7 @@ module rhost (
 endmodule
 
 // ------------------------------------------------------------------ program protection (rule M4)
-// Registers: 0x158 PMCR  LOCK - - - - - - PWE   0x159 PMLIM   (both protected)
+// Registers: 0x158 PMCR  LOCK - - - - - XWE PWE   0x159 PMLIM   (both protected)
 module rprot (
     input            clk,
     input            rst_n,
@@ -375,28 +381,28 @@ module rprot (
     output reg [7:0] io_rdata,
     input            io_unlock,
     output           io_prot,
-    input     [10:0] pm_addr,
-    input            pm_we,
-    input            pm_host,
-    output           pm_we_ok
+    input      [9:0] cm0_addr, cm1_addr,
+    input            cm0_we, cm1_we, cm0_wother, cm1_wother, cm_host,
+    output           cm0_we_ok, cm1_we_ok        // write enables to the macros
 );
-    reg       lock, pwe;
+    reg       lock, xwe, pwe;
     reg [7:0] lim;
     wire a_c = (io_addr == 9'h158), a_l = (io_addr == 9'h159);
     assign io_prot = a_c | a_l;
     wire ok = io_unlock | io_host;
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin lock <= 1'b0; pwe <= 1'b0; lim <= 8'd0; end
+        if (!rst_n) begin lock <= 1'b0; xwe <= 1'b0; pwe <= 1'b0; lim <= 8'd0; end
         else begin
-            if (io_we & a_c & ok) begin lock <= lock | io_wdata[7]; pwe <= io_wdata[0]; end
+            if (io_we & a_c & ok) begin lock <= lock | io_wdata[7]; xwe <= io_wdata[1]; pwe <= io_wdata[0]; end
             if (io_we & a_l & ok) lim <= io_wdata;
         end
     end
     always @* begin
         io_rdata = 8'h00;
-        if (a_c) io_rdata = {lock, 6'd0, pwe};
+        if (a_c) io_rdata = {lock, 5'd0, xwe, pwe};
         if (a_l) io_rdata = lim;
     end
-    wire in_lim = (pm_addr[10:3] >= lim);
-    assign pm_we_ok = pm_we & (pm_host | (~lock & in_lim & pwe));
+    wire in0 = (cm0_addr[9:2] >= lim), in1 = (cm1_addr[9:2] >= lim);
+    assign cm0_we_ok = cm0_we & (cm_host | (~lock & in0 & (cm0_wother ? xwe : pwe)));
+    assign cm1_we_ok = cm1_we & (cm_host | (~lock & in1 & (cm1_wother ? xwe : pwe)));
 endmodule

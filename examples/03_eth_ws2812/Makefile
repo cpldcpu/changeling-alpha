@@ -64,7 +64,7 @@ SIM_BIN   = $(SIM_BUILD)/tb_eth_ws2812.vvp
 
 $(SIM_BIN): $(SIM_DIR)/tb_eth_ws2812.v $(RTL_SRCS)
 	mkdir -p $(SIM_BUILD)
-	$(IVERILOG) -g2005 -DFUNCTIONAL -DSIM -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_eth_ws2812.v
+	$(IVERILOG) -g2005 -DFUNCTIONAL -DSIM $(SIM_DEFS) -I$(SRC_DIR) -o $@ $(RTL_SRCS) $(SIM_DIR)/tb_eth_ws2812.v
 
 sim: $(SIM_BIN)
 	$(MAKE) BUILD_DIR=$(SIM_BUILD) ETH_NLP_OCR=$(SIM_NLP_OCR) $(SIM_BUILD)/core0.hex $(SIM_BUILD)/core1.hex
