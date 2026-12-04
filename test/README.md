@@ -4,11 +4,13 @@ This directory contains all verification suites, pin-level cocotb tests, standal
 
 ## 1. Tiny Tapeout pin-level cocotb tests
 
-Runs `tb.v` (`tt_um_cpldcpu_changeling_alpha` with `sram_model/` and `rpe_clk_analog_model.v`) driven by `test.py` (`test_load_and_uart_echo` loading `fw/uart_echo_lite.hex`, `test_unified_sram_cdiv2`, `test_rlc_lite_ws2812`, `test_internal_osc_and_relax`, and `test_crc16_and_pwm`):
+Runs `tb.v` (`tt_um_cpldcpu_changeling_alpha` with `sram_model/` and `rpe_clk_analog_model.v`) driven by `test.py` (auto-detecting `alpha` vs `alpha-lite` via the `0x9F` chip ID command across all 5 pin-level tests):
 
 ```sh
 cd test
-make -B                # RTL simulation
+make -B                       # RTL simulation (auto-detects variant from info.yaml)
+make -B VARIANT=alpha         # explicitly test full dual-core alpha
+make -B VARIANT=alpha-lite    # explicitly test single-core alpha-lite
 make -B GATES=yes PDK_ROOT=~/.ciel/ciel/ihp-sg13/versions/e73adb4045731ddec21634146d536380057f6a26
 ```
 
@@ -19,10 +21,12 @@ View waveforms with `gtkwave tb.fst tb.gtkw` or `surfer tb.fst`. Note that `GATE
 Needs `iverilog`, `python3`, `gcc-avr` (`mmcu=attiny40`), and `avr-libc`:
 
 ```sh
-sh test/tests/ci.sh                # CI regression (linecells, dual, models, fw) compared against tests/expected/
-sh test/tests/run_fw.sh            # whole-chip firmware, host link, timer model, clocking & sync (~15 min)
-sh test/tests/run_models.sh        # events, dual, clkctl, prot, host RTL vs Python models in model/ (100 seeds)
-sh test/tests/run_uart.sh          # UART echo, parity, mailbox & WS2812 bridges against protocol models
+sh test/tests/ci.sh [alpha|alpha-lite|all]   # CI regression compared against tests/expected/<variant>/
+sh test/tests/run_fw.sh                      # full alpha firmware regression (~15 min)
+sh test/tests/run_fw_lite.sh                 # alpha-lite firmware regression
+sh test/tests/run_models.sh                  # full alpha block RTL vs Python models (100 seeds)
+sh test/tests/run_models_lite.sh             # alpha-lite block RTL vs Python models (100 seeds)
+sh test/tests/run_uart.sh                    # UART echo, parity, mailbox & WS2812 bridges against protocol models
 sh test/tests/spii2c.sh            # SPI master/slave, I2C master/slave, multi-master arbitration, RTL faults
 sh test/tests/run_eth.sh           # 10BASE-T ARP/ping endpoint & tolerance sweeps
 sh test/tests/run_waitirq.sh       # interrupt during wait sweep across core dividers and arbitration modes

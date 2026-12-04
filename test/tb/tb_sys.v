@@ -25,21 +25,13 @@ module tb_sys;
                            .ena(1'b1), .clk(clk_x), .rst_n(rst_x));
     // signals inside the device that the testbench observes
     wire clk = top.u.clk, rst_n = top.u.rst_sys_n, rst_c = top.u.rst_c;
-    wire [8:0] io_addr = top.u.io_addr; wire io_we = top.u.io_we, io_core = 1'b0, io_host = top.u.io_host;
+    wire [8:0] io_addr = top.u.io_addr; wire io_we = top.u.io_we, io_core = top.u.io_core, io_host = top.u.io_host;
     wire [7:0] io_wdata = top.u.io_wdata;
-    wire [10:0] pc0 = top.u.pc;
-    wire core_en = top.u.core_en, core_wait = top.u.core_wait, brk_flag = top.u.brk_flag;
-    `define MEM32 top.u.m_mem.u_mem.i_SRAM_1P_behavioral_bm_bist.memory
-    `define RAMW  top.u.m_mem.u_mem.i_SRAM_1P_behavioral_bm_bist.memory
-    function [15:0] get_code_word(input integer idx);
-        get_code_word = idx[0] ? `MEM32[idx >> 1][31:16] : `MEM32[idx >> 1][15:0];
-    endfunction
-    task set_code_word(input integer idx, input [15:0] w);
-        begin
-            if (idx[0]) `MEM32[idx >> 1][31:16] = w;
-            else        `MEM32[idx >> 1][15:0]  = w;
-        end
-    endtask
+    wire [10:0] pc0 = top.u.pc0; wire [9:0] pc1 = top.u.pc1;
+    wire [1:0] core_en = top.u.core_en, core_wait = top.u.core_wait, brk_flag = top.u.brk_flag;
+    `define ROM0 top.u.m_code0.u_mem.i_SRAM_1P_behavioral_bm_bist.memory
+    `define ROM1 top.u.m_code1.u_mem.i_SRAM_1P_behavioral_bm_bist.memory
+    `define RAMW top.u.m_data.u_mem.i_SRAM_1P_behavioral_bm_bist.memory
     reg [15:0] romx [0:2047];
     integer cdiv = 1;
 
@@ -83,9 +75,7 @@ module tb_sys;
     `include "tb/i2c_master_model.v"
 `include "tb/ws2812_model.v"
 `include "tb/uart_model.v"
-`ifdef WITH_STRESS
 `include "tb/stress.v"
-`endif
     initial begin #0.5; if ($value$plusargs("urx=%d", URX)) ; if ($value$plusargs("utx=%d", UTX)) ; if ($value$plusargs("wpin=%d", WPIN)) ; end
     `include "tb/eth_model.v"
     always @(posedge clk) if (io_we && io_addr == 9'h01E && io_wdata == 8'hB5) n_busrst = n_busrst + 1;
@@ -96,15 +86,17 @@ module tb_sys;
     always @(posedge clk) if (wv_f != 0) begin
         if (io_we && io_addr == 9'h019) begin
             wv_on = (io_wdata != 0); wv_c = 0;
-            if (wv_on) begin
+            if (wv_on) begin                                  // configuration of the four cells, as comment lines
                 $fdisplay(wv_f, "# R0 %02x %02x 00 %02x %02x %02x %02x 00 %02x 00 %02x %02x %02x %02x %02x", top.u.ports.r0.r_ctrl, top.u.ports.r0.r_pin, top.u.ports.r0.r_clk, top.u.ports.r0.r_tim, top.u.ports.r0.r_a, top.u.ports.r0.r_b, top.u.ports.r0.r_dec, top.u.ports.r0.r_sh, top.u.ports.r0.r_match, top.u.ports.r0.r_run, top.u.ports.r0.r_evm, top.u.ports.r0.r_cs);
+                $fdisplay(wv_f, "# R1 %02x %02x 00 %02x %02x %02x %02x 00 %02x 00 %02x %02x %02x %02x %02x", top.u.ports.r1.r_ctrl, top.u.ports.r1.r_pin, top.u.ports.r1.r_clk, top.u.ports.r1.r_tim, top.u.ports.r1.r_a, top.u.ports.r1.r_b, top.u.ports.r1.r_dec, top.u.ports.r1.r_sh, top.u.ports.r1.r_match, top.u.ports.r1.r_run, top.u.ports.r1.r_evm, top.u.ports.r1.r_cs);
                 $fdisplay(wv_f, "# T0 %02x %02x %02x %02x %02x %02x %02x %02x 00 %02x %02x 00 %02x %02x %02x", top.u.ports.t0.r_ctrl, top.u.ports.t0.r_pin, top.u.ports.t0.r_out, top.u.ports.t0.r_clk, top.u.ports.t0.r_tim, top.u.ports.t0.r_a, top.u.ports.t0.r_b, top.u.ports.t0.r_c, top.u.ports.t0.r_enc, top.u.ports.t0.r_sh, top.u.ports.t0.r_run, top.u.ports.t0.r_evm, top.u.ports.t0.r_cs);
             end
         end
         if (wv_on) begin
-            $fdisplay(wv_f, "%0d %02x %b %b %b %02x %02x %b %b", wv_c, uio_in,
+            $fdisplay(wv_f, "%0d %02x %b %b %b %02x %02x %b %b %b %02x %02x %b %b %b %b", wv_c, uio_in,
                 top.u.ports.r0.dbg_acc, top.u.ports.r0.dbg_smp, top.u.ports.r0.run, top.u.ports.rstat0, top.u.ports.tstat0,
-                top.u.ports.t0.data_we, top.u.ports.r0.data_re);
+                top.u.ports.r1.dbg_acc, top.u.ports.r1.dbg_smp, top.u.ports.r1.run, top.u.ports.rstat1, top.u.ports.tstat1,
+                top.u.ports.t0.data_we, top.u.ports.r0.data_re, top.u.ports.t1.data_we, top.u.ports.r1.data_re);
             wv_c = wv_c + 1;
         end
     end
@@ -134,18 +126,23 @@ module tb_sys;
             spislv_final; spimst_final; i2cs_final; i2cm_final;
             $display("EXIT %0d (core %0d) cycles %0d", io_wdata, io_core, cyc); $finish;
         end
-        if (cyc > maxcyc) begin $display("TIMEOUT pc0=%03x en=%b wait=%b brk=%b", pc0, core_en, core_wait, brk_flag); $finish; end
+        if (cyc > maxcyc) begin $display("TIMEOUT pc0=%03x pc1=%03x en=%b wait=%b brk=%b", pc0, pc1, core_en, core_wait, brk_flag); $finish; end
     end
 
-    // +wlog: log of event flags, waits, instruction starts and interrupt acknowledges
-    reg wlog = 0; reg [15:0] wl_f0; reg wl_w;
-    initial begin if ($test$plusargs("wlog")) wlog = 1; wl_f0 = 0; wl_w = 0; end
+    // +wlog: log of event flags, waits, instruction starts and interrupt acknowledges (arbitration tests, WL lines)
+    //   WL cyc FLAGS f0 f1      the event flags as core 0 and core 1 see them changed
+    //   WL cyc WAIT bb          core_wait changed
+    //   WL cyc S c pc take irq  core c starts an instruction at word address pc; take = interrupt entry; irq = request pending
+    //   WL cyc W c addr data    core c writes the register bus (only addresses 0x1A..0x1C: markers of the firmware)
+    reg wlog = 0; reg [15:0] wl_f0, wl_f1; reg [1:0] wl_w;
+    initial begin if ($test$plusargs("wlog")) wlog = 1; wl_f0 = 0; wl_f1 = 0; wl_w = 0; end
     always @(posedge clk) if (wlog && rst_c) begin
-        if (top.u.evt !== wl_f0) $display("WL %0d FLAGS %04x", cyc, top.u.evt);
-        wl_f0 <= top.u.evt;
+        if (top.u.evt[15:0] !== wl_f0 || top.u.evt[31:16] !== wl_f1) $display("WL %0d FLAGS %04x %04x", cyc, top.u.evt[15:0], top.u.evt[31:16]);
+        wl_f0 <= top.u.evt[15:0]; wl_f1 <= top.u.evt[31:16];
         if (core_wait !== wl_w) $display("WL %0d WAIT %b", cyc, core_wait);
         wl_w <= core_wait;
-        if (top.u.core_cen && top.u.cores.core0.state == 0) $display("WL %0d S 0 %03x %b %b", cyc, top.u.cores.core0.pc - 11'd1, top.u.cores.core0.irq_take, |top.u.cores.core0.irq);
+        if (top.u.core_cen[0] && top.u.cores.core0.state == 0) $display("WL %0d S 0 %03x %b %b", cyc, top.u.cores.core0.pc - 11'd1, top.u.cores.core0.irq_take, |top.u.cores.core0.irq);
+        if (top.u.core_cen[1] && top.u.cores.core1.state == 0) $display("WL %0d S 1 %03x %b %b", cyc, top.u.cores.core1.pc - 10'd1, top.u.cores.core1.irq_take, |top.u.cores.core1.irq);
         if (io_we && !io_host && io_addr >= 9'h01A && io_addr <= 9'h01C) $display("WL %0d W %0d %02x %02x", cyc, io_core, io_addr, io_wdata);
     end
 
@@ -220,7 +217,7 @@ module tb_sys;
     task host_test; begin
         #30000;
         // ---- running: status, access refused, mailbox
-        h_status; hchk(hs0[0] == 1'b0 && hs1[0] == 1'b1 && hs0[7] == 0 && hs1[7] == 0, "status while running");
+        h_status; hchk(hs0[1:0] == 2'b00 && hs1[1:0] == 2'b01 && hs0[7] == 0 && hs1[7] == 0, "status while running");
         h_rd(16'h0700); hchk(hv == 0, "read refused while the core runs");
         h_status; hchk(hs1[7] == 1, "error bit after a refused access");
         h_status; hchk(hs1[7] == 0, "error bit cleared by the status command");
@@ -232,13 +229,13 @@ module tb_sys;
         h_ctrl(8'h01); h_status; hchk(hs0[0] && hs0[7], "halted, access allowed"); pcl = hpc;
         h_rd(16'h0700); c1 = {hv2, hv}; #20000; h_rd(16'h0700); c2 = {hv2, hv};
         hchk(c1 == c2 && c1 > 16'd20, "counter stands still while halted");
-        h_rd(16'h4000); hchk({hv2, hv} == get_code_word(0), "read of the code memory");
-        h_rd(16'h4000 + 2 * brk_adr); hchk({hv2, hv} == get_code_word(brk_adr), "read of the code memory at the function");
+        h_rd(16'h4000); hchk({hv2, hv} == `ROM0[0], "read of the code memory");
+        h_rd(16'h4000 + 2 * brk_adr); hchk({hv2, hv} == `ROM0[brk_adr], "read of the code memory at the function");
         h_wr(16'h0710, 8'h3C); h_rd(16'h0710); hchk(hv == 8'h3C, "write and read of the data memory");
         h_wr(16'h0002, 8'h96); #200; hchk(uio_out == 8'h96, "write to PORT by the host");
         h_rd(16'h0000); hchk(hv == 8'h96 && hv2 == 8'h96, "read of PINR; a register is read once per command");
         h_rd1(16'h3F21); hchk(hv == 8'h80, "read of OSCTRIM in the configuration page");
-        h_wr(16'h3F59, 8'h01); h_rd1(16'h3F59); hchk(hv == 8'h01, "protected register written by the host"); h_wr(16'h3F59, 8'h00);
+        h_wr(16'h3F51, 8'h01); h_rd1(16'h3F51); hchk(hv == 8'h01, "protected register written by the host"); h_wr(16'h3F51, 8'h02);
         h_status; hchk(hpc == pcl && hs1[7] == 0, "program counter unchanged by the accesses");
         // ---- single step
         pcs_seen = 0;
@@ -269,6 +266,11 @@ module tb_sys;
         h_status; hchk(hpc == brk_adr + 1, "program counter set back");
         h_ctrl(8'h00); #100; h_status; hchk(hs0[4] == 0 && hs0[0] == 0, "break flag cleared, core runs");
         #20000; h_ctrl(8'h01); h_rd(16'h0700); c2 = {hv2, hv}; hchk(c2 > c1 + 16'd3, "program continues after the break point");
+        // ---- core 1 selected
+        h_ctrl(8'h13); h_status; hchk(hs1[2] == 1 && hpc == 0 && hs0[1:0] == 2'b11, "status of core 1");
+        h_ins(8'h06, 16'h0000); h_status; hchk(hs1[7] == 1, "injection into a core that is not enabled is refused");
+        h_wr(16'h0022, 8'h05); h_rd1(16'h0022); hchk(hv == 8'h05, "interrupt enable mask of core 1 written and read");
+        h_ctrl(8'h01); h_rd1(16'h0022); hchk(hv == 8'h00, "the mask of core 0 is a different register");
         // ---- end: the firmware exits when the host writes the variable
         if (herrs == 0) $display("HOST PASS"); else $display("HOST errors %0d", herrs);
         h_wr(16'h0702, 8'hA5); h_ctrl(8'h00);
@@ -277,16 +279,16 @@ module tb_sys;
 
     reg [1023:0] f0, f1;
     initial begin
-        for (i = 0; i < 1024; i = i + 1) `MEM32[i] = 32'd0;
+        for (i = 0; i < 1024; i = i + 1) `RAMW[i] = 0;
+        for (i = 0; i < 1024; i = i + 1) begin `ROM0[i] = 0; `ROM1[i] = 0; end
         if ($value$plusargs("hex=%s", f0)) begin
             for (i = 0; i < 2048; i = i + 1) romx[i] = 0;
             $readmemh(f0, romx);
-            for (i = 0; i < 2048; i = i + 1) set_code_word(i, romx[i]);
+            for (i = 0; i < 1024; i = i + 1) begin `ROM0[i] = romx[i]; `ROM1[i] = romx[i + 1024]; end
         end else begin
             if (!$value$plusargs("hex0=%s", f0)) begin $display("no image"); $finish; end
-            for (i = 0; i < 1024; i = i + 1) romx[i] = 0;
-            $readmemh(f0, romx);
-            for (i = 0; i < 1024; i = i + 1) set_code_word(i, romx[i]);
+            $readmemh(f0, `ROM0);
+            if ($value$plusargs("hex1=%s", f1)) $readmemh(f1, `ROM1);
         end
         if ($value$plusargs("loop=%d", lp)) begin lp_from = lp / 10; lp_to = lp % 10; end
         if ($value$plusargs("maxcyc=%d", maxcyc)) ;
@@ -298,29 +300,30 @@ module tb_sys;
         if ($test$plusargs("strap")) in_pins[3] = 1;               // start from the oscillator
         if ($value$plusargs("brk=%d", brk_adr)) ;
         if ($test$plusargs("spiload")) spiload = 1;
-        for (i = 0; i < 1024; i = i + 1) begin img0[i] = get_code_word(i); img1[i] = 16'h0000; end
-        rom_save = get_code_word(brk_adr);
-        if (spiload) for (i = 0; i < 1024; i = i + 1) set_code_word(i, 16'hxxxx);
+        for (i = 0; i < 1024; i = i + 1) begin img0[i] = `ROM0[i]; img1[i] = `ROM1[i]; end
+        rom_save = `ROM0[brk_adr];
+        if (spiload) for (i = 0; i < 1024; i = i + 1) begin `ROM0[i] = 16'hxxxx; `ROM1[i] = 16'hxxxx; end
         repeat (3) @(posedge clk_x); #1 rst_x = 1;
         // the host: load the program if asked for, release the core reset, then the test sequence
         #200;
         if (spiload) begin
-            for (i = 0; i < 1024; i = i + 1) set_code_word(i, 16'h0000);
+            for (i = 0; i < 1024; i = i + 1) begin `ROM0[i] = 16'h0000; `ROM1[i] = 16'h0000; end
             h_load(0);
-            for (i = 0; i < 1024; i = i + 1) if (get_code_word(i) !== img0[i]) herrs = herrs + 1;
+            for (i = 0; i < 1024; i = i + 1) if (`ROM0[i] !== img0[i]) herrs = herrs + 1;
+            h_load(1);
+            for (i = 0; i < 1024; i = i + 1) if (`ROM1[i] !== img1[i]) herrs = herrs + 1;
             if (herrs != 0) $display("HOST load errors %0d", herrs); else $display("HOST load ok");
             // reads through the host link while the core reset is still set
             h_status; hchk(hs0[7] == 1'b1, "status in the core reset: access allowed");
             h_rd(16'h4000); hchk({hv2, hv} === img0[0], "read of code memory 0 in the core reset");
+            h_rd(16'h4802); hchk({hv2, hv} === img1[1], "read of code memory 1 in the core reset");
             if (herrs != 0) $display("HOST read in reset FAIL"); else $display("HOST read in reset ok");
         end
-        if (!$test$plusargs("cdivreset")) h_wr(16'h3F22, cdiv - 1);   // the host sets the core divider (+cdiv=n, default 1); +cdivreset: reset value
+        if (!$test$plusargs("cdivreset")) h_wr(16'h3F22, cdiv - 1);   // the host sets the core divider (+cdiv=n, default 1); +cdivreset: reset value, divider 2
         h_ctrl(8'h00);
         if (htest == 1) host_test;
         if ($test$plusargs("sensor")) sens_use = 1;                              // +sensor: I2C sensor model on pins 4 to 6
-`ifdef WITH_STRESS
         if ($test$plusargs("stress")) stress_test;                                 // +stress=n: two protocols at once (tb/stress.v)
-`endif
         if ($test$plusargs("uart")) uart_test;                                   // +uart: UART model and its scenarios (tb/uart_model.v)
         if ($test$plusargs("usbhost")) begin pulldn[0] = 1; usb_test; end      // +usbhost: USB host model on pins 0 and 1
     end

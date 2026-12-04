@@ -46,7 +46,8 @@
 | `src/report/` | [design & die-size estimation report](src/report/rpe_design_report.pdf) (LaTeX source and PDF) |
 | `sdk/` | shared hardware SDK: C/asm-safe headers (`include/`), freestanding `avrtiny` startup (`crt/`), protocol & `mbx_printf` drivers (`drivers/`), GNU Make rules (`mk/`), and SPI/1-wire programmer [`tools/chload.py`](sdk/tools/README.md). See [sdk/README.md](sdk/README.md) |
 | `examples/` | standalone numbered example applications (`00_template/` through `07_rgb_pwm/`: firmware, pin-level SPI & 1-wire simulations, host CLIs, Makefile). See [examples/README.md](examples/README.md) |
-| `src/tt_um_cpldcpu_changeling_alpha.v`, `src/sram_bb.v`, `src/rpe_clk_analog_bb.v`, `src/timing.sdc`, `src/config.json`, `src/pdn_cfg.tcl` | Tiny Tapeout top module, unified `1024×32` SRAM & analog clock blackboxes, flow configuration |
+| `src/tt_um_cpldcpu_changeling_alpha.v`, `src/sram_bb.v`, `src/rpe_clk_analog_bb.v`, `src/timing.sdc`, `src/config.json`, `src/pdn_cfg.tcl` | Tiny Tapeout top module, shared SRAM (`1024×32` & `1024×16`) & analog clock blackboxes, active flow configuration |
+| `variants/`, `scripts/select_variant.py` | Saved Tiny Tapeout configuration sets (`info.yaml`, `config.json`, `timing.sdc`, `info.md`) for `alpha-lite` and `alpha`, switched or checked via `python3 scripts/select_variant.py` |
 | `librelane_plugin_sram_pdn.py`, `odb_stripes.py` | power connection of the SRAM macro, from the Tiny Tapeout CMOS5L SRAM example |
 | `info.yaml`, `docs/` | Tiny Tapeout project data, [project page](docs/info.md), [Changeling-α datasheet](docs/changeling_alpha_datasheet.pdf), and [hardening notes](docs/hardening.md) |
 | `test/` | verification suites (`tests/`, `tb/`, `model/`, `blocks/`, `formal/`), cocotb tests through the pins (`test.py`), [verification report](test/report/rpe_verification.pdf) and [plan](test/report/verification_plan.md). See [test/README.md](test/README.md) |
@@ -56,8 +57,8 @@
 
 ## Status and known limitations
 
-- **Branch `alpha-lite` (`4×4` tiles, `ihp-sg13cmos5l`, 60 MHz):** Full RTL/firmware/formal/gate-level regressions and physical hardening (`gds`, `precheck`, `gl_test`, `viewer`, `test`, `regression`, `docs`) pass cleanly on CI and locally under LibreLane `3.1.0.dev8` + IHP PDK `e73adb40` (commit `5c7da0c`, Chip ID `0xCA 0x02`).
-- **`alpha-lite` vs full `alpha` (`integration` branch, `8×4` tiles):** `alpha-lite` trades the second core and full Pair 1 line cells for a `4×4` footprint: single `rcore8d` core + unified 4 KB `1024×32` SRAM, Pair 0 full line cells (`LC_R0`/`LC_T0`) + merged lightweight Pair 1 `rlc_lite` (UART TX/RX & WS2812 TX), 1-bit/step CRC-16 + fixed IEEE 802.3 Ethernet CRC-32, and unbuffered 3-channel PWM. Examples `00`–`02` and `04`–`07` build and simulate cleanly on `alpha-lite`; dual-core Art-Net `03_eth_ws2812` remains an `ARCH=alpha` (`integration`) target.
+- **Unified `main` branch (`alpha-lite` active at root, `4×4` tiles, `ihp-sg13cmos5l`, 60 MHz):** Both the single-core `alpha-lite` (`rsingle` + `*_lite.v`, Chip ID `0xCA 0x02`) and dual-core `alpha` (`rdual`, Chip ID `0xCA 0x01`) designs live together on `main`. Active Tiny Tapeout root configs target `alpha-lite` (`ttihp27a`), where full RTL/firmware/formal/gate-level regressions and physical hardening (`gds`, `precheck`, `gl_test`, `viewer`, `test`, `regression`, `docs`) pass cleanly under LibreLane `3.1.0.dev8` + IHP PDK `e73adb40`. Run `python3 scripts/select_variant.py alpha` (or `alpha-lite`) to switch the active Tiny Tapeout target files (`info.yaml`, `src/config.json`, `src/timing.sdc`, `docs/info.md`).
+- **`alpha-lite` vs full `alpha` (`8×4` tiles):** `alpha-lite` trades the second core and full Pair 1 line cells for a `4×4` footprint: single `rcore8d` core + unified 4 KB `1024×32` SRAM, Pair 0 full line cells (`LC_R0`/`LC_T0`) + merged lightweight Pair 1 `rlc_lite` (UART TX/RX & WS2812 TX), 1-bit/step CRC-16 + fixed IEEE 802.3 Ethernet CRC-32, and unbuffered 3-channel PWM. Examples `00`–`02` and `04`–`07` build and simulate on both `ARCH=alpha-lite` and `ARCH=alpha`; dual-core Art-Net `03_eth_ws2812` targets `ARCH=alpha`.
 
 ## Licence and credits
 

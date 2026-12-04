@@ -7,9 +7,9 @@ instantiates `rpe_chip`, and its own macro and clock set-up.
 
 | Path | Content |
 |---|---|
-| `rtl/` | `rcore8d.v` core, `rsingle.v` single core with unified 4 KB SRAM (`alpha-lite`), `rdual.v` two cores with arbiter and locks (`alpha`), `rlinecells.v` Pair 0 full line cells + `rlc_lite` lightweight cell, `rlcports.v` ports and pin multiplexer, `revents.v` event flags and wait, `rtimers.v` timer, unbuffered PWM, 1-bit/step CRC-16 + fixed Ethernet CRC-32 unit, `rclock.v` clocking, `rhost.v` host link and protection, `rpe_top.v` chip level `rpe_chip`, `rpe_osc_stub.v` placeholder of the oscillator |
+| `rtl/` | `rcore8d.v` core, `rsingle.v` single core with unified 4 KB SRAM (`alpha-lite`), `rdual.v` two cores with arbiter and locks (`alpha`), `rlinecells.v` (`rlc_rx`, `rlc_tx`, `rlc_lite`), shared `rclock.v` clocking, full `alpha` modules (`rlcports.v`, `revents.v`, `rtimers.v`, `rhost.v`, `rpe_top.v`) alongside `alpha-lite` counterparts (`rlcports_lite.v`, `revents_lite.v`, `rtimers_lite.v`, `rhost_lite.v`, `rpe_top_lite.v`), `rpe_osc_stub.v` placeholder |
 | `fw/` | compatibility header `rpe.h` (delegates to [`../../sdk/include/changeling.h`](../../sdk/include/changeling.h)), firmware of the tests, protocol libraries, build scripts `build*.sh`, `examples/` |
-| `syn/` | synthesis script for an area estimate with yosys |
+| `syn/` | synthesis scripts (`syn_top.ys` for full `alpha`, `syn_top_lite.ys` for `alpha-lite`) for area estimates with yosys |
 | `doc/` | LaTeX source of specification (`rpe_spec.tex`), shared figures/tables/generators (`figs/`, `ds_gen/`, `build_ds.py`) used by [`docs/changeling_alpha_datasheet.tex`](../../docs/changeling_alpha_datasheet.tex), `pdf/` built specification, `history/` records of the development |
 
 Generated files go to `test/build/` (not committed).
@@ -20,7 +20,7 @@ Needed: Icarus Verilog, Python 3, GCC for the core with its C library (`gcc-avr`
 Ubuntu; version 7.3.0 was used).
 
 ```
-sh test/tests/ci.sh                              # CI base regression against test/tests/expected/
+sh test/tests/ci.sh [alpha|alpha-lite|all]         # CI regression (auto-detects active variant if omitted)
 sh test/tests/run_fw.sh                          # base regression of the whole chip, about 15 minutes
 sh test/tests/run_models.sh                      # five blocks against their Python models
 sh test/tests/run_uart.sh                        # UART against the independent model
@@ -81,7 +81,7 @@ Changes made in this repository since specification draft 0.36:
 | `RELAXEN` (bit 7 of `CLKCTL`), input `clk_slow` with synchroniser, `REFSEL` = 3, debug signal 15; second enable and second clock output at the oscillator | `rtl/rclock.v`, `rtl/rpe_top.v`, `rtl/rpe_osc_stub.v` | relaxation oscillator of the macro `rpe_clk_analog` as a reference of the trim counter (specification draft 0.37) |
 | Status `inj_busy` and `h_quiet` from the new register `jbusy` and from `jreq`, not from `jst`; `jto` changes only in cycles with the core clock enable | `rtl/rdual.v` | findings of the formal check of the timing exception (`formal/README.md`). The status stays active one enabled cycle longer after an injection |
 | Dual-mode 1-wire auto-baud open-drain UART host link (`uio[7]`, `BREAK` + `0x55`), `0x9F` chip ID (`CA 01` on `alpha`, `CA 02` on `alpha-lite`), `0x0C` full-duplex mailbox exchange, `miso_oe` sharing `uo_out[0]` with `PORTC[0]`, and CCP-protected `HOSTCTL` (`0x3F5A`, `OWDIS`/`SPIDIS`) | `rtl/rhost.v`, `rtl/rpe_top.v` | 1-pin host link option alongside 4-pin SPI with `uo_out[0]` output reclamation and runtime interface lockout (specification draft 0.38) |
-| **`alpha-lite` `4×4` variant:** single core with unified 4 KB SRAM (`rsingle.v`), merged UART/WS2812 Pair 1 cell (`rlc_lite` at `0x3F60`), unbuffered 3-ch PWM, 1-bit/step CRC-16 + fixed IEEE 802.3 Ethernet CRC-32 (`CRCLEN[4]=1`), explicit `sg13cmos5l_or2_2` clock mux gate | `rtl/rsingle.v`, `rtl/rpe_top.v`, `rtl/rlinecells.v`, `rtl/rlcports.v`, `rtl/rtimers.v`, `rtl/rclock.v`, `rtl/rhost.v` | fits in `4×4` tiles at 60 MHz (`CLKCDIV=1` = 30 MHz core) with `1` `1024x32` SRAM macro, clean `Metal3` clock-tree routing, and hardware Ethernet CRC-32 support |
+| **`alpha-lite` `4×4` variant:** single core with unified 4 KB SRAM (`rsingle.v`), merged UART/WS2812 Pair 1 cell (`rlc_lite` at `0x3F60`), unbuffered 3-ch PWM, 1-bit/step CRC-16 + fixed IEEE 802.3 Ethernet CRC-32 (`CRCLEN[4]=1`), explicit `sg13cmos5l_or2_2` clock mux gate | `rtl/rsingle.v`, `rtl/*_lite.v`, `rtl/rlinecells.v`, `rtl/rclock.v` | fits in `4×4` tiles at 60 MHz (`CLKCDIV=1` = 30 MHz core) with `1` `1024x32` SRAM macro, clean `Metal3` clock-tree routing, and hardware Ethernet CRC-32 support; coexists alongside full `alpha` via [`variants/`](../../variants/) |
 
 Side effect of the change of the output register: the clock output and the debug signal, whose enables belong to the clocking
 block, are no longer forced low while the core reset is set.

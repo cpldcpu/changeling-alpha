@@ -77,7 +77,12 @@ int main(void)
     IFRH &= ~0x10;
     if (IFRH & 0xF0) EXIT(10);
 
+#ifdef CHANGELING_ALPHA_LITE
     /* rlc_lite reset status: TXE set, RXF clear */
     if (LT1STAT != LCS_TXE || LR1STAT != 0) EXIT(11);
+#else
+    /* a core that does not own pair 1 reads zero from its cells */
+    if (LT1STAT != 0 || LR1STAT != 0) EXIT(11);
+#endif
     EXIT(0);
 }

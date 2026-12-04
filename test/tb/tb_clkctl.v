@@ -6,7 +6,7 @@
 `timescale 1ns/1ps
 module tb_clkctl;
     reg clk = 0, rst_n = 0; always #5 clk = ~clk;
-    reg strap, re, we, unl, host, te, to, oo, rh, rp, rev, smp, acc, txs, ccen, hold; reg [8:0] addr; reg [7:0] wd;
+    reg strap, re, we, unl, host, te, to, oo, rh, rp, hold; reg [8:0] addr; reg [7:0] wd; reg [1:0] rev, smp, acc, txs, ccen;
     wire [7:0] rd, trim; wire prot, sel, osc_en, cke, ptick, trim_evt, cko_en, cko, dbg_en, dbg;
     rclk_ctl dut (.clk(clk), .rst_n(rst_n), .strap(strap), .io_addr(addr), .io_host(host), .io_re(re), .io_we(we), .io_wdata(wd),
         .io_rdata(rd), .io_unlock(unl), .io_prot(prot), .tgl_ext(te), .tgl_osc(to), .open_osc(oo), .sel(sel), .osc_en(osc_en),
@@ -25,8 +25,8 @@ module tb_clkctl;
         while ($fscanf(fi, "%h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h %h\n", a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8],
                        a[9], a[10], a[11], a[12], a[13], a[14], a[15], a[16], a[17]) == 18) begin
             strap = a[0][0]; addr = a[1][8:0]; re = a[2][0]; we = a[3][0]; wd = a[4][7:0]; unl = a[5][0]; host = a[6][0];
-            te = a[7][0]; to = a[8][0]; oo = a[9][0]; rh = a[10][0]; rp = a[11][0]; rev = a[12][0]; smp = a[13][0];
-            acc = a[14][0]; txs = a[15][0]; ccen = a[16][0]; hold = a[17][0];
+            te = a[7][0]; to = a[8][0]; oo = a[9][0]; rh = a[10][0]; rp = a[11][0]; rev = a[12][1:0]; smp = a[13][1:0];
+            acc = a[14][1:0]; txs = a[15][1:0]; ccen = a[16][1:0]; hold = a[17][0];
             #4 $fdisplay(fo, "%02x %b %b %b %02x %b %b %b %b %b %b %b", rd, prot, sel, osc_en, trim, cke, ptick, trim_evt, cko_en, cko, dbg_en, dbg);
             @(negedge clk);
         end
