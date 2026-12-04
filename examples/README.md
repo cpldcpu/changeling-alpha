@@ -16,6 +16,8 @@ Select the target architecture when building (`ARCH=alpha-lite` default on the `
 | [07_rgb_pwm/](07_rgb_pwm/README.md) | Interrupt-driven 3-channel RGB PWM rainbow with `sleep()` between Timer 0 & button interrupts | 30 MHz (`PWMC_PS(3)`) | 60 MHz (`PWMC_PS(4)`) | `PWM0..2` (`uo_out[5:7]`), 16-bit Timer 0 (`VEC_OCA` ISR), pin change (`VEC_PC` on `uio[0]`), `sleep()`, `PORTC` |
 | [08_usb_swd/](08_usb_swd/README.md) | USB 2.0 Full-Speed (12 Mbit/s) CMSIS-DAP v2 SWD probe (`VID 1209:C008`, OpenOCD / pyOCD) | 60 MHz (`CDIV=1`, 1 core) | 60 MHz (`EXT60`/`INT60`, 2 cores) | Pair 0 (USB FS `D+/D-`), GPIO / Pair 1 `LC_T1`/`LC_R1` (`SWCLK`/`SWDIO` + open-drain `nRESET`), Hardware CRC5/CRC16 |
 | [09_usb_jtag/](09_usb_jtag/README.md) | USB 2.0 Full-Speed (12 Mbit/s) DirtyJTAG v2 IEEE 1149.1 JTAG probe (`VID 1209:C009`) | 60 MHz (`CDIV=1`, 1 core) | 60 MHz (`EXT60`/`INT60`, 2 cores) | Pair 0 (USB FS `D+/D-`), GPIO / Pair 1 `LC_T1`/`LC_R1` (`TCK`/`TDI`/`TDO`/`TMS`/`nTRST`), Hardware CRC5/CRC16 |
+| [10_ps2_host/](10_ps2_host/README.md) | Basic open-drain PS/2 keyboard host (`0xEE` echo, `0xED` LEDs, Set-2 scan code decode) | 60 MHz (`CDIV=1`, 1 core) | 60 MHz (`CDIV=1`, Core 0) | `LC_R0` external clock + hardware odd parity (`LCK_CEN`, `LCX_PAR_ODD`), `REG_ODE` (`uio[0:1]`), `EV_DLY`, `MBDATA` |
+| [11_can_bus/](11_can_bus/README.md) | Basic 250 kbit/s CAN 2.0A node (5-bit hardware bit stuffing + CRC-15 echo/invert) | 60 MHz (`CDIV=1`, 1 core) | 60 MHz (`CDIV=1`, Core 0) | Pair 0 `LC_R0`/`LC_T0` (`LCR_LIM(5)` + `LCR_RMODE`, edge resync), Hardware CRC-15 (`0x4599`), `REG_ODE`, `EV_DLY`, `MBDATA` |
 
 ## Prerequisites
 

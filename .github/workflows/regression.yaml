@@ -42,7 +42,7 @@ jobs:
       - name: Build examples
         shell: bash
         run: |
-          apps="00_template 01_microwire 02_usb_uart 04_eth_webserver 05_usb_fs_bulk 06_osc_test 07_rgb_pwm 08_usb_swd 09_usb_jtag"
+          apps="00_template 01_microwire 02_usb_uart 04_eth_webserver 05_usb_fs_bulk 06_osc_test 07_rgb_pwm 08_usb_swd 09_usb_jtag 10_ps2_host 11_can_bus"
           if [ "${{ matrix.variant }}" = "alpha" ]; then
             apps="$apps 03_eth_ws2812"
           fi
