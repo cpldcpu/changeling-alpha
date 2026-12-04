@@ -7,6 +7,14 @@
 
 #include <eth_10baset.h>
 
+#ifndef ETH_NLP_NOPS
+#ifdef CHANGELING_ALPHA_LITE
+#define ETH_NLP_NOPS    1
+#else
+#define ETH_NLP_NOPS    4
+#endif
+#endif
+
         .section .noinit, "aw", @nobits
         .global eth_frm
 eth_frm:
@@ -47,6 +55,11 @@ eth_crc_feed:
         mov     r30, r24
         mov     r31, r25
 1:      ld      r20, Z+
+#ifdef CHANGELING_ALPHA_LITE
+2:      in      r21, CRCST
+        sbrc    r21, 5
+        rjmp    2b
+#endif
         out     CRCIN, r20
         subi    r22, 1
         sbci    r23, 0
@@ -109,11 +122,10 @@ eth_rx_frame:
         ldi     r27, hi8(REG_LC_T0 + LC_RUN)
         ldi     r20, LCR_IDLE
         st      X, r20
+        .rept   ETH_NLP_NOPS
         nop
-        nop
-        nop
-        nop
-        st      X, r17                  /* Clear LCR_IDLE (~6 cyc = 100 ns @ 60 MHz) */
+        .endr
+        st      X, r17                  /* Clear LCR_IDLE (~6 sys cyc = 100 ns) */
         ldi     r26, lo8(eth_frm + 8)
         ldi     r27, hi8(eth_frm + 8)
 #endif

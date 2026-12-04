@@ -6,6 +6,7 @@
 #   Core 0 -> Code Memory 0 (0x4000): 10BASE-T + NLP + ARP + ICMP + Art-Net RX
 #   Core 1 -> Code Memory 1 (0x4800): Hardware WS2812 800 kHz TX via LC_T1
 
+ARCH            ?= alpha
 ETH_NLP_OCR ?= 7500
 SIM_NLP_OCR ?= 25
 

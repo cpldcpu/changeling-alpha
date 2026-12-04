@@ -115,8 +115,10 @@ RTL_SRCS = \
 $(BUILD_DIR):
 	mkdir -p $@
 
+ifneq ($(CUSTOM_ELF_RULE),1)
 $(TARGET).elf: $(ALL_SRCS) | $(BUILD_DIR)
 	$(AVR_CC) $(CFLAGS) $(LDFLAGS) -o $@ $(ALL_SRCS)
+endif
 
 $(TARGET).bin: $(TARGET).elf
 	$(AVR_OBJCOPY) -O binary $< $@

@@ -158,7 +158,7 @@ module tb_eth_webserver;
     endtask
     task load_hex_at(input [15:0] base_addr, input [8*128-1:0] path, input integer core_id);
         integer fd, nwords, idx;
-        reg [15:0] mem [0:1023];
+        reg [15:0] mem [0:2047];
         reg [15:0] w;
         reg [7:0] d;
         begin
@@ -503,7 +503,9 @@ module tb_eth_webserver;
 
     initial begin
         if (!$value$plusargs("fw0=%s", fw0_path)) fw0_path = "build/sim/core0.hex";
+`ifndef CHANGELING_ALPHA_LITE
         if (!$value$plusargs("fw1=%s", fw1_path)) fw1_path = "build/sim/core1.hex";
+`endif
 
         ena          = 1'b1;
         rst_n        = 1'b0;
@@ -514,7 +516,9 @@ module tb_eth_webserver;
         #200; rst_n = 1'b1; #200;
 
         load_hex_at(16'h4000, fw0_path, 0);
+`ifndef CHANGELING_ALPHA_LITE
         load_hex_at(16'h4800, fw1_path, 1);
+`endif
 
         host_control(8'h01); #200;
         for (k = 0; k < 16; k = k + 1) host_inject(16'hE50A | ((k & 15) << 4));

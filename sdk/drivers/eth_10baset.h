@@ -57,10 +57,12 @@ static inline void eth_crc_reset(uint8_t ctl) {
 
 static inline void eth_init(void) {
     static const uint8_t cfg[] = {
-        /* IEEE 802.3 CRC-32 (0xEDB88320, residual 0xDEBB20E3) */
+        /* IEEE 802.3 CRC-32 (CRCLEN=31 enables fixed Ethernet CRC-32 on alpha-lite) */
         0x40u, 0x00u, 0x41u, 31u,
+#ifndef CHANGELING_ALPHA_LITE
         0x42u, 0x20u, 0x43u, 0x83u, 0x44u, 0xB8u, 0x45u, 0xEDu,
         0x4Au, 0xE3u, 0x4Bu, 0x20u, 0x4Cu, 0xBBu, 0x4Du, 0xDEu,
+#endif
         /* LC_T0: single-ended TD+ on ETH_TX_PIN (B=3, TWOPH, Manchester) */
         LC_T0 + LC_PIN,   LCP_OEM_ON,
         LC_T0 + LC_OUT,   (uint8_t)(LCO_OUTSEL(ETH_TX_PIN) | LCO_OUTEN),

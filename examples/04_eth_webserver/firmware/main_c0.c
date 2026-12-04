@@ -11,6 +11,15 @@
 #include <eth_10baset.h>
 #include "ipc.h"
 
+#ifdef CHANGELING_ALPHA_LITE
+extern void web_init(void);
+extern uint16_t web_handle_http(uint16_t req_off, uint16_t req_len);
+static uint16_t t_idle;
+#define TX_IDLE_TIME t_idle
+#else
+#define TX_IDLE_TIME IPC_T_IDLE
+#endif
+
 static const uint8_t mymac[6] = {
     ETH_MAC0, ETH_MAC1, ETH_MAC2, ETH_MAC3, ETH_MAC4, ETH_MAC5
 };
@@ -78,7 +87,7 @@ static void __attribute__((noinline)) pad_tx(uint16_t flen) {
         zero(ETH_BUF + flen, (uint8_t)(60u - flen));
         flen = 60u;
     }
-    eth_tx_frame(flen, IPC_T_IDLE);
+    eth_tx_frame(flen, TX_IDLE_TIME);
 }
 
 static void __attribute__((noinline)) handle_arp(void) {
@@ -129,12 +138,16 @@ static void __attribute__((noinline)) handle_tcp(uint16_t tot) {
         uint16_t inc = 1u;
         rflags = 0x10u;                     /* ACK */
         if (plen) {
+#ifdef CHANGELING_ALPHA_LITE
+            rlen = web_handle_http((uint16_t)(34u + tcp_hlen), plen);
+#else
             IPC_REQ_OFF   = (uint16_t)(34u + tcp_hlen);
             IPC_REQ_LEN   = plen;
             IPC_RESP_LEN  = 0u;
             IPC_REQ_READY = 1u;
             while (IPC_REQ_READY) {}
             rlen   = IPC_RESP_LEN;
+#endif
             rflags = 0x19u;                 /* FIN|PSH|ACK */
             inc    = plen;
         }
@@ -194,6 +207,10 @@ static void __attribute__((noinline)) handle_frame(uint16_t n) {
 }
 
 int main(void) {
+#ifdef CHANGELING_ALPHA_LITE
+    clk_use_ext(1, 0);                      /* 60.000 MHz periph, 30.000 MHz core (CLKCDIV=1) */
+    web_init();
+#else
     clk_use_ext(0, 0);                      /* 60.000 MHz core and peripheral clock */
     arb_set(ARB_CORE0);                     /* Deterministic bus priority for 10BASE-T RX */
     lc_set_owner(0);                        /* Core 0 owns Pair 0 (Pair 1 unused) */
@@ -202,6 +219,7 @@ int main(void) {
 
     core_start_all();
     while (IPC_C1_READY != 0xA5u) {}
+#endif
 
     eth_init();
 
@@ -209,7 +227,7 @@ int main(void) {
         uint16_t t;
         uint16_t n = eth_rx_poll(&t);
         if (n) {
-            IPC_T_IDLE = t;
+            TX_IDLE_TIME = t;
             handle_frame(n);
         }
     }
