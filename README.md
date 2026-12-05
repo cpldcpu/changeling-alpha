@@ -32,7 +32,7 @@
 
 | Document | Content |
 |---|---|
-| [Changeling-α datasheet](docs/changeling_alpha_datasheet.pdf) | user documentation: blocks, instruction set, registers, examples |
+| [Changeling-α datasheet](docs/changeling_alpha_datasheet.pdf), [Changeling-α-lite datasheet](docs/changeling_alpha_lite_datasheet.pdf) | user documentation of the two variants from one source: blocks, instruction set, registers, examples |
 | [Verification report](test/report/rpe_verification.pdf) | methods, results, location of every test |
 | [Architecture specification](src/rsoc8/doc/pdf/rpe_spec.pdf) | rules, design decisions, review history |
 | [Design & die-size report](src/report/rpe_design_report.pdf) | implementation summary, Yosys block area breakdown, Tiny Tapeout & standalone ASIC die estimates |
@@ -49,7 +49,7 @@
 | `src/tt_um_cpldcpu_changeling_alpha.v`, `src/sram_bb.v`, `src/rpe_clk_analog_bb.v`, `src/timing.sdc`, `src/config.json`, `src/pdn_cfg.tcl` | Tiny Tapeout top module, shared SRAM (`1024×32` & `1024×16`) & analog clock blackboxes, active flow configuration |
 | `variants/`, `scripts/select_variant.py` | Saved Tiny Tapeout configuration sets (`info.yaml`, `config.json`, `timing.sdc`, `info.md`) for `alpha-lite` and `alpha`, switched or checked via `python3 scripts/select_variant.py` |
 | `librelane_plugin_sram_pdn.py`, `odb_stripes.py` | power connection of the SRAM macro, from the Tiny Tapeout CMOS5L SRAM example |
-| `info.yaml`, `docs/` | Tiny Tapeout project data, [project page](docs/info.md), [Changeling-α datasheet](docs/changeling_alpha_datasheet.pdf), and [hardening notes](docs/hardening.md) |
+| `info.yaml`, `docs/` | Tiny Tapeout project data, [project page](docs/info.md), [Changeling-α datasheet](docs/changeling_alpha_datasheet.pdf), [Changeling-α-lite datasheet](docs/changeling_alpha_lite_datasheet.pdf), and [hardening notes](docs/hardening.md) |
 | `test/` | verification suites (`tests/`, `tb/`, `model/`, `blocks/`, `formal/`), cocotb tests through the pins (`test.py`), [verification report](test/report/rpe_verification.pdf) and [plan](test/report/verification_plan.md). See [test/README.md](test/README.md) |
 | `analog/` | clock macro `rpe_clk_analog` (ring oscillator, relaxation oscillator): schematics, layout generator, simulation results, [report](analog/report/analog_clock_report.pdf); status in [analog/HANDOVER.md](analog/HANDOVER.md) |
 | `docs/hardening.md` | [hardening setup, floorplan notes, run history, and local LibreLane flow](docs/hardening.md) |
@@ -58,7 +58,7 @@
 ## Status and known limitations
 
 - **Unified `main` branch (`alpha-lite` active at root, `4×4` tiles, `ihp-sg13cmos5l`, 60 MHz):** Both the single-core `alpha-lite` (`rsingle` + `*_lite.v`, Chip ID `0xCA 0x02`) and dual-core `alpha` (`rdual`, Chip ID `0xCA 0x01`) designs live together on `main`. Active Tiny Tapeout root configs target `alpha-lite` (`ttihp27a`), where full RTL/firmware/formal/gate-level regressions and physical hardening (`gds`, `precheck`, `gl_test`, `viewer`, `test`, `regression`, `docs`) pass cleanly under LibreLane `3.1.0.dev8` + IHP PDK `e73adb40`. Run `python3 scripts/select_variant.py alpha` (or `alpha-lite`) to switch the active Tiny Tapeout target files (`info.yaml`, `src/config.json`, `src/timing.sdc`, `docs/info.md`).
-- **`alpha-lite` vs full `alpha` (`8×4` tiles):** `alpha-lite` trades the second core and full Pair 1 line cells for a `4×4` footprint: single `rcore8d` core + unified 4 KB `1024×32` SRAM, Pair 0 full line cells (`LC_R0`/`LC_T0`) + merged lightweight Pair 1 `rlc_lite` (UART TX/RX & WS2812 TX), 1-bit/step CRC-16 + fixed IEEE 802.3 Ethernet CRC-32, and unbuffered 3-channel PWM. Examples `00`–`02` and `04`–`07` build and simulate on both `ARCH=alpha-lite` and `ARCH=alpha`; dual-core Art-Net `03_eth_ws2812` targets `ARCH=alpha`.
+- **`alpha-lite` vs full `alpha` (`8×4` tiles):** `alpha-lite` trades the second core and full Pair 1 line cells for a `4×4` footprint: single `rcore8d` core + unified 4 KB `1024×32` SRAM, Pair 0 full line cells (`LC_R0`/`LC_T0`) + merged lightweight Pair 1 `rlc_lite` (UART TX/RX, SPI/SWD/JTAG master & WS2812 TX), CRC-16 (2 bits per clock from `CRCIN`) + fixed IEEE 802.3 Ethernet CRC-32, and unbuffered 3-channel PWM. Examples `00`–`02` and `04`–`07` build and simulate on both `ARCH=alpha-lite` and `ARCH=alpha`; dual-core Art-Net `03_eth_ws2812` targets `ARCH=alpha`.
 
 ## Licence and credits
 

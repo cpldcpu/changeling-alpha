@@ -1,0 +1,25 @@
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{PMCR}{0x3F58}{R/W, protected}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{LOCK} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} & \texttt{PWE} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{LOCK} & Blocks all program writes by the core until the next reset; can be set but not cleared. Host link writes are unaffected \\
+\texttt{0} & \reg{PWE} & Stores by the core to the code addresses \texttt{0x4000} to \texttt{0x4FFF} are accepted \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{PMLIM}{0x3F59}{R/W, protected}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent Stores through the code addresses to word addresses below $8 \times \mathtt{PMLIM}$ (byte addresses below $\mathtt{0x4000} + 16 \times \mathtt{PMLIM}$) are ignored. Stores to the data addresses \texttt{0x0840} to \texttt{0x0FFF}, which reach the same SRAM bytes, are not checked (section~\ref{sec:mem})\par}
+\end{minipage}\par

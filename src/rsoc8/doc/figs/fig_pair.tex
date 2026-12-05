@@ -37,9 +37,9 @@
   \node[b,fill=fillC] (tc)  at (80,98) {\textbf{Trim counter} (clocking)\\ \reg{CLKCTL.REFSEL} = 2, \reg{REFCELL}};
   \node[b,fill=fillC] (cap) at (80,81) {\textbf{Timer capture}\\ \reg{TCAP.CSRC} = 1: acc, 2: ref};
   \node[b,fill=fillC,minimum height=15mm] (crc) at (80,62)
-    {\textbf{CRC unit}\\ \reg{CRCCTL.CSRC} = 1, 3 (RX) or 2, 4 (TX)};
+    {\textbf{CRC unit}\\ \ifdefined\chiplite \reg{CRCCTL.CSRC} = 1 (RX) or 2 (TX)\else \reg{CRCCTL.CSRC} = 1, 3 (RX) or 2, 4 (TX)\fi};
   \node[b,fill=fillC,minimum height=13mm] (evf) at (80,43)
-    {\textbf{Event flags} \reg{IFRH}\\ \reg{LR0}, \reg{LT0}, \reg{LR1}, \reg{LT1} (owner core only)};
+    {\textbf{Event flags} \reg{IFRH}\\ \ifdefined\chiplite \reg{LR0}, \reg{LT0}\else \reg{LR0}, \reg{LT0}, \reg{LR1}, \reg{LT1} (owner core only)\fi};
   \node[b,fill=fillC] (dbg) at (80,25) {\textbf{Debug pin} \reg{DBGSEL}\\ smp, acc, ref, or TX bit};
 
   % arrows from the receive cell into center consumers

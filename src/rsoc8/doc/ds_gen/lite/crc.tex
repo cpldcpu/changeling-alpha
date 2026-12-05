@@ -1,0 +1,70 @@
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CRCIN (W) / CRCST (R)}{0x2A}{W (IN) / R (ST)}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\texttt{Write} & \multicolumn{8}{c|}{\texttt{data byte}} \\ \hline
+\texttt{Read} & \texttt{EQF} & \texttt{EQ} & \texttt{BUSY} & \multicolumn{5}{c|}{\textcolor{black!45}{--}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7:0 (W)} & \reg{CRCIN} & Write one data byte to feed the CRC unit (two bits per clock cycle, four cycles per byte); accepted while \reg{EN} = 1 and \reg{CSRC} = 0 \\
+\texttt{7 (R)} & \reg{EQF} & Latched equality comparison at the last frame boundary (last bit of a frame of receive cell 0, or last step of a \reg{CRCIN} byte) \\
+\texttt{6 (R)} & \reg{EQ} & Comparison now: \reg{CRCVAL0..1} with \reg{CRCREF0..1} (with left shift only the low \reg{CRCLEN}+1 bits); with \reg{ETH32} \reg{CRCVAL0..3} with \texttt{0xDEBB20E3} \\
+\texttt{5 (R)} & \reg{BUSY} & 1 while a byte written to \reg{CRCIN} is being processed (4 clock cycles). Read only \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CRCCTL}{0x3F40}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{EN} & \texttt{RIGHT} & \multicolumn{3}{c|}{\texttt{CSRC}} & \textcolor{black!45}{--} & \texttt{BUSY} & \textcolor{black!45}{--} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{EN} & CRC unit enabled \\
+\texttt{6} & \reg{RIGHT} & Shift direction for \reg{ETH32} = 0: 0 left (towards MSB), 1 right (towards LSB) \\
+\texttt{5:3} & \reg{CSRC} & Bit source: 0 \reg{CRCIN}, 1 receive cell 0, 2 transmit cell 0 (stuffed bits excluded); other values give no input \\
+\texttt{1} & \reg{BUSY} & Same busy flag as \reg{CRCST.BUSY}. Read only \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CRCLEN}{0x3F41}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \texttt{ETH32} & \multicolumn{4}{c|}{\texttt{width minus one}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{4} & \reg{ETH32} & Fixed Ethernet CRC-32: polynomial \texttt{0xEDB88320} (reflected), right shift, 32-bit \reg{CRCVAL}, residual \texttt{0xDEBB20E3} for \reg{EQ}/\reg{EQF}. \reg{RIGHT}, \reg{CRCPOLY} and \reg{CRCREF} are not used \\
+\texttt{3:0} & \reg{CRCLEN} & CRC width minus one for \reg{ETH32} = 0 (0 to 15, giving widths of 1 to 16 bits) \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CRCPOLY0..1, CRCVAL0..3, CRCREF0..1}{0x3F42--43, 0x3F46--49, 0x3F4A--4B}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent \reg{CRCPOLY} (\texttt{0x3F42..43}): 16-bit generator polynomial. \reg{CRCVAL} (\texttt{0x3F46..49}): initial/current CRC state; a 16-bit CRC uses \reg{CRCVAL0..1}, \reg{ETH32} all four bytes. \reg{CRCREF} (\texttt{0x3F4A..4B}): expected 16-bit residual. \texttt{0x3F44..45} and \texttt{0x3F4C..4D} read 0\par}
+\end{minipage}\par

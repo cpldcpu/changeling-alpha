@@ -12,11 +12,11 @@ Changeling-alpha-lite (`4×4` tile variant) is a programmable protocol emulator.
 
 Programs are compiled with `avr-gcc` and loaded through a dual-mode host link: either a 4-pin SPI slave (`ui[0]` SCK, `ui[1]` CS\_N, `ui[2]` MOSI, `uo[0]` MISO — freeing `uo[0]` for `PORTC[0]` whenever `CS_N` is high) or an auto-baud open-drain 1-wire UART on `uio[7]` (active while `ui[1]` is high after a `BREAK` + `0x55` sync). Either interface can be deactivated by firmware after boot via `HOSTCTL` (`0x3F5A`). The host link also provides a chip ID command (`0x9F` returning `0xCA 0x02`), full-duplex mailbox exchange (`0x0C`), halt, single step, instruction injection, and memory/register access.
 
-Documentation (covering the full baseline `alpha` architecture; see [`src/rsoc8/README.md`](https://github.com/cpldcpu/changeling-alpha/blob/alpha-lite/src/rsoc8/README.md) and [`docs/hardening.md`](https://github.com/cpldcpu/changeling-alpha/blob/alpha-lite/docs/hardening.md) for `alpha-lite` specifics):
+Documentation (the specification and the reports cover the full baseline `alpha` architecture; the datasheet below is the `alpha-lite` edition, and [`docs/hardening.md`](https://github.com/cpldcpu/changeling-alpha/blob/alpha-lite/docs/hardening.md) has the `alpha-lite` hardening notes):
 
 | Document | Content |
 |---|---|
-| [Changeling-α datasheet](https://github.com/cpldcpu/changeling-alpha/blob/main/docs/changeling_alpha_datasheet.pdf) | blocks, memory map, instruction set with cycle counts, registers, configuration examples with timing diagrams, code examples |
+| [Changeling-α-lite datasheet](https://github.com/cpldcpu/changeling-alpha/blob/main/docs/changeling_alpha_lite_datasheet.pdf) | blocks, memory map, instruction set with cycle counts, registers, configuration examples with timing diagrams, code examples |
 | [Verification report](https://github.com/cpldcpu/changeling-alpha/blob/main/test/report/rpe_verification.pdf) | methods, results, faults found, location of every test, known gaps |
 | [Architecture specification](https://github.com/cpldcpu/changeling-alpha/blob/main/src/rsoc8/doc/pdf/rpe_spec.pdf) | rules of every block, design decisions, review history |
 | [Design & die-size report](https://github.com/cpldcpu/changeling-alpha/blob/main/src/report/rpe_design_report.pdf) | implementation summary, per-block area breakdown, Tiny Tapeout and standalone ASIC die-size estimates |

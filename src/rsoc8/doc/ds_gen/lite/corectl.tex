@@ -1,0 +1,39 @@
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{CORECTL}{0x0E}{R/W}{\texttt{0x01}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{ID} & \multicolumn{4}{c|}{\textcolor{black!45}{--}} & \texttt{WAIT} & \textcolor{black!45}{--} & \texttt{EN} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{ID} & Number of the core; reads 0. Read only \\
+\texttt{2} & \reg{WAIT} & The core is waiting (wait mask or \texttt{SLEEP}). Read only; the core itself always reads 0, the host sees the state in the status command \\
+\texttt{0} & \reg{EN} & Core enable. Writing 0 stops the core until the next core reset by the host; host writes to \reg{CORECTL} are ignored \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LOCK}{0x05}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \multicolumn{4}{c|}{\textcolor{black!45}{--}} & \texttt{LK3} & \texttt{LK2} & \texttt{LK1} & \texttt{LK0} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{3:0} & \reg{LK3..LK0} & Four bits that read back as written (\texttt{SBI}, \texttt{CBI} or a byte write). With one core a lock is always free, so code that takes and releases locks runs unchanged. Host writes are ignored \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par

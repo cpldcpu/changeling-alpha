@@ -3,9 +3,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Builds the register tables and the instruction table of the datasheet.
 Sources: the register map section of rpe_spec.tex (bit tables and field tables), and the lists in this file.
-Output: ds_gen/*.tex, included by the chapter files of the datasheet. Run in the directory of the documents."""
+Output: ds_gen/alpha/*.tex for the two-core variant and ds_gen/lite/*.tex for alpha-lite, included by the
+chapter files of the datasheet. The alpha-lite tables follow the RTL (rsingle.v, *_lite.v, rlc_lite in
+rlinecells.v). Run in the directory of the documents."""
 import re, os
-os.makedirs('ds_gen', exist_ok=True)
+for d in ('ds_gen/alpha', 'ds_gen/lite'): os.makedirs(d, exist_ok=True)
+OUT = 'ds_gen/alpha'
+GEN = {}                                    # name -> text written for alpha
 spec = open('rpe_spec.tex').read()
 m = spec[spec.index("\\section{Register map}"):spec.index("\\section{Behaviour of the other blocks}")]
 def tables(s): return re.findall(r'\\begin\{table\}.*?\\end\{table\}', s, flags=re.S)
@@ -34,13 +38,18 @@ for l in rows(bycap('Meaning of the fast')):
     if mm: cur = mm.group(1)
     if cur and ' & ' in l and not l.startswith('Register'): mean.setdefault(cur, []).append(clean(l))
 def frows(cap): return [l for l in rows(bycap(cap)) if l.startswith('\\reg')]
+# the transmit status has ARB in bit 4 (rlc_tx: stat = {0, TXE, BUSY, ARB, 0000})
+bits['LTnSTAT'] = re.sub(r'\\texttt\{BUSY\} & \\multicolumn\{5\}\{c\|\}\{(.*?)\} \\\\',
+                         lambda q: '\\texttt{BUSY} & \\texttt{ARB} & \\multicolumn{4}{c|}{%s} \\\\' % q.group(1), bits['LTnSTAT'])
+assert '{ARB}' in bits['LTnSTAT']
 clk_f, tim_f, sys_f = frows('Clocking fields'), frows('Timer, PWM and CRC fields'), frows('System and program protection fields')
 
 HDR = "\\rowcolor{fillA}\\textbf{Register} & \\textbf{Addr.} & \\textbf{7} & \\textbf{6} & \\textbf{5} & \\textbf{4} & \\textbf{3} & \\textbf{2} & \\textbf{1} & \\textbf{0} \\\\ \\hline"
-def bittab(names, page=False):
+def bittab(names, page=False, src=None):
+    src = src or bits
     o = ["{\\centering\\footnotesize\\setlength{\\tabcolsep}{3pt}", "\\begin{tabular}{@{}ll|*{8}{>{\\centering\\arraybackslash}p{12.2mm}|}@{}}", "\\hline", HDR]
     for n in names:
-        r = bits[n]
+        r = src[n]
         if page: r = re.sub(r'& \\texttt\{0x([0-9A-F]{2})([^}]*)\}', lambda q: '& \\texttt{0x3F%s%s}' % (q.group(1), q.group(2)), r, count=1)
         o.append(r)
     return '\n'.join(o) + "\n\\end{tabular}\\par}\n"
@@ -56,7 +65,10 @@ def reglist(items):
 def fieldtab(lines, head="Register & Bits & Meaning", cols="llL"):
     return "{\\small\\begin{tabularx}{\\linewidth}{@{}%s@{}}\n\\toprule\n%s \\\\\n\\midrule\n" % (cols, head) + '\n'.join(lines) + "\n\\bottomrule\n\\end{tabularx}\\par}\n"
 def pick(lst, *keys): return [l for l in lst if any(k in l.split(' & ')[0] for k in keys)]
-def w(name, s): open('ds_gen/%s.tex' % name, 'w').write(s.replace(' (the RTL treats it like 0)', ''))
+def w(name, s):
+    s = s.replace(' (the RTL treats it like 0)', '')
+    if OUT.endswith('alpha'): GEN[name] = s
+    open('%s/%s.tex' % (OUT, name), 'w').write(s)
 V = "\n\\vspace{4pt}\n"
 RSV = "\\textcolor{black!45}{--}"
 
@@ -472,3 +484,280 @@ for r in I:
 o.append("\\end{longtable}}")
 w('instr', '\n'.join(o) + '\n')
 print('instructions:', sum(1 for r in I if r[0] != 'G'))
+
+# =====================================================================================================
+# alpha-lite: one core, unified 4 KB SRAM, pair 0 plus the merged lite cell (rlc_lite) at 0x3F60.
+# Tables that are the same on both variants are copied; the others are written from the RTL.
+OUT = 'ds_gen/lite'
+w('ports', GEN['ports'])
+# single-port SRAM: a store to the data memory also refetches the instruction word (measured on rsingle.v)
+LITE_CYC = {'STS': '2', 'PUSH': '2', 'RCALL': '3', 'ICALL': '3'}
+def lite_cyc(l):
+    m = re.match(r'\\texttt\{(\w+)\} & ', l)
+    if m and m.group(1) in LITE_CYC:
+        c = l.rsplit(' & ', 1)
+        l = c[0] + ' & ' + LITE_CYC[m.group(1)] + ' \\\\'
+    return l
+w('instr', '\n'.join(lite_cyc(l) for l in GEN['instr'].split('\n')))
+
+w('core', "\n\n".join([
+    simple_reg('CCP', '0x3C', 'W', '--',
+               'Signature for protected writes: writing \\texttt{0xD8} allows the core to write a protected register within the next four instructions'),
+    simple_reg('SPL', '0x3D', 'R/W', '\\texttt{0x3F}',
+               'Stack pointer, low byte (bits 7 to 0)'),
+    regblock('SPH', '0x3E', 'R/W', '\\texttt{0x08}',
+             [("\\textbf{Field}", [(4, None), (4, "SP[11:8]")])],
+             [("3:0", "SPH", "Stack pointer, high bits (bits 11 to 8). \\reg{SP} resets to \\texttt{0x083F}, the top of the data memory")]),
+    GEN['core'].split('\n\n')[-1].replace('R/W, per core', 'R/W'),          # SREG
+]))
+
+w('corectl', "\n\n".join([
+    regblock('CORECTL', '0x0E', 'R/W', '\\texttt{0x01}',
+             [("\\textbf{Field}", [(1,"ID"),(4,None),(1,"WAIT"),(1,None),(1,"EN")])],
+             [
+                 ("7", "ID", "Number of the core; reads 0. Read only"),
+                 ("2", "WAIT", "The core is waiting (wait mask or \\texttt{SLEEP}). Read only; the core itself always reads 0, the host sees the state in the status command"),
+                 ("0", "EN", "Core enable. Writing 0 stops the core until the next core reset by the host; host writes to \\reg{CORECTL} are ignored"),
+             ]),
+    regblock('LOCK', '0x05', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(4,None),(1,"LK3"),(1,"LK2"),(1,"LK1"),(1,"LK0")])],
+             [
+                 ("3:0", "LK3..LK0", "Four bits that read back as written (\\texttt{SBI}, \\texttt{CBI} or a byte write). With one core a lock is always free, so code that takes and releases locks runs unchanged. Host writes are ignored"),
+             ]),
+]))
+
+w('mem', "\n\n".join([
+    regblock('PMCR', '0x3F58', 'R/W, protected', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(1,"LOCK"),(6,None),(1,"PWE")])],
+             [
+                 ("7", "LOCK", "Blocks all program writes by the core until the next reset; can be set but not cleared. Host link writes are unaffected"),
+                 ("0", "PWE", "Stores by the core to the code addresses \\texttt{0x4000} to \\texttt{0x4FFF} are accepted"),
+             ]),
+    simple_reg('PMLIM', '0x3F59', 'R/W, protected', '\\texttt{0x00}',
+               'Stores through the code addresses to word addresses below $8 \\times \\mathtt{PMLIM}$ (byte addresses below $\\mathtt{0x4000} + 16 \\times \\mathtt{PMLIM}$) are ignored. Stores to the data addresses \\texttt{0x0840} to \\texttt{0x0FFF}, which reach the same SRAM bytes, are not checked (section~\\ref{sec:mem})'),
+]))
+
+w('clock', GEN['clock'].replace('cores advance in 1 of every', 'the core advances in 1 of every').replace(
+    '"Receive cell supplying the line-cell reference event (0 or 1; reset 0)"'.strip('"'),
+    'Receive cell supplying the line-cell reference event: 0 receive cell 0. Value 1 selects the missing receive cell 1 and gives no reference events (reset 0)'))
+assert 'missing receive cell 1' in open(OUT + '/clock.tex').read()
+
+w('events', "\n\n".join([
+    regblock('IFRL (and IERL, WAITL)', '0x06 (0x22, 0x20)', 'W1C / R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(1,"DLY"),(1,"TRIM"),(1,"MBX"),(1,"OVF"),(1,"OCB"),(1,"OCA"),(1,"CAPT"),(1,"PC")])],
+             [
+                 ("7", "DLY", "The time base reached the wake-up time. Cleared by writing a new wake-up time to \\reg{DLYL/H}"),
+                 ("6", "TRIM", "Trim counter completed a measurement inside the target window. Latched, W1C"),
+                 ("5", "MBX", "Host mailbox holds an unread byte from the host. Level, follows \\reg{MBSTAT.RXF}"),
+                 ("4", "OVF", "16-bit timer overflow. Latched, W1C"),
+                 ("3", "OCB", "Always 0: this variant has no compare value B"),
+                 ("2", "OCA", "16-bit timer compare A match. Latched, W1C"),
+                 ("1", "CAPT", "16-bit timer input capture. Latched, W1C"),
+                 ("0", "PC", "Pin change on an unmasked bidirectional pin (\\reg{PCMSK}). Latched, W1C"),
+             ],
+             extra="\\noindent{\\footnotesize\\reg{IERL} (\\texttt{0x22}) enables interrupts and \\reg{WAITL} (\\texttt{0x20}) sets the wait mask for the same bit positions; writing \\reg{WAITL} starts the wait.}"),
+    regblock('IFRH (and IERH, WAITH)', '0x07 (0x23, 0x21)', 'mixed / R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(1,"SW3"),(1,"SW2"),(1,"SW1"),(1,"SW0"),(1,"LT1"),(1,"LR1"),(1,"LT0"),(1,"LR0")])],
+             [
+                 ("7:4", "SW3..SW0", "Software flags (R/W; set with \\texttt{SBI}, cleared with \\texttt{CBI})"),
+                 ("3:2", "LT1, LR1", "Transmit and receive events of the lite cell (a condition selected in \\reg{LL\\_EVM} is true). Level"),
+                 ("1:0", "LT0, LR0", "Events of transmit cell 0 and receive cell 0 (a status bit selected in \\reg{LCEVM} is set). Level"),
+             ],
+             extra="\\noindent{\\footnotesize\\reg{IERH} (\\texttt{0x23}) and \\reg{WAITH} (\\texttt{0x21}) use the same bit positions.}"),
+    simple_reg('DLYL, DLYH', '0x24, 0x25', 'R / W', '\\texttt{0x00}',
+               "Read returns the 16-bit free-running peripheral time base. Write sets the wake-up time and clears \\reg{IFRL.DLY}"),
+]))
+
+tparts = GEN['timer'].split('\n\n')
+w('timer', "\n\n".join(tparts[:3] + [
+    regblock('TCAP', '0x3F31', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(1,"CEDGE"),(2,"CSRC"),(2,None),(3,"CPIN")])],
+             [
+                 ("7", "CEDGE", "Pin capture edge when \\reg{CSRC} = 0: 0 rising edge, 1 falling edge"),
+                 ("6:5", "CSRC", "Capture source: 0 bidirectional pin \\reg{CPIN}, 1 accepted edge of receive cell 0, 2 reference event of receive cell 0, 3 off"),
+                 ("2:0", "CPIN", "Bidirectional pin (0 to 7) when \\reg{CSRC} = 0; not used otherwise"),
+             ]),
+    simple_reg('OCRAL, OCRAH', '0x3F32, 0x3F33', 'R/W', '\\texttt{0x00}',
+               '16-bit compare register. Matching \\reg{TCNT} sets \\reg{IFRL.OCA}; with \\reg{TCR.CTC} the count restarts at 0. \\texttt{0x3F34} and \\texttt{0x3F35} (compare B on the two-core variant) read 0'),
+]))
+
+w('pwm', "\n\n".join(GEN['pwm'].split('\n\n')[:1] + [
+    simple_reg('PWMTOP', '0x3F39', 'R/W', '\\texttt{0x00}',
+               'Common period minus one: the counter restarts at 0 after it has reached \\reg{PWMTOP} (period = $\\mathtt{PWMTOP}+1$ ticks). A counter above a newly written, smaller value restarts at the next tick'),
+    simple_reg('PWM0..PWM2', '0x3F3A--3C', 'R/W', '\\texttt{0x00}',
+               'High time of channels 0 to 2 in ticks (output is high while counter $<$ \\reg{PWMn}). Not buffered: a write takes effect in the current period'),
+]))
+
+w('crc', "\n\n".join([
+    regblock('CRCIN (W) / CRCST (R)', '0x2A', 'W (IN) / R (ST)', '\\texttt{0x00}',
+             [("\\texttt{Write}", [(8,"data byte")]), ("\\texttt{Read}", [(1,"EQF"),(1,"EQ"),(1,"BUSY"),(5,None)])],
+             [
+                 ("7:0 (W)", "CRCIN", "Write one data byte to feed the CRC unit (two bits per clock cycle, four cycles per byte); accepted while \\reg{EN} = 1 and \\reg{CSRC} = 0"),
+                 ("7 (R)", "EQF", "Latched equality comparison at the last frame boundary (last bit of a frame of receive cell 0, or last step of a \\reg{CRCIN} byte)"),
+                 ("6 (R)", "EQ", "Comparison now: \\reg{CRCVAL0..1} with \\reg{CRCREF0..1} (with left shift only the low \\reg{CRCLEN}+1 bits); with \\reg{ETH32} \\reg{CRCVAL0..3} with \\texttt{0xDEBB20E3}"),
+                 ("5 (R)", "BUSY", "1 while a byte written to \\reg{CRCIN} is being processed (4 clock cycles). Read only"),
+             ]),
+    regblock('CRCCTL', '0x3F40', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(1,"EN"),(1,"RIGHT"),(3,"CSRC"),(1,None),(1,"BUSY"),(1,None)])],
+             [
+                 ("7", "EN", "CRC unit enabled"),
+                 ("6", "RIGHT", "Shift direction for \\reg{ETH32} = 0: 0 left (towards MSB), 1 right (towards LSB)"),
+                 ("5:3", "CSRC", "Bit source: 0 \\reg{CRCIN}, 1 receive cell 0, 2 transmit cell 0 (stuffed bits excluded); other values give no input"),
+                 ("1", "BUSY", "Same busy flag as \\reg{CRCST.BUSY}. Read only"),
+             ]),
+    regblock('CRCLEN', '0x3F41', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(3,None),(1,"ETH32"),(4,"width minus one")])],
+             [
+                 ("4", "ETH32", "Fixed Ethernet CRC-32: polynomial \\texttt{0xEDB88320} (reflected), right shift, 32-bit \\reg{CRCVAL}, residual \\texttt{0xDEBB20E3} for \\reg{EQ}/\\reg{EQF}. \\reg{RIGHT}, \\reg{CRCPOLY} and \\reg{CRCREF} are not used"),
+                 ("3:0", "CRCLEN", "CRC width minus one for \\reg{ETH32} = 0 (0 to 15, giving widths of 1 to 16 bits)"),
+             ]),
+    simple_reg('CRCPOLY0..1, CRCVAL0..3, CRCREF0..1', '0x3F42--43, 0x3F46--49, 0x3F4A--4B', 'R/W', '\\texttt{0x00}',
+               '\\reg{CRCPOLY} (\\texttt{0x3F42..43}): 16-bit generator polynomial. \\reg{CRCVAL} (\\texttt{0x3F46..49}): initial/current CRC state; a 16-bit CRC uses \\reg{CRCVAL0..1}, \\reg{ETH32} all four bytes. \\reg{CRCREF} (\\texttt{0x3F4A..4B}): expected 16-bit residual. \\texttt{0x3F44..45} and \\texttt{0x3F4C..4D} read 0'),
+]))
+
+hparts = GEN['host'].replace('the last byte written by a core', 'the last byte written by the core').split('\n\n')
+w('host', "\n\n".join(hparts[:3] + [
+    regblock('DBGSEL', '0x3F52', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(1,"EN"),(3,None),(4,"SEL")])],
+             [
+                 ("7", "EN", "Enables routing the selected internal debug signal to pin \\reg{DBG} (\\texttt{uo\\_out[2]}, one clock cycle latency)"),
+                 ("3:0", "SEL", "Debug signal: 0 sample point R0, 2 TX bit T0, 4 accepted edge R0, 6 ref event R0, 8 core enable, 10 \\texttt{bus\\_hold} (core held for an SRAM refetch), 11 peripheral CKE, 12 core CKE, 13 trim measurement active, 14 valid measurement, 15 synchronised relaxation oscillator; 1, 3, 5, 7 and 9 (second cell or core of the two-core variant) give 0"),
+             ]),
+]))
+
+# the lite cell (rlc_lite in rlinecells.v)
+w('litecell', "\n\n".join([
+    regblock('LR1STAT', '0x10', 'mixed', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(1,"RXF"),(1,"FERR"),(3,None),(1,"OVR"),(1,"BUSY"),(1,None)])],
+             [
+                 ("7", "RXF", "Level: the receive queue holds one or two bytes"),
+                 ("6", "FERR", "Latched: a UART stop bit was low. Cleared by writing 1"),
+                 ("2", "OVR", "Latched: a byte was lost because both queue places were full. Cleared by writing 1"),
+                 ("1", "BUSY", "Level: the receiver is inside a UART frame, or (\\reg{SPIEN} = 1) a transfer is running"),
+             ]),
+    simple_reg('LR1DATA', '0x11', 'R', '--',
+               'Oldest received byte; reading removes it. In SPI mode the \\reg{LL\\_LEN} received bits are right-aligned'),
+    regblock('LT1STAT', '0x12', 'R', '\\texttt{0x40}',
+             [("\\textbf{Field}", [(1,None),(1,"TXE"),(1,"BUSY"),(5,None)])],
+             [
+                 ("6", "TXE", "Level: the frame buffer is empty; set again when the frame moves to the shift register"),
+                 ("5", "BUSY", "Level: a frame is being sent"),
+             ]),
+    simple_reg('LT1DATA', '0x13', 'W', '--',
+               'Frame to transmit. A write while \\reg{TXE} = 0 is ignored. In SPI mode the frame length \\reg{LL\\_LEN} is stored with the byte'),
+    regblock('LL\\_CTRL', '0x3F60', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(1,"TXEN"),(1,"RXEN"),(1,"CMP"),(1,"LSBF"),(1,"IDLE"),(3,"PRE")])],
+             [
+                 ("7", "TXEN", "Transmitter enable. Claims the output pin \\reg{OUTSEL} (and with \\reg{SPIEN} the clock pin \\reg{CLKSEL}) and drives the \\reg{IDLE} level between frames. Clearing it stops a frame and empties the buffer"),
+                 ("6", "RXEN", "Receiver enable. Clearing it empties the queue and clears \\reg{FERR} and \\reg{OVR}"),
+                 ("5", "CMP", "Compare mode (pulse-width code, WS2812): each bit is high for \\reg{LL\\_A} (one) or \\reg{LL\\_C} (zero) time units of a bit of \\reg{LL\\_B} units; no start and stop bits, frames follow without a gap"),
+                 ("4", "LSBF", "Least significant bit first (UART: 1)"),
+                 ("3", "IDLE", "Output level while idle. A UART stop bit has this level and the start bit the inverse (UART: 1, WS2812: 0)"),
+                 ("2:0", "PRE", "Time unit: $2^{\\mathtt{PRE}}$ peripheral clock cycles (1 to 128)"),
+             ]),
+    regblock('LL\\_PIN', '0x3F61', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(3,"OUTSEL"),(1,"INV"),(3,"INSEL"),(1,None)])],
+             [
+                 ("7:5", "OUTSEL", "Pin of the data output (P0 to P7)"),
+                 ("4", "INV", "Inverts the receive input"),
+                 ("3:1", "INSEL", "Pin of the receive input (P0 to P7)"),
+             ]),
+    simple_reg('LL\\_B, LL\\_A, LL\\_C', '0x3F62, 0x3F63, 0x3F64', 'R/W', '\\texttt{0x00}',
+               '\\reg{LL\\_B}: bit time in time units, 1 to 256 (0 = 256); in SPI mode half the clock period. \\reg{LL\\_A}, \\reg{LL\\_C}: in compare mode the high time of a one and of a zero bit in time units (0 = 256)'),
+    regblock('LL\\_EVM', '0x3F65', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(1,"TXE"),(1,"IDLE"),(3,None),(1,"RXF"),(1,"FERR"),(1,"OVR")])],
+             [
+                 ("7:6", "TXE, IDLE", "Event \\reg{LT1} while the frame buffer is empty, or while the transmitter is not busy"),
+                 ("2:0", "RXF, FERR, OVR", "Event \\reg{LR1} while the corresponding bit of \\reg{LR1STAT} is set"),
+             ]),
+    regblock('LL\\_SPI', '0x3F66', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(3,"CLKSEL"),(1,"SPIEN"),(1,"CPOL"),(1,"CPHA"),(1,"OEM\\_DDR"),(1,None)])],
+             [
+                 ("7:5", "CLKSEL", "Pin of the clock output in SPI mode (P0 to P7)"),
+                 ("4", "SPIEN", "Synchronous master mode (SPI, SWD, JTAG): each frame of \\reg{LL\\_LEN} bits is sent with a clock, and with \\reg{RXEN} one bit is received per clock"),
+                 ("3", "CPOL", "Clock level while idle"),
+                 ("2", "CPHA", "0: data changes at the start of a bit and is sampled at the first clock edge; 1: the first clock edge is at the start of the bit and data is sampled at the second"),
+                 ("1", "OEM\\_DDR", "With \\reg{SPIEN}: the data output is driven only while its bit in \\reg{DDR} is set (turn-around of SWDIO, three-wire SPI)"),
+             ]),
+    regblock('LL\\_LEN', '0x3F67', 'R/W', '\\texttt{0x00}',
+             [("\\textbf{Field}", [(5,None),(3,"LEN")])],
+             [
+                 ("2:0", "LEN", "Bits per SPI frame, 1 to 7; 0 gives 8. Stored with each write to \\reg{LT1DATA}, so frames of different lengths can be queued. Most significant bit first sends bits \\reg{LEN}$-$1 to 0"),
+             ]),
+]))
+
+# appendix: fast I/O tier without the per-core column
+ftl = GEN['app_fast'].replace('\\begin{tabularx}{\\linewidth}{@{}lllllL@{}}', '\\begin{tabularx}{\\linewidth}{@{}llllL@{}}')
+LITE_FAST = {'LOCK': 'Four lock bits; with one core a lock is always free',
+             'CORECTL': 'Core enable and wait state',
+             'IFRH': 'Event flags, high byte',
+             'LR1STAT': 'Lite cell: receive status', 'LR1DATA': 'Lite cell: oldest received byte; reading removes it',
+             'LT1STAT': 'Lite cell: transmit status', 'LT1DATA': 'Lite cell: frame to transmit',
+             'DLYL': 'Read: time base, low byte. Write: wake-up time, low byte; sets the time and clears \\reg{DLY}'}
+def ftrow(l):
+    c = [x.strip() for x in re.split(r'\s*&\s*', l.rstrip().rstrip('\\').rstrip())]
+    if len(c) != 6: return l
+    nm = re.findall(r'\\reg\{(\w+)\}', c[1])
+    if nm and nm[0] in LITE_FAST: c[5] = LITE_FAST[nm[0]]
+    if c[1] == '\\reg{SPH}': c[3] = '\\texttt{0x08}'
+    del c[4]
+    return ' & '.join(c) + ' \\\\'
+ftl = '\n'.join(ftrow(l) for l in ftl.split('\n'))
+w('app_fast', ftl)
+
+# appendix: configuration page
+LITECFG = {
+ 'timer': cfg('timer', 'TCR', 'TCAP', 'OCRAL', 'OCRAH'),
+ 'pwm':   cfg('pwm'),
+ 'crc':   [('0x3F40', 'CRCCTL', 'R/W', '\\texttt{0x00}', 'Enable, shift direction, bit source'), ('0x3F41', 'CRCLEN', 'R/W', '\\texttt{0x00}', 'Fixed Ethernet CRC-32, width of the CRC minus one'),
+           ('0x3F42--43', 'CRCPOLY0..1', 'R/W', '\\texttt{0x00}', 'Polynomial, low byte first'), ('0x3F46--49', 'CRCVAL0..3', 'R/W', '\\texttt{0x00}', 'CRC value, low byte first'),
+           ('0x3F4A--4B', 'CRCREF0..1', 'R/W', '\\texttt{0x00}', 'Reference value, low byte first')],
+ 'sys':   [r for r in CFG['sys'] if r[1] not in ('ARB', 'LCOWN')],
+}
+LITECFG['sys'] = [(a, n, acc, rst, 'Write enable and lock of the code area' if n == 'PMCR' else 'Write-protected part of the code area' if n == 'PMLIM' else fn)
+                  for a, n, acc, rst, fn in LITECFG['sys']]
+ap = ap[:12]
+lcblock(0x3F00, 'Receive cell 0', 'R'); ap.append('\\midrule'); lcblock(0x3F10, 'Transmit cell 0', 'T'); ap.append('\\midrule')
+for blk in ('clock', 'timer', 'pwm', 'crc', 'sys'):
+    for a, n, acc, rst, fn in (CFG[blk] if blk == 'clock' else LITECFG[blk]):
+        if blk == 'sys' and n == 'PMCR':
+            ap.append('\\midrule')
+        ap.append("\\texttt{%s} & \\texttt{%s} & %s & %s & %s \\\\" % (a, n.replace('_', '\\_'), acc, rst, fn))
+    ap.append('\\midrule')
+for i, (n, fn) in enumerate((('LL_CTRL', 'Enables, compare mode, bit order, idle level, prescaler'), ('LL_PIN', 'Output pin, input inversion, input pin'),
+                             ('LL_B', 'Bit time'), ('LL_A', 'High time of a one (compare mode)'), ('LL_C', 'High time of a zero (compare mode)'),
+                             ('LL_EVM', 'Event selection'), ('LL_SPI', 'Clock pin and SPI mode'), ('LL_LEN', 'Bits per SPI frame'))):
+    ap.append("\\texttt{0x%04X} & \\texttt{%s} & R/W & \\texttt{0x00} & Lite cell: %s, section~\\ref{sec:lite} \\\\" % (0x3F60 + i, n.replace('_', '\\_'), fn))
+ap.append("\\end{longtable}")
+w('app_cfg', '\n'.join(ap) + '\n')
+
+# appendix: bit tables
+def bitrow(name, addr, spans):
+    cells = []
+    for s_, t in spans:
+        inner = RSV if t is None else "\\texttt{%s}" % t
+        cells.append(inner if s_ == 1 else "\\multicolumn{%d}{c|}{%s}" % (s_, inner))
+    return "\\texttt{%s} & \\texttt{%s} & %s \\\\ \\hline" % (name, addr, ' & '.join(cells))
+lb = dict(bits)
+lb.update({
+ 'LOCK':     bitrow('LOCK', '0x05', [(4, None), (1, 'LK3'), (1, 'LK2'), (1, 'LK1'), (1, 'LK0')]),
+ 'LR0STAT':  bits['LRnSTAT'].replace('\\texttt{LRnSTAT} & \\texttt{0x08, 0x10}', '\\texttt{LR0STAT} & \\texttt{0x08}'),
+ 'LT0STAT':  bits['LTnSTAT'].replace('\\texttt{LTnSTAT} & \\texttt{0x0A, 0x12}', '\\texttt{LT0STAT} & \\texttt{0x0A}'),
+ 'LR1STAT':  bitrow('LR1STAT', '0x10', [(1, 'RXF'), (1, 'FERR'), (3, None), (1, 'OVR'), (1, 'BUSY'), (1, None)]),
+ 'LT1STAT':  bitrow('LT1STAT', '0x12', [(1, None), (1, 'TXE'), (1, 'BUSY'), (5, None)]),
+ 'CORECTL':  bitrow('CORECTL', '0x0E', [(1, 'ID'), (4, None), (1, 'WAIT'), (1, None), (1, 'EN')]),
+ 'CRCCTL':   bitrow('CRCCTL', '0x40', [(1, 'EN'), (1, 'RIGHT'), (3, 'CSRC'), (1, None), (1, 'BUSY'), (1, None)]),
+ 'CRCLEN':   bitrow('CRCLEN', '0x41', [(3, None), (1, 'ETH32'), (4, 'width minus one')]),
+ 'CRCPOLY0..1': bitrow('CRCPOLY0..1', '0x42-43', [(8, 'polynomial, 16 bits')]),
+ 'CRCREF0..1':  bitrow('CRCREF0..1', '0x4A-4B', [(8, 'reference value, 16 bits')]),
+ 'PMCR':     bitrow('PMCR', '0x58', [(1, 'LOCK'), (6, None), (1, 'PWE')]),
+ 'LL_CTRL':  bitrow('LL\\_CTRL', '0x60', [(1, 'TXEN'), (1, 'RXEN'), (1, 'CMP'), (1, 'LSBF'), (1, 'IDLE'), (3, 'PRE')]),
+ 'LL_PIN':   bitrow('LL\\_PIN', '0x61', [(3, 'OUTSEL'), (1, 'INV'), (3, 'INSEL'), (1, None)]),
+ 'LL_B..C':  bitrow('LL\\_B, A, C', '0x62-64', [(8, 'bit time, high times')]),
+ 'LL_EVM':   bitrow('LL\\_EVM', '0x65', [(1, 'TXE'), (1, 'IDLE'), (3, None), (1, 'RXF'), (1, 'FERR'), (1, 'OVR')]),
+ 'LL_SPI':   bitrow('LL\\_SPI', '0x66', [(3, 'CLKSEL'), (1, 'SPIEN'), (1, 'CPOL'), (1, 'CPHA'), (1, 'OEM\\_DDR'), (1, None)]),
+ 'LL_LEN':   bitrow('LL\\_LEN', '0x67', [(5, None), (3, 'LEN')]),
+})
+w('app_bits', "\\paragraph{Fast I/O registers.}\n\n" + bittab(['LOCK', 'IFRL', 'IFRH', 'LR0STAT', 'LT0STAT', 'LR1STAT', 'LT1STAT', 'MBSTAT', 'CORECTL', 'CLKSTAT', 'SREG', 'PINB', 'PORTC'], src=lb)
+  + "\n\\paragraph{Configuration page} (addresses are offsets from \\texttt{0x3F00}).\n\n" + bittab(['CLKCTL', 'OSCTRIM', 'CLKCDIV', 'CLKPDIV', 'TRINT', 'TRCNTL/H', 'TRTGTL/H', 'TRWIN', 'CLKOUT', 'TCR', 'TCAP', 'OCRAL/H', 'PWMC', 'PWMTOP', 'PWM0..2', 'CRCCTL', 'CRCLEN', 'CRCPOLY0..1', 'CRCVAL0..3', 'CRCREF0..1', 'DBGSEL', 'ODE', 'PCMSK', 'PMCR', 'PMLIM', 'HOSTCTL', 'LL_CTRL', 'LL_PIN', 'LL_B..C', 'LL_EVM', 'LL_SPI', 'LL_LEN'], src=lb))
+print('alpha-lite tables written')

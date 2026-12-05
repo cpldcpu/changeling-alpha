@@ -1,0 +1,166 @@
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LR1STAT}{0x10}{mixed}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{RXF} & \texttt{FERR} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \texttt{OVR} & \texttt{BUSY} & \textcolor{black!45}{--} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{RXF} & Level: the receive queue holds one or two bytes \\
+\texttt{6} & \reg{FERR} & Latched: a UART stop bit was low. Cleared by writing 1 \\
+\texttt{2} & \reg{OVR} & Latched: a byte was lost because both queue places were full. Cleared by writing 1 \\
+\texttt{1} & \reg{BUSY} & Level: the receiver is inside a UART frame, or (\reg{SPIEN} = 1) a transfer is running \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LR1DATA}{0x11}{R}{--}
+\vspace{2pt}
+{\small\noindent Oldest received byte; reading removes it. In SPI mode the \reg{LL\_LEN} received bits are right-aligned\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LT1STAT}{0x12}{R}{\texttt{0x40}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \textcolor{black!45}{--} & \texttt{TXE} & \texttt{BUSY} & \multicolumn{5}{c|}{\textcolor{black!45}{--}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{6} & \reg{TXE} & Level: the frame buffer is empty; set again when the frame moves to the shift register \\
+\texttt{5} & \reg{BUSY} & Level: a frame is being sent \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LT1DATA}{0x13}{W}{--}
+\vspace{2pt}
+{\small\noindent Frame to transmit. A write while \reg{TXE} = 0 is ignored. In SPI mode the frame length \reg{LL\_LEN} is stored with the byte\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LL\_CTRL}{0x3F60}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{TXEN} & \texttt{RXEN} & \texttt{CMP} & \texttt{LSBF} & \texttt{IDLE} & \multicolumn{3}{c|}{\texttt{PRE}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{TXEN} & Transmitter enable. Claims the output pin \reg{OUTSEL} (and with \reg{SPIEN} the clock pin \reg{CLKSEL}) and drives the \reg{IDLE} level between frames. Clearing it stops a frame and empties the buffer \\
+\texttt{6} & \reg{RXEN} & Receiver enable. Clearing it empties the queue and clears \reg{FERR} and \reg{OVR} \\
+\texttt{5} & \reg{CMP} & Compare mode (pulse-width code, WS2812): each bit is high for \reg{LL\_A} (one) or \reg{LL\_C} (zero) time units of a bit of \reg{LL\_B} units; no start and stop bits, frames follow without a gap \\
+\texttt{4} & \reg{LSBF} & Least significant bit first (UART: 1) \\
+\texttt{3} & \reg{IDLE} & Output level while idle. A UART stop bit has this level and the start bit the inverse (UART: 1, WS2812: 0) \\
+\texttt{2:0} & \reg{PRE} & Time unit: $2^{\mathtt{PRE}}$ peripheral clock cycles (1 to 128) \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LL\_PIN}{0x3F61}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \multicolumn{3}{c|}{\texttt{OUTSEL}} & \texttt{INV} & \multicolumn{3}{c|}{\texttt{INSEL}} & \textcolor{black!45}{--} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7:5} & \reg{OUTSEL} & Pin of the data output (P0 to P7) \\
+\texttt{4} & \reg{INV} & Inverts the receive input \\
+\texttt{3:1} & \reg{INSEL} & Pin of the receive input (P0 to P7) \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LL\_B, LL\_A, LL\_C}{0x3F62, 0x3F63, 0x3F64}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent \reg{LL\_B}: bit time in time units, 1 to 256 (0 = 256); in SPI mode half the clock period. \reg{LL\_A}, \reg{LL\_C}: in compare mode the high time of a one and of a zero bit in time units (0 = 256)\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LL\_EVM}{0x3F65}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{TXE} & \texttt{IDLE} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \texttt{RXF} & \texttt{FERR} & \texttt{OVR} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7:6} & \reg{TXE, IDLE} & Event \reg{LT1} while the frame buffer is empty, or while the transmitter is not busy \\
+\texttt{2:0} & \reg{RXF, FERR, OVR} & Event \reg{LR1} while the corresponding bit of \reg{LR1STAT} is set \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LL\_SPI}{0x3F66}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \multicolumn{3}{c|}{\texttt{CLKSEL}} & \texttt{SPIEN} & \texttt{CPOL} & \texttt{CPHA} & \texttt{OEM\_DDR} & \textcolor{black!45}{--} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7:5} & \reg{CLKSEL} & Pin of the clock output in SPI mode (P0 to P7) \\
+\texttt{4} & \reg{SPIEN} & Synchronous master mode (SPI, SWD, JTAG): each frame of \reg{LL\_LEN} bits is sent with a clock, and with \reg{RXEN} one bit is received per clock \\
+\texttt{3} & \reg{CPOL} & Clock level while idle \\
+\texttt{2} & \reg{CPHA} & 0: data changes at the start of a bit and is sampled at the first clock edge; 1: the first clock edge is at the start of the bit and data is sampled at the second \\
+\texttt{1} & \reg{OEM\_DDR} & With \reg{SPIEN}: the data output is driven only while its bit in \reg{DDR} is set (turn-around of SWDIO, three-wire SPI) \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LL\_LEN}{0x3F67}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \multicolumn{5}{c|}{\textcolor{black!45}{--}} & \multicolumn{3}{c|}{\texttt{LEN}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{2:0} & \reg{LEN} & Bits per SPI frame, 1 to 7; 0 gives 8. Stored with each write to \reg{LT1DATA}, so frames of different lengths can be queued. Most significant bit first sends bits \reg{LEN}$-$1 to 0 \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par

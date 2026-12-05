@@ -35,6 +35,10 @@
 \setlength{\parskip}{5pt}
 \captionsetup{font=small,labelfont=bf,skip=6pt}
 \titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.7em}{}
+\usepackage{etoolbox}
+\pretocmd{\section}{\clearpage}{}{}         % every section starts on a new page
+\usepackage[titles]{tocloft}
+\setlength{\cftbeforesecskip}{3pt}        % keeps the contents on the title page
 \titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.7em}{}
 \titlespacing*{\section}{0pt}{14pt}{4pt}
 \titlespacing*{\subsection}{0pt}{9pt}{2pt}
@@ -71,58 +75,148 @@
   breaklines=true,showstringspaces=false,xleftmargin=2pt,xrightmargin=2pt,aboveskip=6pt,belowskip=6pt,
   morekeywords={uint8_t,uint16_t,uint32_t}}
 \newcommand{\tbd}{\textcolor{black!50}{\textit{TBD}}}
+
+% ---- chip variant. This file builds the datasheet of the two-core Changeling-alpha (8x4 tiles).
+% changeling_alpha_lite_datasheet.tex defines \chiplite and inputs this file for Changeling-alpha-lite (4x4 tiles).
+\newif\iflite
+\ifdefined\chiplite \litetrue \fi
+\iflite
+  \newcommand{\chipname}{Changeling-$\alpha$-lite}
+  \newcommand{\chipnamepdf}{Changeling-alpha-lite}
+  \newcommand{\othername}{Changeling-$\alpha$ (two cores, \texttt{changeling\_alpha\_datasheet.pdf})}
+  \newcommand{\dsgen}{../src/rsoc8/doc/ds_gen/lite}
+  \newcommand{\chipid}{\texttt{0xCA}, \texttt{0x02}}
+\else
+  \newcommand{\chipname}{Changeling-$\alpha$}
+  \newcommand{\chipnamepdf}{Changeling-alpha}
+  \newcommand{\othername}{Changeling-$\alpha$-lite (one core, \texttt{changeling\_alpha\_lite\_datasheet.pdf})}
+  \newcommand{\dsgen}{../src/rsoc8/doc/ds_gen/alpha}
+  \newcommand{\chipid}{\texttt{0xCA}, \texttt{0x01}}
+\fi
+\hypersetup{pdftitle={\chipnamepdf\space Datasheet}}
+\fancyhead[L]{\small \chipname\ datasheet}
+\fancyhead[R]{\small Preliminary, revision 0.8}
 \begin{document}
 
 \begin{center}
-{\LARGE\bfseries\color{accent} Changeling-$\alpha$ Datasheet}\\[4pt]
+{\LARGE\bfseries\color{accent} \chipname\ Datasheet}\\[4pt]
+\iflite
+{\large Single-core 8-bit RISC microcontroller with programmable line cells for serial protocols}\\[6pt]
+\else
 {\large Two-core 8-bit RISC microcontroller with programmable line cells for serial protocols}\\[6pt]
+\fi
 {\large Preliminary (\texttt{rcore8} architecture)}\\[8pt]
 Tim S.\ B.\ (GitHub: cpldcpu)\\[2pt]
-{\small Revision 0.7, 4 December 2026. Drafted with Claude (Anthropic) and Gemini 4 Neon (Google).}
+{\small Revision 0.8, 5 December 2026. Drafted with Claude (Anthropic) and Gemini 4 Neon (Google).}
 \end{center}
 
 \noindent\fcolorbox{accent}{fillA}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
-\textbf{Status of this document.} The device has not yet been characterised on fabricated silicon. Digital functional data are from RTL and gate-level simulation; physical hardening (\texttt{ihp-sg13cmos5l}, LibreLane) closes 60\,MHz static timing across all corners, while oscillator figures come from post-layout PEX simulation. Electrical data, pin timing against real silicon, package and ordering information are marked \tbd. Values marked with a superscript e are estimates.}}
+\textbf{Status of this document.} The device has not yet been characterised on fabricated silicon. Digital functional data are from RTL and gate-level simulation; physical hardening (\texttt{ihp-sg13cmos5l}, LibreLane) closes 60\,MHz static timing across all corners, while oscillator figures come from post-layout PEX simulation. Electrical data, pin timing against real silicon, package and ordering information are marked \tbd. Values marked with a superscript e are estimates.\\[3pt]
+\textbf{Variant.} This datasheet describes \chipname. The other variant, \othername, has its own datasheet; section~\ref{sec:variants} lists the differences.}}
 
-{\small\setcounter{tocdepth}{2}\begin{multicols}{2}\tableofcontents\end{multicols}}
+{\footnotesize\setcounter{tocdepth}{2}\begin{multicols}{2}\tableofcontents\end{multicols}}
 
 \section{Features}
 
 \begin{itemize}
+\iflite
+\item \textbf{One 8-bit RISC core} with 16 registers and 70 instructions of 16 bit; most instructions take one
+core cycle. The core runs at half the system clock after reset (30\,MHz at 60\,MHz). Programmed in C with GCC (section~\ref{sec:tools}).
+\item \textbf{Memory:} one 4\,KB SRAM (1\,024 words of 32 bit) for code and data. The data memory of 2\,KB at
+\texttt{0x0040} is the upper half of the code space; a program of up to 2\,KB leaves it free.
+\else
 \item \textbf{Two 8-bit RISC cores} with 16 registers and 70 instructions of 16 bit; most instructions take one
 core cycle. The cores run at half the system clock after reset (30\,MHz at 60\,MHz). Programmed in C with GCC (section~\ref{sec:tools}).
 \item \textbf{Memory:} 2\,KB of code memory per core (1\,024 words of 16 bit, SRAM), 2\,KB of shared data memory.
 A program for one core can use both code memories (4\,KB).
+\fi
 \item \textbf{Program loaded by a host} through either a 4-pin SPI host link or a 1-wire auto-baud open-drain UART on \texttt{uio[7]} after reset (lockable at run time via \reg{HOSTCTL}); no non-volatile memory on the chip.
 The host link also provides chip ID (\texttt{0x9F}), halt, single step, instruction injection, memory and register access, and a mailbox.
+\iflite
+\item \textbf{One pair of line cells and a lite cell.} The pair has a receive cell and a transmit cell that handle the bit level
+of a serial protocol: timing, line code, bit stuffing, framing with parity or a ninth bit, start and stop conditions of a two-wire bus, clocked or self-timed operation. Configurations
+exist for UART, SPI master and slave, I2C master and slave, WS2812 controller and LED, USB low-speed and full-speed (12\,Mbit/s), and 10BASE-T.
+The lite cell is a second port for UART (8N1, two-byte receive queue), SPI, SWD and JTAG master (1 to 8 bits per frame) and WS2812 output.
+\else
 \item \textbf{Two pairs of line cells.} Each pair has a receive cell and a transmit cell that handle the bit level
 of a serial protocol: timing, line code, bit stuffing, framing with parity or a ninth bit, start and stop conditions of a two-wire bus, clocked or self-timed operation. Configurations
 exist for UART, SPI master and slave, I2C master and slave, WS2812 controller and LED, USB low-speed and full-speed (12\,Mbit/s), and 10BASE-T.
+\fi
 \item \textbf{8 bidirectional pins} for the line cells or as port pins (\texttt{uio[7]} shared with the 1-wire host link when enabled), 8 input pins, 8 output pins (\texttt{uo\_out[0]} serves as SPI data out while chip select is active and \reg{HOSTCTL.SPIDIS} = 0, otherwise \reg{PORTC[0]}).
+\iflite
+\item \textbf{16-bit timer} with one compare value and capture from a pin or a line cell event; \textbf{three PWM
+channels}; \textbf{CRC unit} with programmable polynomial up to 16 bit and a fixed Ethernet CRC-32, fed by software or by a line cell.
+\item \textbf{Event system:} 16 event flags, wait for a set of flags without polling, 16 interrupt
+vectors, a time base with a wake-up time.
+\else
 \item \textbf{16-bit timer} with two compare values and capture from a pin or a line cell event; \textbf{three PWM
 channels}; \textbf{CRC unit} with programmable polynomial up to 32 bit, fed by software or by a line cell.
 \item \textbf{Event system:} 16 event flags per core, wait for a set of flags without polling, 16 interrupt
 vectors, a shared time base with a wake-up time per core, four locks between the cores.
+\fi
 \item \textbf{Clocking:} external clock up to 60\,MHz or internal ring oscillator for 60\,MHz with 8-bit trim; trim counter
 and loop against a reference pin, the host clock, a line event (USB keep-alive / SOF) or the internal relaxation
 oscillator of about 100\,kHz; separate dividers for
-cores and peripherals.
+\iflite the core\else cores\fi\ and peripherals.
+\iflite
+\item \textbf{Program protection:} write enable, lower limit and lock for stores to the code area.
+\item Technology: IHP 130\,nm CMOS (\texttt{ihp-sg13cmos5l}) with five metal layers on a $4\times 4$ Tiny Tapeout tile array (854.40 $\times$ 710.64\,$\mu$m); 1.2\,V nominal core (1.08--1.32\,V corners), 3.3\,V I/O; package and measured silicon data: \tbd.
+\else
 \item \textbf{Program protection:} write enables and a lock for the code memories.
 \item Technology: IHP 130\,nm CMOS (\texttt{ihp-sg13cmos5l}) with five metal layers on an $8\times 4$ Tiny Tapeout tile array (1724.16 $\times$ 710.64\,$\mu$m, 1.208\,mm$^2$ core); 1.2\,V nominal core (1.08--1.32\,V corners), 3.3\,V I/O; package and measured silicon data: \tbd.
+\fi
 \end{itemize}
 
 \section{Description}
 
 The device is a host-loaded microcontroller for emulating and bridging serial protocols. The bit-level work of a
-protocol is done by the line cells, which are configured by registers and need no program. The cores move
-bytes, keep protocol state and answer within the deadlines of the protocol. With two cores, one core can serve
+protocol is done by the line cells, which are configured by registers and need no program.
+\iflite
+The core moves bytes, keeps protocol state and answers within the deadlines of the protocol, with interrupts
+for a second port.
+\else
+The cores move bytes, keep protocol state and answer within the deadlines of the protocol. With two cores, one core can serve
 a protocol with tight deadlines, for instance USB, while the other runs a second protocol or the application.
+\fi
 
 \begin{figure}[H]
 \centering
+\iflite
+\resizebox{0.92\textwidth}{!}{\input{../src/rsoc8/doc/figs/fig_block_lite.tex}}
+\else
 \resizebox{0.92\textwidth}{!}{\input{../src/rsoc8/doc/figs/fig_block.tex}}
+\fi
 \caption{Block diagram.}
 \end{figure}
+
+\section{Variants}\label{sec:variants}
+
+The chip exists in two variants with the same core, instruction set, clocking, host link, pins and register
+addresses. The SDK builds a program for one of them (\texttt{ARCH=alpha} or \texttt{ARCH=alpha-lite}). The table
+lists the differences; this datasheet describes \chipname.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lLL@{}}
+\toprule
+& Changeling-$\alpha$ & Changeling-$\alpha$-lite \\
+\midrule
+Tiny Tapeout tiles & $8\times 4$ & $4\times 4$ \\
+Cores & 2, shared bus with arbiter (\reg{ARB}), four locks & 1; \reg{LOCK} bits are plain storage \\
+Memory & 2 $\times$ 2\,KB code SRAM (one per core), 2\,KB data SRAM & one 4\,KB SRAM for code and data; data \texttt{0x0040}--\texttt{0x083F} is code \texttt{0x4800}--\texttt{0x4FFF} \\
+Extra core cycles & bus collisions between the cores & stores to data memory: one per instruction (\texttt{ST}, \texttt{STS}, \texttt{PUSH}, calls, interrupt entry) \\
+Line cells & pairs 0 and 1 (full receive and transmit cells), owner core per pair (\reg{LCOWN}) & pair 0; lite cell at \texttt{0x3F60} for UART, SPI/SWD/JTAG master, WS2812 \\
+Timer & compare A and B & compare A only (\reg{OCB} never set) \\
+PWM & duty values buffered until the period ends & not buffered \\
+CRC unit & polynomial 1 to 32 bit, sources R0, T0, R1, T1, owner core & polynomial 1 to 16 bit or fixed Ethernet CRC-32 (\reg{CRCLEN.ETH32}), sources R0, T0 \\
+Program protection & \reg{PWE}, \reg{XWE}, \reg{PMLIM} in steps of 4 words per code memory & \reg{PWE}, \reg{PMLIM} in steps of 8 words; data-side stores not checked \\
+Host link & control byte selects a core; status for two cores & one core \\
+Chip ID (\texttt{0x9F}) & \texttt{0xCA 0x01} & \texttt{0xCA 0x02} \\
+Protected registers & 7 & 5 (no \reg{ARB}, \reg{LCOWN}) \\
+\bottomrule
+\end{tabularx}
+\caption{Differences between the variants.}
+\end{table}
 
 \section{Pins}\label{sec:pins}
 
@@ -181,9 +275,15 @@ External clock frequency & $f_{CLK}$ & & & 60 & MHz \\
 System clock with core divider 1 (\reg{CLKCDIV} = 0) & & & & 30 & MHz \\
 \midrule
 \multicolumn{6}{@{}l}{\textit{Supply current}} \\
+\iflite
+Core running, 60\,MHz & $I_{DD}$ & & \tbd & & mA \\
+Core waiting, 60\,MHz & & & \tbd & & mA \\
+Internal oscillator, core waiting & & & \tbd & & mA \\
+\else
 Both cores running, 60\,MHz & $I_{DD}$ & & \tbd & & mA \\
 Both cores waiting, 60\,MHz & & & \tbd & & mA \\
 Internal oscillator, cores waiting & & & \tbd & & mA \\
+\fi
 \midrule
 \multicolumn{6}{@{}l}{\textit{Pins}} \\
 Input low / high level & $V_{IL}$, $V_{IH}$ & \tbd & & \tbd & V \\
@@ -220,6 +320,47 @@ $-40\,^\circ$C); minimum and maximum are the lowest and highest of the three. Th
 
 \subsection{Memory map}
 
+\iflite
+Code and data are in one SRAM of 4\,KB (1\,024 words of 32 bit). The core fetches instructions from it, and
+loads and stores reach it through two windows of the data address space.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Data addresses & Size & Content \\
+\midrule
+\texttt{0x0000} to \texttt{0x003F} & 64 & fast I/O registers \\
+\texttt{0x0040} to \texttt{0x083F} & 2\,048 & data memory: SRAM bytes \texttt{0x800} to \texttt{0xFFF} (the same bytes as code \texttt{0x4800} to \texttt{0x4FFF}) \\
+\texttt{0x0840} to \texttt{0x0FFF} & 1\,984 & SRAM bytes \texttt{0x000} to \texttt{0x7BF} (the same bytes as code \texttt{0x4000} to \texttt{0x47BF}); not checked by the program protection \\
+\texttt{0x3F00} to \texttt{0x3FFF} & 256 & configuration page \\
+\texttt{0x4000} to \texttt{0x4FFF} & 4\,096 & code: SRAM bytes \texttt{0x000} to \texttt{0xFFF}, low byte of a word first \\
+\bottomrule
+\end{tabularx}
+\caption{Data address space. Other addresses are reserved; a store to \texttt{0x1000} to \texttt{0x3EFF} also reaches the SRAM, because the data memory decodes only address bits 11 to 0.}
+\end{table}
+
+\subsection{Code and data memory}
+
+The SRAM is empty after power-up and is written by the host (section~\ref{sec:host}). The core executes from
+word address 0 (\texttt{0x4000}) up to word 2\,047 (\texttt{0x4FFF}). The stack pointer starts at \texttt{0x083F},
+the top of the data memory, which is the last byte of the SRAM. A program of up to 2\,048 bytes and the data
+memory therefore do not overlap; this is the default of the SDK (\texttt{MAX\_CODE\_BYTES=2048}). A longer
+program reaches into the data memory, and the linker settings have to keep variables and stack clear of it.
+
+The core reads constants through the code addresses; such a load takes 3 cycles, as a store to them. The SRAM
+has one port: an instruction fetch, a data access and a host access use it in different cycles. A store to
+data memory costs the core one cycle more than on the two-core variant, because the instruction word fetched
+in the same cycle has to be read again (section~\ref{sec:core}).
+
+\subsection{Program protection}
+
+Stores by the core through the code addresses (\texttt{0x4000} to \texttt{0x4FFF}) are ignored unless \reg{PWE}
+is set. \reg{PMLIM} protects the lower part of the code in steps of eight words (16 bytes). \reg{LOCK} blocks
+all program writes until the next reset. Writes by the host link are not affected. Stores to the data addresses
+\texttt{0x0840} to \texttt{0x0FFF} reach the lower 1\,984 bytes of the code without these checks; a stray
+pointer into that range can overwrite the program.
+\else
 Both cores use the same data address space.
 
 \begin{table}[H]
@@ -261,14 +402,15 @@ about 4 clock cycles per byte; large buffers are placed in the section \texttt{.
 Stores by a core to a code memory are ignored unless they are enabled: \reg{PWE} for the core's own code memory,
 \reg{XWE} for the other one. \reg{PMLIM} protects the lower part of both code memories in steps of four words.
 \reg{LOCK} blocks all program writes until the next reset. Writes by the host link are not affected.
+\fi
 
-\input{../src/rsoc8/doc/ds_gen/mem.tex}
+\input{\dsgen/mem.tex}
 
 \section{Clocking and reset}\label{sec:clk}
 
 \subsection{Reset}
 
-The reset pin is active low and asynchronous. After reset both cores are held, the peripherals are in their
+The reset pin is active low and asynchronous. After reset \iflite the core is\else both cores are\fi\ held, the peripherals are in their
 reset state, and the system clock is the source selected by the strap pin. The host loads the program and
 releases the core reset with a control command (section~\ref{sec:host}). Time from the release of the reset pin
 to the first host access, and brown-out behaviour: \tbd.
@@ -297,7 +439,7 @@ switched off while it is the active or the requested source.
 \subsection{Dividers}
 
 The core divider (\reg{CLKCDIV}) and the peripheral divider (\reg{CLKPDIV}) each enable their part in one of
-$n+1$ cycles of the source clock, $n$ = 0 to 255. After reset \reg{CLKCDIV} is 1: the cores run at half the
+$n+1$ cycles of the source clock, $n$ = 0 to 255. After reset \reg{CLKCDIV} is 1: the \iflite core runs\else cores run\fi\ at half the
 system clock, the peripherals at the full rate. \reg{CLKCDIV} = 0 is allowed only with a system clock of
 30\,MHz or less. They are independent: changing the core divider does not
 change a bit rate. The peripheral divider applies to the line cells, the timer, the PWM and the time base;
@@ -333,12 +475,41 @@ it is enabled before the first trim.
 The example was compiled (252 bytes). The loop with the reference pin and the loop and single measurement
 with the relaxation oscillator are part of a simulated test of the clocking block, with other values.
 
-\input{../src/rsoc8/doc/ds_gen/clock.tex}
+\input{\dsgen/clock.tex}
 
 \section{CPU core}\label{sec:core}
 
 \subsection{Overview}
 
+\iflite
+The chip has one 8-bit RISC core with 16 general registers, a status register, a stack pointer of 12 bit and
+an 11-bit program counter. Instructions are one word of 16 bit. An instruction is fetched in one cycle and
+executed in the next while the following one is fetched, so most instructions take one clock cycle and a taken
+jump takes two. Code and data are in one SRAM (section~\ref{sec:mem}); the code can also be read as data.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Item & Description \\
+\midrule
+Registers & r16 to r31, 8 bit each. Three pairs are 16-bit pointers for indirect addressing: X = r27:r26, Y = r29:r28, Z = r31:r30 \\
+Status register \reg{SREG} & flags I (interrupt enable), T (bit copy), S (sign, N xor V), V (overflow), N (negative), Z (zero), C (carry). Bit 5 reads as zero \\
+Stack pointer \reg{SP} & 12 bit, in the data memory, grows downwards. PUSH stores at SP and then decrements it. A call or an interrupt stores the return address in two bytes. Resets to \texttt{0x083F}; the start-up code may relocate it \\
+Program counter & in words, 11 bit: 2\,048 words at \texttt{0x4000} to \texttt{0x4FFF} \\
+Reset & execution starts at word 0, with all flags cleared \\
+\bottomrule
+\end{tabularx}
+\caption{Programming model of the core.}
+\end{table}
+
+\input{\dsgen/core.tex}
+
+\paragraph{Core control.} \reg{CORECTL} stops the core; only a core reset by the host starts it again. \reg{LOCK}
+has the address and bits of the lock register of the two-core variant and only stores them.
+
+\input{\dsgen/corectl.tex}
+\else
 The chip has two identical 8-bit RISC cores. Each core has 16 general registers, a status register, a stack
 pointer of 12 bit and a program counter. Instructions are one word of 16 bit. An instruction is fetched in one
 cycle and executed in the next while the following one is fetched, so most instructions take one clock cycle
@@ -354,7 +525,6 @@ Item & Description \\
 \midrule
 Registers & r16 to r31, 8 bit each. Three pairs are 16-bit pointers for indirect addressing: X = r27:r26, Y = r29:r28, Z = r31:r30 \\
 Status register \reg{SREG} & flags I (interrupt enable), T (bit copy), S (sign, N xor V), V (overflow), N (negative), Z (zero), C (carry). Bit 5 reads as zero \\
-Stack pointer \reg{SP} & 12 bit, in the data memory, grows downwards. PUSH stores at SP and then decrements it. A call or an interrupt stores the return address in two bytes. Zero after reset; the start-up code sets it \\
 Stack pointer \reg{SP} & 12 bit, in the data memory, grows downwards. PUSH stores at SP and then decrements it. A call or an interrupt stores the return address in two bytes. Resets to \texttt{0x083F} (core 0) and \texttt{0x043F} (core 1); the start-up code may relocate it \\
 Program counter & in words. Core 0: 11 bit, 2\,048 words in two code memories. Core 1: 10 bit, 1\,024 words \\
 Reset & execution starts at word 0 of the core's code memory, with all flags cleared \\
@@ -363,18 +533,25 @@ Reset & execution starts at word 0 of the core's code memory, with all flags cle
 \caption{Programming model of a core.}
 \end{table}
 
-\input{../src/rsoc8/doc/ds_gen/core.tex}
+\input{\dsgen/core.tex}
+\fi
 
 \subsection{Instruction set}
 
 There is no multiply instruction and no instruction with a displacement in the address. Codes that are not in
 the table execute as no operation.
 
-\input{../src/rsoc8/doc/ds_gen/instr.tex}
+\input{\dsgen/instr.tex}
 
+\iflite
+\noindent\textsuperscript{a} Load through a pointer: 2 cycles from the data memory, 1 cycle from a register (fast I/O or
+configuration page), 3 cycles from the code addresses.\\
+\textsuperscript{b} Store through a pointer: 1 cycle to a register, 2 cycles to the data memory, 3 cycles to the code addresses.
+\else
 \noindent\textsuperscript{a} Load through a pointer: 2 cycles from the data memory, 1 cycle from a register (fast I/O or
 configuration page), 3 cycles from the core's own code memory.\\
 \textsuperscript{b} Store through a pointer: 1 cycle; 3 cycles to the core's own code memory.
+\fi
 
 \paragraph{Flags.} Z is set when the result is zero; for \texttt{SBC}, \texttt{SBCI} and \texttt{CPC} it stays set only
 if it was set before, so a multi-byte comparison gives the right result. N is bit 7 of the result. V is the
@@ -394,6 +571,17 @@ The cycle counts of table~\ref{tab:instr} are clock cycles in which the core is 
 
 \begin{itemize}
 \item \textbf{Core divider.} With \reg{CLKCDIV} = $n$ the core is enabled in one of $n+1$ clock cycles.
+\iflite
+\item \textbf{Host accesses.} A memory or register access by the host link uses the SRAM port or the register bus
+in that cycle; the host accesses memory only while the core is halted or in reset (section~\ref{sec:host}).
+\end{itemize}
+
+The table already contains the cost of the single SRAM port: a store to the data memory takes the cycle in
+which the next instruction word would be fetched, so the word is fetched again in the following cycle
+(\texttt{ST}, \texttt{STS}, \texttt{PUSH}, calls and the interrupt entry each take one cycle more than on the
+two-core variant). Loads and returns are not affected. An interrupt entry takes 3 cycles and \texttt{RETI} 3.
+At 60\,MHz with the reset value of the divider the core executes up to 30 million one-cycle instructions per second.
+\else
 \item \textbf{Held cycles.} When both cores need the data memory or the register bus in the same cycle, one of them
 is held for that cycle (section~\ref{sec:twocore}). A core with priority, and a core whose partner waits, is
 never held.
@@ -401,22 +589,23 @@ never held.
 
 An interrupt entry takes 2 cycles and \texttt{RETI} 3. At 60\,MHz with the reset value of the divider a core executes up to 30 million
 one-cycle instructions per second.
+\fi
 
 \subsection{Data addressing}
 
 All loads and stores use the data address space of section~\ref{sec:mem}. \texttt{IN}, \texttt{OUT} reach the fast
 I/O registers at addresses 0 to 63; \texttt{SBI}, \texttt{CBI}, \texttt{SBIC} and \texttt{SBIS} reach addresses 0 to 31 and
 change or test one bit without reading the other bits. \texttt{LDS} and \texttt{STS} have a 7-bit address and reach
-the data memory from \texttt{0x40} to \texttt{0xBF}. Everything else, including the configuration page and the code
-memories, is reached through the pointers X, Y and Z, with optional increment after or decrement before the
+the data memory from \texttt{0x40} to \texttt{0xBF}. Everything else, including the configuration page and the \iflite code\else code
+memories\fi, is reached through the pointers X, Y and Z, with optional increment after or decrement before the
 access.
 
 \subsection{Interrupts}
 
-Each core has 16 interrupt sources, which are the 16 event flags of section~\ref{sec:events}. Flag $n$ uses vector
-$n+1$, which is word address $n+1$ of the core's code memory; word 0 is the reset vector. An interrupt is taken
+\iflite The core has\else Each core has\fi\ 16 interrupt sources, which are the 16 event flags of section~\ref{sec:events}. Flag $n$ uses vector
+$n+1$, which is word address $n+1$ of the \iflite code\else core's code memory\fi; word 0 is the reset vector. An interrupt is taken
 at the start of an instruction when I is set, the flag is set and its bit in \reg{IER} is set. The lowest
-pending vector is taken first. The entry stores the return address, clears I and takes 2 cycles. \texttt{RETI}
+pending vector is taken first. The entry stores the return address, clears I and takes \iflite 3\else 2\fi\ cycles. \texttt{RETI}
 returns and sets I. After an instruction that sets I, one more instruction is executed before an interrupt is
 taken.
 
@@ -428,9 +617,15 @@ Vector & Source & Vector & Source \\
 \midrule
 0 & reset & 9 & receive cell 0 \\
 1 & pin change & 10 & transmit cell 0 \\
+\iflite
+2 & timer capture & 11 & lite cell, receive \\
+3 & timer compare A & 12 & lite cell, transmit \\
+4 & (timer compare B, never set) & 13 & software flag 0 \\
+\else
 2 & timer capture & 11 & receive cell 1 \\
 3 & timer compare A & 12 & transmit cell 1 \\
 4 & timer compare B & 13 & software flag 0 \\
+\fi
 5 & timer overflow & 14 & software flag 1 \\
 6 & mailbox & 15 & software flag 2 \\
 7 & trim counter & 16 & software flag 3 \\
@@ -443,16 +638,21 @@ their source or by firmware.}
 
 \subsection{Waiting, SLEEP and BREAK}
 
-A core can stop until an event arrives, without an interrupt routine: writing the wait mask (\reg{WAITH}, then
+\iflite The core\else A core\fi\ can stop until an event arrives, without an interrupt routine: writing the wait mask (\reg{WAITH}, then
 \reg{WAITL}) stops the core until one of the selected event flags is set; it then continues with the next
 instruction. \texttt{SLEEP} does the same with the mask written last. An enabled pending interrupt also ends a wait.
-A waiting core does not use the bus, so the other core is not held. \texttt{BREAK} halts the core until the host
+\iflite\else A waiting core does not use the bus, so the other core is not held. \fi\texttt{BREAK} halts the core until the host
 link releases it (section~\ref{sec:host}).
 
 \subsection{Protected registers}
 
+\iflite
+Five registers accept a write only if the core has written the value \texttt{0xD8} to \reg{CCP} within the
+preceding four instructions: \reg{CLKCTL}, \reg{CLKCDIV}, \reg{PMCR}, \reg{PMLIM} and \reg{HOSTCTL}.
+\else
 Seven registers accept a write only if the same core has written the value \texttt{0xD8} to \reg{CCP} within the
-preceding four instructions: \reg{CLKCTL}, \reg{CLKCDIV}, \reg{ARB}, \reg{LCOWN}, \reg{PMCR}, \reg{PMLIM} and \reg{HOSTCTL}. The
+preceding four instructions: \reg{CLKCTL}, \reg{CLKCDIV}, \reg{ARB}, \reg{LCOWN}, \reg{PMCR}, \reg{PMLIM} and \reg{HOSTCTL}.
+\fi The
 macro \texttt{PROT\_WRITE(reg, value)} of the header file produces the sequence.
 
 \subsection{Compilers}\label{sec:compiler}
@@ -477,6 +677,7 @@ routines: function arguments are passed in r25 down to r20 and further arguments
 load or store with displacement, so access to structure members and stack variables costs extra instructions;
 \texttt{LDS} and \texttt{STS} reach only the first 128 bytes of the data memory.
 
+\iflite\else
 \section{Two cores}\label{sec:twocore}
 
 \subsection{Start and stop}
@@ -512,7 +713,8 @@ it is one if the core holds the lock. Clearing the bit releases it. The header f
 either core sets and clears with a single-bit instruction; the other core can wait for them or take an
 interrupt. Section~\ref{sec:ex2c} has an example.
 
-\input{../src/rsoc8/doc/ds_gen/twocore.tex}
+\input{\dsgen/twocore.tex}
+\fi
 
 \section{I/O ports}\label{sec:ports}
 
@@ -527,7 +729,7 @@ at the pin. A change of a pin of the bidirectional port whose bit is set in \reg
 \reg{PC}. A line cell can use any pin of the bidirectional port as input; a pin whose output is claimed by a
 transmit cell does not follow \reg{PORT}.
 
-\input{../src/rsoc8/doc/ds_gen/ports.tex}
+\input{\dsgen/ports.tex}
 
 \noindent Pin positions in \reg{PINB} and \reg{PORTC} are provisional (section~\ref{sec:pins}).
 \noindent Pin positions in \reg{PINB} and \reg{PORTC} are fixed for the Tiny Tapeout top module (\nolinkurl{tt_um_cpldcpu_changeling_alpha}, section~\ref{sec:pins}).
@@ -536,12 +738,18 @@ transmit cell does not follow \reg{PORT}.
 
 \subsection{Event flags}
 
+\iflite
+The core sees 16 event flags in \reg{IFRL} and \reg{IFRH}. A flag can end a wait (section~\ref{sec:core}), raise an
+interrupt if its bit in \reg{IERL}/\reg{IERH} is set, or be read and cleared by firmware. \reg{LR0} and \reg{LT0}
+belong to pair 0, \reg{LR1} and \reg{LT1} to the lite cell. \reg{OCB} is never set.
+\else
 Each core sees 16 event flags in \reg{IFRL} and \reg{IFRH}. A flag can end a wait (section~\ref{sec:core}), raise an
 interrupt if its bit in \reg{IERL}/\reg{IERH} is set, or be read and cleared by firmware. The flags of the timer,
 the pin change, the trim counter and the mailbox are shared by both cores. The four line cell flags are seen
 only by the owner core of the pair. \reg{DLY} exists once per core.
+\fi
 
-\input{../src/rsoc8/doc/ds_gen/events.tex}
+\input{\dsgen/events.tex}
 
 \subsection{Waiting for events}
 
@@ -557,9 +765,14 @@ in which firmware clears its flag keeps the flag set.
 
 \subsection{Time base and wake-up time}
 
+\iflite
+A 16-bit counter counts the cycles of the peripheral clock; it is read in \reg{DLYL}/\reg{DLYH}. Writing \reg{DLYH}
+and then \reg{DLYL} sets the wake-up time and clears the \reg{DLY} flag,
+\else
 A 16-bit counter counts the cycles of the peripheral clock and is shared by both cores; it is read in
 \reg{DLYL}/\reg{DLYH}. Each core has a wake-up time: writing \reg{DLYH} and then \reg{DLYL} sets it and clears the
-core's \reg{DLY} flag, and the flag is set when the time base reaches that value. \texttt{delay\_after(n)} sets the
+core's \reg{DLY} flag,
+\fi and the flag is set when the time base reaches that value. \texttt{delay\_after(n)} sets the
 wake-up time $n$ cycles ahead, at most 32\,767. The time base repeats after 65\,536 cycles (1.09\,ms at
 60\,MHz with \reg{CLKPDIV} = 0); longer times are counted in firmware or with the timer. After reset the wake-up
 time is zero, so \reg{DLY} is set at the first wrap of the time base; firmware sets a wake-up time before it
@@ -576,7 +789,7 @@ A line cell is a fixed circuit with a timer, a lookup table for the line code an
 program: firmware writes its configuration registers once and then only moves frames and reads status. A
 \emph{receive cell} turns the signal on a pin into frames of 1 to 8 bits. A \emph{transmit cell} turns frames
 into a signal on one or two pins. A \emph{pair} is one receive cell and one transmit cell with two links between
-them. The chip has two pairs. One protocol port normally uses one pair: a UART uses the receive cell for the
+them. \iflite The chip has one pair (pair 0); in place of pair 1 it has the lite cell of section~\ref{sec:lite}.\else The chip has two pairs.\fi\ One protocol port normally uses one pair: a UART uses the receive cell for the
 receive line and the transmit cell for the transmit line; an SPI master uses the transmit cell for clock and
 data out and the receive cell for data in.
 
@@ -693,8 +906,8 @@ three flags are in \reg{LCX}. They are cleared by writing a one, which also writ
 
 \paragraph{Chip select, pins and events.} A cell with \reg{SSEN} is held in reset and does not drive its pins
 while its chip select pin is inactive. A pin whose output is claimed by a transmit cell does not follow the
-port register. Each pair belongs to one core (\reg{LCOWN}); only that core can access its registers and sees its
-event flags. A status bit selected in \reg{LCEVM} sets the event flag of the cell, on which the core can wait.
+port register. \iflite\else Each pair belongs to one core (\reg{LCOWN}); only that core can access its registers and sees its
+event flags. \fi A status bit selected in \reg{LCEVM} sets the event flag of the cell, on which the core can wait.
 
 \paragraph{Fixed delays.} A pin level reaches the receive cell two clock cycles after it is at the pin. A frame
 written to \reg{LTnDATA} appears at the pin three clock cycles after the write when the transmitter is idle.
@@ -853,11 +1066,18 @@ second line in bits 7:5 and \reg{BLEN} in bit 0. \texttt{OUT} of USB transmit ho
 \subsection{Registers of the line cells}\label{sec:lcregs}
 
 
+\iflite
+The two cells of pair 0 have the same register layout. This section describes the receive cell and the transmit
+cell; the table gives their addresses. A receive cell has 14 configuration registers, a transmit cell 14.
+A register or field that a cell type does not have reads as zero. All configuration registers are R/W and
+reset to \texttt{0x00}. Configuration
+\else
 The four cells have the same register layout. This section describes one receive cell and one transmit cell;
 the table gives the addresses of all four. A receive cell has 14 configuration registers, a transmit cell 14.
 A register or field that a cell type does not have reads as zero. All configuration registers are R/W and
 reset to \texttt{0x00}. Each pair has an owner core (\reg{LCOWN}); only the owner can access the cells of the pair
-and sees their event flags. Configuration registers are written while the cell is disabled (\reg{EN} = 0);
+and sees their event flags. Configuration
+\fi registers are written while the cell is disabled (\reg{EN} = 0);
 while it is enabled only \reg{RXEN}, \reg{TXEN}, \reg{LOW2}, \reg{LCEVM} and \reg{LCX} may be changed. In \reg{LCX} the fields \reg{PAR}, \reg{ESTR} and \reg{BCD} keep their values while the cell is enabled.
 
 \begin{table}[H]
@@ -868,12 +1088,22 @@ Cell & Configuration block & Status register & Data register & Event flag \\
 \midrule
 Receive cell 0 (R0) & \texttt{0x3F00} + offset & \texttt{LR0STAT} \texttt{0x08} & \texttt{LR0DATA} \texttt{0x09} & \texttt{LR0}, \reg{IFRH} bit 0 \\
 Transmit cell 0 (T0) & \texttt{0x3F10} + offset & \texttt{LT0STAT} \texttt{0x0A} & \texttt{LT0DATA} \texttt{0x0B} & \texttt{LT0}, bit 1 \\
+\iflite
+Lite cell, receive & \texttt{0x3F60} to \texttt{0x3F67} & \texttt{LR1STAT} \texttt{0x10} & \texttt{LR1DATA} \texttt{0x11} & \texttt{LR1}, bit 2 \\
+Lite cell, transmit & (shared) & \texttt{LT1STAT} \texttt{0x12} & \texttt{LT1DATA} \texttt{0x13} & \texttt{LT1}, bit 3 \\
+\else
 Receive cell 1 (R1) & \texttt{0x3F60} + offset & \texttt{LR1STAT} \texttt{0x10} & \texttt{LR1DATA} \texttt{0x11} & \texttt{LR1}, bit 2 \\
 Transmit cell 1 (T1) & \texttt{0x3F70} + offset & \texttt{LT1STAT} \texttt{0x12} & \texttt{LT1DATA} \texttt{0x13} & \texttt{LT1}, bit 3 \\
+\fi
 \bottomrule
 \end{tabular}
+\iflite
+\caption{Addresses of the line cells. R0 and T0 form pair 0; the lite cell is described in section~\ref{sec:lite}. In C:
+\texttt{LC\_REG(LC\_T0, LC\_ENC)} is register \texttt{LCENC} of transmit cell 0.}
+\else
 \caption{Addresses of the four line cells. R0 and T0 form pair 0, R1 and T1 pair 1. In C:
 \texttt{LC\_REG(LC\_T1, LC\_ENC)} is register \texttt{LCENC} of transmit cell 1.}
+\fi
 \end{table}
 
 \paragraph{Status and data.} Reading \reg{LRnDATA} returns the oldest received frame and removes it; the receive
@@ -882,7 +1112,11 @@ ignored. A status bit selected in \reg{LCEVM} sets the event flag of the cell. L
 one to them. Disabling a cell clears its status and its buffers.
 
 \par\vspace{4pt}\noindent\begin{minipage}{\linewidth}
+\iflite
+\reghead{LR0STAT, LT0STAT}{0x08 (R), 0x0A (T)}{mixed (R), R (T)}{\texttt{0x00} (R), \texttt{0x40} (T)}
+\else
 \reghead{LRnSTAT, LTnSTAT}{0x08/0x10 (R), 0x0A/0x12 (T)}{mixed (R), R (T)}{\texttt{0x00} (R), \texttt{0x40} (T)}
+\fi
 \vspace{2pt}
 {\centering\footnotesize\setlength{\tabcolsep}{2pt}%
 \begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
@@ -911,6 +1145,7 @@ Bit & Cell & Kind & Set when & Cleared by \\
 \end{tabularx}\par}
 \end{minipage}\par
 
+\iflite\else
 \par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
 \reghead{LCOWN}{0x3F51}{R/W, protected}{\texttt{0x02}}
 \vspace{2pt}
@@ -930,7 +1165,9 @@ Bits & Field & Description \\
 \end{tabularx}\par}
 \end{minipage}\par
 
-\paragraph{Configuration registers.} Listed below in ascending offset order within each cell's configuration block (\texttt{0x3F00}, \texttt{0x3F10}, \texttt{0x3F60}, \texttt{0x3F70}); all are R/W and reset to \texttt{0x00}. Where receive (\texttt{R}) and transmit (\texttt{T}) differ at the same offset, both bit rows are shown.
+\fi
+
+\paragraph{Configuration registers.} Listed below in ascending offset order within each cell's configuration block (\iflite\texttt{0x3F00}, \texttt{0x3F10}\else\texttt{0x3F00}, \texttt{0x3F10}, \texttt{0x3F60}, \texttt{0x3F70}\fi); all are R/W and reset to \texttt{0x00}. Where receive (\texttt{R}) and transmit (\texttt{T}) differ at the same offset, both bit rows are shown.
 
 \par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
 \reghead{LCCTRL}{+0 (R, T)}{R/W}{\texttt{0x00}}
@@ -1240,71 +1477,164 @@ in the middle of the frame time.
 \item Forwarding regenerates the high times of a pulse-width code and keeps the bit period of the input.
 \end{itemize}
 
+\iflite
+\subsection{Lite cell}\label{sec:lite}
+
+The lite cell takes the place of pair 1. It has a transmitter and a receiver with a common time unit and bit
+time, and no line code, bit stuffing or match pattern. Its event flags are \reg{LT1} and \reg{LR1}, its status
+and data registers those of pair 1 on the two-core variant (\texttt{0x10} to \texttt{0x13}, with the same
+positions of \reg{RXF}, \reg{FERR}, \reg{OVR}, \reg{TXE} and \reg{BUSY}). Its configuration registers are at
+\texttt{0x3F60} to \texttt{0x3F67}. It works in one of three modes:
+
+\begin{itemize}
+\item \textbf{UART} (\reg{SPIEN} = 0, \reg{CMP} = 0): 8 data bits, no parity, one stop bit, in both directions.
+The transmitter sends a start bit (inverse of \reg{IDLE}), eight data bits and a stop bit (\reg{IDLE}), each
+\reg{LL\_B} time units long; a frame written during the current one follows without a gap. The receiver waits
+for a falling edge of the input (after \reg{INV}), checks half a bit time later that the start bit is still low,
+and then samples the data bits and the stop bit at intervals of one bit time. A low stop bit sets \reg{FERR}; the
+byte is kept. The queue holds two bytes; a third byte that arrives before one is read is lost and sets
+\reg{OVR}.
+\item \textbf{Compare mode} (\reg{CMP} = 1), for WS2812 and other pulse-width codes: each bit lasts \reg{LL\_B}
+units and is high for \reg{LL\_A} units (one) or \reg{LL\_C} units (zero). Bytes follow without a gap; when the
+buffer is empty the output returns to the \reg{IDLE} level. The reset pause of WS2812 is timed by firmware.
+\item \textbf{SPI master} (\reg{SPIEN} = 1), also for SWD and JTAG: the clock is on pin \reg{CLKSEL}, data out on
+\reg{OUTSEL}, data in on \reg{INSEL}. Each frame has \reg{LL\_LEN} bits (1 to 8), each bit two halves of
+\reg{LL\_B} units. With \reg{RXEN} one bit is received per clock, and the frame goes into the receive queue
+right-aligned. Frames written during a transfer follow without a gap. There is no chip select; firmware drives
+it as a port pin. With \reg{OEM\_DDR} the data pin is driven only while its \reg{DDR} bit is set, which gives the
+turn-around of SWDIO.
+\end{itemize}
+
+\paragraph{Timing and pins.} The time unit is $2^{\mathtt{PRE}}$ peripheral clock cycles, that is
+$2^{\mathtt{PRE}}\,(\mathtt{PDIV}+1)$ system clock cycles; the bit time is \reg{LL\_B} units (1 to 256, 0 gives 256).
+A pin level reaches the receiver two clock cycles after it is at the pin. While \reg{TXEN} is set the cell drives
+pin \reg{OUTSEL} (at the \reg{IDLE} level between frames), and with \reg{SPIEN} also pin \reg{CLKSEL}; the
+outputs of transmit cell 0 have priority on the same pin, and \reg{ODE} makes a pin open-drain as for the other
+cells.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lllllll@{}}
+\toprule
+Use at 60\,MHz, \reg{CLKPDIV} = 0 & \reg{LL\_CTRL} & \reg{LL\_PIN} & \reg{LL\_B} & \reg{LL\_A}, \reg{LL\_C} & \reg{LL\_SPI} & Rate \\
+\midrule
+UART, RX P2, TX P3 & \texttt{0xD8} & \texttt{0x64} & 60 & -- & \texttt{0x00} & 1\,Mbaud \\
+UART, RX P2, TX P3 & \texttt{0xDA} & \texttt{0x64} & 130 & -- & \texttt{0x00} & 115\,385\,baud \\
+WS2812, P3 & \texttt{0xA0} & \texttt{0x60} & 75 & 48, 24 & \texttt{0x00} & 800\,kbit/s \\
+SPI mode 0, CLK P0, MOSI P1, MISO P2 & \texttt{0xC0} & \texttt{0x24} & 4 & -- & \texttt{0x10} & 7.5\,MHz \\
+\bottomrule
+\end{tabular}
+\caption{Lite cell settings. The first line is the setting of the simulated test firmware \texttt{fwu\_echo\_lite.c};
+the SWD and JTAG examples use the SPI setting. The SDK functions \texttt{lc\_lite\_uart\_init},
+\texttt{lc\_lite\_ws2812\_init} and \texttt{lc\_lite\_spi\_init} write these registers.}
+\end{table}
+
+\begin{lstlisting}
+lc_lite_uart_init(2, 3, 0, 60);            /* RX P2, TX P3, PRE 0, B = 60: 1 Mbaud at 60 MHz */
+LC_REG(LC_LITE, LL_EVM) = LLE_RXF;         /* event LR1 only for a received byte */
+for (;;) {
+    wait_for(EV_LR1);
+    uint8_t d = LR1DATA;
+    while (!(LT1STAT & LCS_TXE)) ;
+    LT1DATA = d;                           /* echo */
+}
+\end{lstlisting}
+
+\input{\dsgen/litecell.tex}
+\fi
+
 \section{16-bit timer}\label{sec:timer}
 
 The timer counts cycles of the peripheral clock divided by $2^{\mathtt{PS}}$ while \reg{RUN} is set. It has:
 
 \begin{itemize}
+\iflite
+\item \textbf{One compare value.} When the count equals \reg{OCRA}, the event flag \reg{OCA} is set. With
+\else
 \item \textbf{Two compare values.} When the count equals \reg{OCRA} or \reg{OCRB}, the event flag \reg{OCA} or \reg{OCB}
-is set. With \reg{CTC} the count restarts at zero after it has reached \reg{OCRA}, which gives a period of
+is set. With
+\fi \reg{CTC} the count restarts at zero after it has reached \reg{OCRA}, which gives a period of
 \reg{OCRA}+1 counts.
 \item \textbf{Overflow.} The flag \reg{OVF} is set when the count wraps from \texttt{0xFFFF} to zero.
 \item \textbf{Capture.} The count is copied to \reg{ICR} and the flag \reg{CAPT} is set by an edge on a pin of the
-bidirectional port, by an accepted edge of a receive cell, or by the reference event of a receive cell. This
+bidirectional port, by an accepted edge of \iflite receive cell 0\else a receive cell\fi, or by the reference event of \iflite receive cell 0\else a receive cell\fi. This
 measures pulse widths and the time of protocol events; the USB firmware uses it for the answer time.
 \end{itemize}
 
 The 16-bit registers are read low byte first and written high byte first; the header file has
-\texttt{timer\_count}, \texttt{timer\_capture} and \texttt{timer\_set}. There is one timer for both cores.
+\texttt{timer\_count}, \texttt{timer\_capture} and \texttt{timer\_set}.\iflite\else\ There is one timer for both cores.\fi\
 Section~\ref{sec:expwm} has an example.
 
-\input{../src/rsoc8/doc/ds_gen/timer.tex}
+\input{\dsgen/timer.tex}
 
 \section{PWM}\label{sec:pwm}
 
 Three PWM channels share one 8-bit counter that counts cycles of the peripheral clock divided by
 $2^{\mathtt{PPS}}$ from zero to \reg{PWMTOP}. The period is \reg{PWMTOP}+1 counts. The output of channel $n$ is high
 while the count is below \reg{PWMn}, so the value 0 gives a constant low level and a value above \reg{PWMTOP} a
-constant high level. A new duty value is taken over when the counter restarts, so no period is cut short. An
+constant high level.
+\iflite
+Duty values and \reg{PWMTOP} are not buffered: a write takes effect at once, so the period in which it happens
+can have one pulse of an intermediate length. If \reg{PWMTOP} is lowered below the count, the counter restarts at
+the next tick. An enabled channel drives its output pin (PWM0 to PWM2) in place of the port bit.
+\else
+A new duty value is taken over when the counter restarts, so no period is cut short. An
 enabled channel drives its output pin (PWM0 to PWM2) in place of the port bit. In simulation a period of 100
 cycles with duty values of 25, 50 and 75 was exact while both cores ran protocols.
+\fi
 
-\input{../src/rsoc8/doc/ds_gen/pwm.tex}
+\input{\dsgen/pwm.tex}
 
 \section{CRC unit}\label{sec:crc}
 
+\iflite
+The CRC unit is a shift register of 1 to 16 bit with a programmable polynomial. It shifts towards the high or
+the low bit, so it covers CRCs that are defined with either bit order. With \reg{CRCLEN.ETH32} it computes the
+Ethernet CRC-32 instead, with the fixed reflected polynomial \texttt{0xEDB88320} in all four bytes of
+\reg{CRCVAL}. Any \reg{CRCLEN} value from 16 to 31 sets \reg{ETH32}, so the setting for a 32-bit CRC of the
+two-core variant (\reg{CRCLEN} = 31, polynomial \texttt{0xEDB88320}) gives the same result here; the
+example below runs on both variants. It takes its input from one of three sources:
+
+\begin{itemize}
+\item bytes that firmware writes to \reg{CRCIN}; two bits are processed per clock cycle, so one byte takes four clock cycles;
+\item the bits that receive cell 0 delivers, starting after the match pattern, without stuffed bits;
+\item the bits that transmit cell 0 sends.
+\end{itemize}
+\else
 The CRC unit is a shift register of 1 to 32 bit with a programmable polynomial. It shifts towards the high or
 the low bit, so it covers CRCs that are defined with either bit order. It takes its input from one of five
 sources:
 
 \begin{itemize}
-\item bytes that firmware writes to \reg{CRCIN}; one byte takes four clock cycles;
+\item bytes that firmware writes to \reg{CRCIN}; two bits are processed per clock cycle, so one byte takes four clock cycles;
 \item the bits that a receive cell delivers, starting after the match pattern, without stuffed bits;
 \item the bits that a transmit cell sends.
 \end{itemize}
+\fi
 
 \reg{CRCVAL} can be read and written at any time; writing it sets the start value. \reg{CRCREF} holds a value
 for comparison. \reg{CRCST.EQ} shows whether value and reference are equal now, \reg{CRCST.EQF} whether they were
 equal at the end of the last frame. For a received packet that carries its own check sequence, the value after
 the last bit is a constant (the residual) when the packet is correct, so firmware only tests \reg{EQF}:
-\texttt{0xDEBB20E3} for the frame check sequence of Ethernet, \texttt{0xB001} for the CRC-16 and \texttt{0x06} for
+\texttt{0xDEBB20E3} for the frame check sequence of Ethernet\iflite\ (compared without \reg{CRCREF} in the
+\reg{ETH32} mode)\fi, \texttt{0xB001} for the CRC-16 and \texttt{0x06} for
 the CRC5 of USB.
 
 \reg{EQF} is taken from the bit stream. If the firmware lost bytes (\reg{OVR} of the receive cell), the CRC can
-still be correct, so both are checked. There is one unit; a core claims it with \reg{OWNER} while the unit is
-disabled, and the other core then reads zero.
+still be correct, so both are checked.\iflite\else\ There is one unit; a core claims it with \reg{OWNER} while the unit is
+disabled, and the other core then reads zero.\fi
 
 \lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_crc.c}
 
 The example was compiled (385 bytes) and not simulated in this form; both uses are part of simulated firmware.
 
-\input{../src/rsoc8/doc/ds_gen/crc.tex}
+\input{\dsgen/crc.tex}
 
 \section{Host link, mailbox and debug}\label{sec:host}
 
 \subsection{Host link}
 
-The host link provides two transports sharing a common command engine, needs no firmware, and works while the cores are in reset:
+The host link provides two transports sharing a common command engine, needs no firmware, and works while the \iflite core is\else cores are\fi\ in reset:
 
 \begin{itemize}
 \item \textbf{4-pin SPI} (\texttt{HCK}, \texttt{HCS}, \texttt{HDI}, \texttt{HDO}): mode 0, MSB first, active-low chip select, one command per chip select period. \texttt{HCK} is sampled by the system clock and must be $\le f_{SYS}/8$. Whenever \texttt{HCS} is low and \reg{HOSTCTL.SPIDIS} = 0, SPI takes priority, claims \texttt{uo\_out[0]} and resets the 1-wire receiver; when \texttt{HCS} is high, \texttt{uo\_out[0]} returns to \reg{PORTC[0]}.
@@ -1318,17 +1648,25 @@ The host link provides two transports sharing a common command engine, needs no 
 \toprule
 Code & Bytes after the code & Function \\
 \midrule
+\iflite
+\texttt{0x02} & address high, address low, [1W: count$-$1,] data \ldots & Write. The address is a data address and increments in the memories. The code starts at \texttt{0x4000} \\
+\else
 \texttt{0x02} & address high, address low, [1W: count$-$1,] data \ldots & Write. The address is a data address and increments in the memories. Code memory 0 is at \texttt{0x4000}, code memory 1 at \texttt{0x4800} \\
+\fi
 \texttt{0x03} & address high, address low, [SPI: 1 dummy; 1W: count$-$1]; then data returned & Read. In the memories the address increments; a register is read once and its value is repeated \\
+\iflite
+\texttt{0x04} & control byte & Bit 7: core reset. Bit 0: halt the core. Other bits are ignored \\
+\else
 \texttt{0x04} & control byte & Bit 7: core reset. Bit 4: core that the following commands refer to. Bits 1, 0: halt core 1, core 0 \\
+\fi
 \texttt{0x05} & [SPI: one unused byte;] then four bytes returned & Status (table~\ref{tab:hstat}) \\
-\texttt{0x06} & instruction, high byte first & Inject: the selected halted core executes the instruction and returns to its position \\
+\texttt{0x06} & instruction, high byte first & Inject: the \iflite\else selected \fi halted core executes the instruction and returns to its position \\
 \texttt{0x07} & one byte & Mailbox write to the firmware; refused while the last byte has not been read \\
 \texttt{0x08} & [SPI: one unused byte;] then mailbox status and one byte returned & Mailbox read from the firmware \\
 \texttt{0x09} & instruction, high byte first & Execute: like inject, without the return; used to set the program counter with a jump \\
-\texttt{0x0A} & -- & Step: the selected core executes one instruction or one interrupt entry \\
+\texttt{0x0A} & -- & Step: the \iflite\else selected \fi core executes one instruction or one interrupt entry \\
 \texttt{0x0C} & one byte; then mailbox status and one byte returned (SPI: after 1 dummy) & Full-duplex mailbox exchange: writes byte (like \texttt{0x07}) and returns status + firmware byte (like \texttt{0x08}) \\
-\texttt{0x9F} & [SPI: one unused byte;] returns \texttt{0xCA}, \texttt{0x01} & Chip ID signature \\
+\texttt{0x9F} & [SPI: one unused byte;] returns \chipid & Chip ID signature (\texttt{0x01} two-core variant, \texttt{0x02} lite variant) \\
 \bottomrule
 \end{tabularx}
 \caption{Host link commands. Unknown codes are ignored.}
@@ -1340,6 +1678,17 @@ Code & Bytes after the code & Function \\
 \toprule
 Byte & Bits & Meaning \\
 \midrule
+\iflite
+1 & 7 & access allowed: core reset set, or the enabled core halted and no injection running \\
+ & 6 & an injection, execution or step is running \\
+ & 4 & break flag (\texttt{BREAK} executed) \\
+ & 0 & core halted (by the control command or \texttt{BREAK}) \\
+2 & 7 & error: an access, an injection or a mailbox write was refused since the last status command \\
+ & 6 & core reset \\
+ & 4 & core waiting \\
+ & 0 & core enabled \\
+3, 4 & & program counter, high and low byte; at the start of an instruction it is the address of that instruction plus one \\
+\else
 1 & 7 & access allowed: core reset set, or every enabled core halted and no injection running \\
  & 6 & an injection, execution or step is running \\
  & 5, 4 & break flags of core 1 and core 0 \\
@@ -1350,32 +1699,39 @@ Byte & Bits & Meaning \\
  & 2 & selected core \\
  & 1, 0 & core 1, core 0 enabled \\
 3, 4 & & program counter of the selected core, high and low byte; at the start of an instruction it is the address of that instruction plus one \\
+\fi
 \bottomrule
 \end{tabularx}
-\caption{Bytes returned by the status command.}
+\caption{Bytes returned by the status command.\iflite\ The bit positions are those of core 0 on the two-core variant; the other bits read 0.\fi}
 \label{tab:hstat}
 \end{table}
 
+\iflite
+\textbf{Access condition.} Memory and register access by the host is carried out only while the core reset is
+set or the core is halted or stopped; otherwise it is refused and the error bit is set. The mailbox, the status
+command, inject and step do not need this.
+\else
 \textbf{Access condition.} Memory and register access by the host is carried out only while the core reset is
 set or every enabled core is halted; otherwise it is refused and the error bit is set. Halting one core for a
 memory access therefore stops both. The mailbox, the status command, inject and step do not need this.
+\fi
 
 \subsection{Loading and starting a program}
 
-After reset the core reset is set. The host writes the images to \texttt{0x4000} and \texttt{0x4800}, reads them
-back if it wants to check them, and clears the core reset with the control command. Section~\ref{sec:load} shows
+After reset the core reset is set. The host writes \iflite the image to \texttt{0x4000}, reads it\else the images to \texttt{0x4000} and \texttt{0x4800}, reads them\fi\
+back if it wants to check \iflite it\else them\fi, and clears the core reset with the control command. Section~\ref{sec:load} shows
 the sequence.
 
 \subsection{Debugging}
 
-The host halts a core with the control command or the firmware halts itself with \texttt{BREAK}. While a core is
+The host halts \iflite the\else a\fi\ core with the control command or the firmware halts itself with \texttt{BREAK}. While \iflite the\else a\fi\ core is
 halted, the host reads and writes memory and registers, reads the program counter, injects single
 instructions (for instance to read a register of the core through the mailbox), and steps. Core registers are
 not directly visible; they are read by injected instructions.
 
 \subsection{Mailbox}
 
-The mailbox passes single bytes between host and firmware while the cores run. It holds one byte in each
+The mailbox passes single bytes between host and firmware while the \iflite core runs\else cores run\fi. It holds one byte in each
 direction: \texttt{0x07} writes, \texttt{0x08} reads, and \texttt{0x0C} exchanges both directions in a single command. The firmware reads a byte from the host in \reg{MBDATA} when \reg{MBSTAT.RXF} is set; the event flag
 \reg{MBX} follows this bit. It writes a byte for the host to \reg{MBDATA} when \reg{MBSTAT.TXE} is set. In
 simulation the host link carried one byte per 152 clock cycles with blind writes and one per 280 to 496
@@ -1384,18 +1740,30 @@ cycles with status polling.
 \subsection{Debug pin}
 
 The debug pin shows one internal signal selected with \reg{DBGSEL}: the sample point, the accepted edge or
-the reference event of a receive cell, or the transmitted bit of a transmit cell; further the clock enables,
+the reference event of \iflite receive cell 0\else a receive cell\fi, or the transmitted bit of \iflite transmit cell 0\else a transmit cell\fi; further the clock enables,
 the state of the trim counter and the output of the relaxation oscillator. This makes the timing of a
 line cell visible on an oscilloscope next to the line signal.
 
-\input{../src/rsoc8/doc/ds_gen/host.tex}
+\input{\dsgen/host.tex}
 
 \section{Software}
 
 \subsection{Tool chain}\label{sec:tools}
 
 Section~\ref{sec:compiler} names the compilers and the machine option. The examples use GCC. Two linker symbols place
-constants in the code memory of the core and set the size of the data memory. An image for core 1 includes
+constants in the code memory of the core and set the size of the data memory.
+\iflite
+The image is placed at \texttt{0x4000}; the SDK (\texttt{ARCH=alpha-lite}, the default) checks that it is not
+longer than 2\,048 bytes (\texttt{MAX\_CODE\_BYTES}), so that it stays clear of the data memory.
+
+\begin{lstlisting}[language=sh]
+avr-gcc -mmcu=attiny40 -Os -Wall -Isdk/include -DCHANGELING_ALPHA_LITE \
+    -Wl,--defsym=__RODATA_PM_OFFSET__=0x4000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 \
+    -o app.elf app.c
+avr-objcopy -O binary app.elf app.bin
+\end{lstlisting}
+\else
+An image for core 1 includes
 \texttt{rpe\_core1.h}, which sets its stack and start-up code, and places its variables above its stack.
 
 \begin{lstlisting}[language=sh]
@@ -1409,13 +1777,14 @@ avr-gcc -mmcu=attiny40 -Os -Wall -Ifw \
     -Wl,--section-start=.data=0x800440 -o app1.elf app1.c
 avr-objcopy -O binary app.elf app.bin
 \end{lstlisting}
+\fi
 
 For new applications, the freestanding SDK in \texttt{sdk/} provides \texttt{changeling.h} (which legacy \texttt{src/rsoc8/fw/rpe.h} now delegates to), startup code \texttt{sdk/crt/crt0.S} with optional 16-entry interrupt vectors (\texttt{USE\_INTERRUPTS=1}), opt-in \texttt{mbx\_printf} (\texttt{USE\_MBX\_PRINTF=1}), shared Make rules (\texttt{sdk/mk/changeling.mk}), and the dual-mode programmer \texttt{sdk/tools/chload.py}.
 For new applications, the freestanding SDK in \texttt{sdk/} provides \nolinkurl{changeling.h} (which legacy \nolinkurl{src/rsoc8/fw/rpe.h} wraps), startup code \nolinkurl{sdk/crt/crt0.S} with optional 16-entry interrupt vectors (\nolinkurl{USE_INTERRUPTS=1}), opt-in \nolinkurl{mbx_printf} (\nolinkurl{USE_MBX_PRINTF=1}), shared Make rules (\nolinkurl{sdk/mk/changeling.mk}), and the dual-mode programmer \nolinkurl{sdk/tools/chload.py}.
 
 Rules for code on this core: a function gets its arguments in six registers, which is three arguments of up to 16 bit, and further arguments on the stack; protected registers are
-written with \texttt{prot\_write(REG\_*, value)} (or \texttt{PROT\_WRITE} in legacy mode); a core waits for events with \texttt{wait\_for} and does not poll
-in a loop when the other core has deadlines; large buffers are placed in the section \texttt{.noinit}.
+written with \texttt{prot\_write(REG\_*, value)} (or \texttt{PROT\_WRITE} in legacy mode); \iflite the core waits for events with \texttt{wait\_for} or \texttt{SLEEP} instead of polling where it can\else a core waits for events with \texttt{wait\_for} and does not poll
+in a loop when the other core has deadlines\fi; large buffers are placed in the section \texttt{.noinit}.
 
 \subsection{Loading a program from the host}\label{sec:load}
 
@@ -1423,6 +1792,21 @@ The listing shows the sequence for a host with an SPI interface. The host CLI to
 implements both SPI and 1-wire auto-baud UART (\texttt{uio[7]}) programming and live mailbox exchange; the
 testbenches contain the same sequences in Verilog.
 
+\iflite
+\begin{lstlisting}[language=Python]
+def cmd(*b):            # one host link command: chip select low, bytes out, bytes back
+    return spi.xfer(bytes(b))
+
+def load(image):
+    cmd(0x04, 0x80)                                  # core reset set, core not halted
+    for i in range(0, len(image), 64):               # write command: address, then data
+        a = 0x4000 + i
+        cmd(0x02, a >> 8, a & 0xFF, *image[i:i + 64])
+    back = cmd(0x03, 0x40, 0x00, 0, *([0] * len(image)))
+    assert back[4:] == image                         # one unused byte follows the address
+    cmd(0x04, 0x00)                                  # release the core reset: the core starts
+\end{lstlisting}
+\else
 \begin{lstlisting}[language=Python]
 def cmd(*b):            # one host link command: chip select low, bytes out, bytes back
     return spi.xfer(bytes(b))
@@ -1438,8 +1822,21 @@ def load(image0, image1=b""):
         assert back[4:] == image                     # one unused byte follows the address
     cmd(0x04, 0x00)                                  # release the core reset: core 0 starts
 \end{lstlisting}
+\fi
 
 For 1-wire auto-baud UART (\texttt{uio[7]}, with \texttt{HCS} = 1), sync after a break and issue counted chunks (up to 256 bytes, encoded as \texttt{len(chunk) - 1}):
+\iflite
+\begin{lstlisting}[language=Python]
+def load_1w(ser, image):
+    ser.send_break(0.005); ser.write(b"\x55")        # >= 256 sys clks low + auto-baud 0x55
+    ser.write(b"\x9F"); assert ser.read(2) == b"\xCA\x02"
+    ser.write(b"\x04\x80")                           # hold the core in reset
+    for i in range(0, len(image), 256):
+        ch = image[i:i + 256]; a = 0x4000 + i
+        ser.write(bytes([0x02, a >> 8, a & 0xFF, len(ch) - 1]) + ch)
+    ser.write(b"\x04\x00")                           # release the core reset
+\end{lstlisting}
+\else
 \begin{lstlisting}[language=Python]
 def load_1w(ser, image0, image1=b""):
     ser.send_break(0.005); ser.write(b"\x55")        # >= 256 sys clks low + auto-baud 0x55
@@ -1451,6 +1848,7 @@ def load_1w(ser, image0, image1=b""):
             ser.write(bytes([0x02, a >> 8, a & 0xFF, len(ch) - 1]) + ch)
     ser.write(b"\x04\x00")                           # release core 0 reset
 \end{lstlisting}
+\fi
 
 \subsection{Example: UART echo at 115\,200 baud}
 
@@ -1477,6 +1875,7 @@ Compiled (148 bytes), not simulated in this form.
 
 \lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_pwm_timer.c}
 
+\iflite\else
 \subsection{Example: two cores with a lock and a software flag}\label{sec:ex2c}
 
 Three files: a header with the shared variable and one image per core. The pattern is that of the tested
@@ -1485,6 +1884,7 @@ two-core firmware; compiled (124 and 136 bytes), not simulated in this form.
 \lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_shared.h}
 \lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_two_c0.c}
 \lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_two_c1.c}
+\fi
 
 \subsection{Example: I2C master read, started by an interrupt line}
 
@@ -1499,6 +1899,20 @@ The design package contains complete, simulated firmware for: a USB low-speed HI
 10BASE-T endpoint that answers ARP and ping (\texttt{fweth.c}), an SPI slave and an I2C slave with line cells
 (\texttt{fw16\_spis.c}, \texttt{fw18\_i2cs.c}), a bridge from the host link mailbox to UART (\texttt{fwu\_mbx.c}) and
 from UART to WS2812 (\texttt{fwu\_ws.c}).
+\iflite
+The application projects in \texttt{examples/} build on top of the shared SDK drivers (\texttt{sdk/drivers/}) and include C/ASM firmware, host tools, and pin-level SPI and 1-wire simulations. All except \texttt{03\_eth\_ws2812}, which needs two cores, build for this variant (\texttt{ARCH=alpha-lite}):
+\begin{itemize}
+\item \texttt{00\_template}: starter application with \texttt{mbx\_printf}, \texttt{EV\_MBX}, and freed \texttt{uo\_out[0]} output;
+\item \texttt{01\_microwire}: USB low-speed to WS2812 bridge (Little-Wire compatible), WS2812 on the lite cell;
+\item \texttt{02\_usb\_uart}: USB low-speed CDC to 8N1 UART bridge (9.6\,kbps--1\,Mbps), UART on the lite cell, one core with interrupts;
+\item \texttt{04\_eth\_webserver}: 10BASE-T HTTP/1.0 server with I2C, PWM, and GPIO JSON API, Ethernet CRC-32 in hardware;
+\item \texttt{05\_usb\_fs\_bulk}: USB full-speed (12\,Mbit/s) EP0 Control + EP1 64-byte Bulk loopback;
+\item \texttt{06\_osc\_test}: internal ring and relaxation oscillator bring-up, trim sweep and lock;
+\item \texttt{07\_rgb\_pwm}: interrupt-driven 3-channel RGB PWM with \texttt{sleep()} between timer and pin-change IRQs;
+\item \texttt{08\_usb\_swd}, \texttt{09\_usb\_jtag}: USB full-speed CMSIS-DAP SWD probe and DirtyJTAG probe, SWD/JTAG on the lite cell in SPI mode;
+\item \texttt{10\_ps2\_host}: PS/2 keyboard host; \texttt{11\_can\_bus}: 250\,kbit/s CAN 2.0A node on pair 0.
+\end{itemize}
+\else
 Eight standalone application projects in \texttt{examples/} build on top of the shared SDK drivers (\texttt{sdk/drivers/}) and include C/ASM firmware, host tools, and pin-level SPI and 1-wire simulations:
 \begin{itemize}
 \item \texttt{00\_template}: starter application with \texttt{mbx\_printf}, \texttt{EV\_MBX}, and freed \texttt{uo\_out[0]} output;
@@ -1510,6 +1924,7 @@ Eight standalone application projects in \texttt{examples/} build on top of the 
 \item \texttt{06\_osc\_test}: internal ring and relaxation oscillator bring-up, trim sweep, and 60\,MHz lock;
 \item \texttt{07\_rgb\_pwm}: interrupt-driven 3-channel RGB PWM with \texttt{sleep()} between timer and pin-change IRQs.
 \end{itemize}
+\fi
 The RTL regression suite in \texttt{src/rsoc8/fw/} also contains standalone protocol images for USB low-speed HID (\texttt{fwusb.c}, \texttt{usb\_stack.S}), I2C-to-USB sensor bridging (\texttt{fwsens\_c1.c}), 10BASE-T ARP/ping (\texttt{fweth.c}), SPI/I2C slaves (\texttt{fw16\_spis.c}, \texttt{fw18\_i2cs.c}), and UART mailbox/WS2812 bridges (\texttt{fwu\_mbx.c}, \texttt{fwu\_ws.c}).
 
 \section{Application information}
@@ -1526,6 +1941,13 @@ External hook-up requirements verified in board/simulation testbenches:
 \item \textbf{WS2812 LEDs:} level shifter from $V_{DDIO}$ to 5\,V when driving 5\,V LED strings.
 \end{itemize}
 \noindent\tbd: full reference schematics, supply decoupling networks, and PCB layout guidelines.
+\iflite
+
+\paragraph{FPGA prototype.} \texttt{fpga/tang\_nano\_9k/} ports this variant to the Sipeed Tang Nano 9K board
+(Gowin GW1NR-9). It replaces the SRAM macro by block RAM, the clock gates by clock enables and the oscillator
+by a stub (strap low), and runs from the 27\,MHz crystal (core 13.5\,MHz after reset). Host link, chip ID,
+loading, mailbox and PWM were tested on the board; firmware timing scales with the lower clock.
+\fi
 
 \section{Known limitations of this revision}
 
@@ -1536,12 +1958,19 @@ cell on the same pin can sample the stop bit.
 \item Transmit cells clocked by a pin (SPI slave, I2C slave) have no underrun indication.
 \item 10BASE-T: no differential idle pulse at the end of a frame and no link pulses by hardware.
 \item USB from the internal oscillator needs the frame-time check of the supplied firmware.
-\item The cores run at no more than 30\,MHz: core divider 1 is not allowed above a system clock of 30\,MHz.
+\item The \iflite core runs\else cores run\fi\ at no more than 30\,MHz: core divider 1 is not allowed above a system clock of 30\,MHz.
 \item The ring oscillator can be set faster than the logic allows (above 60\,MHz).
 \item The system clock cannot be taken from the relaxation oscillator; there is no sleep state on the slow clock.
 \item The protocol tests from the internal oscillator were simulated with an oscillator model at 15\,MHz, not at 60\,MHz.
 \item While the legacy internal-oscillator regression used a 15\,MHz placeholder stub, the SDK examples (\texttt{05\_usb\_fs\_bulk}, \texttt{06\_osc\_test}) and 1-wire testbench (\texttt{tb\_host\_1w.v}) simulate 44.5--60\,MHz operation against the behavioural model of \texttt{rpe\_clk\_analog}.
+\iflite
+\item Stores to the data addresses \texttt{0x0840} to \texttt{0x0FFF} change the lower part of the program; \reg{PWE}, \reg{PMLIM} and \reg{LOCK} do not check them.
+\item A store to the data memory, a call and an interrupt entry take one cycle more than on the two-core variant (single-port SRAM).
+\item \reg{CORECTL.WAIT} is bit 2, not bit 4 as \reg{WAIT0} of the two-core variant.
+\item A host access to memory or registers needs the core halted.
+\else
 \item A host access to memory or registers halts both cores.
+\fi
 \item The time base repeats after 65\,536 clock cycles (1.09\,ms at 60\,MHz).
 \end{itemize}
 
@@ -1549,7 +1978,7 @@ Changes that remove the first five points are specified (specification section 1
 
 \section{Package and ordering information}
 
-\tbd. The competition chip is a Tiny Tapeout design of 8x4 tiles on the IHP 130\,nm shuttle and is delivered
+\tbd. The competition chip is a Tiny Tapeout design of \iflite 4x4\else 8x4\fi\ tiles on the IHP 130\,nm shuttle and is delivered
 on the Tiny Tapeout carrier board.
 
 \section{Revision history}
@@ -1567,6 +1996,7 @@ Revision & Date & Changes \\
 0.5 & 28 November 2026 & dual-mode 1-wire auto-baud UART host link on \texttt{uio[7]}, \texttt{0x9F} chip ID, \texttt{0x0C} mailbox exchange, \texttt{uo\_out[0]} output sharing, and \reg{HOSTCTL} (\texttt{0x3F5A}) lockout bits \\
 0.6 & 29 November 2026 & retitled \emph{Changeling-$\alpha$ Datasheet} and moved to \texttt{docs/}; added Gemini 4 Neon drafting attribution; fixed \reg{SP} reset values (\texttt{0x083F}/\texttt{0x043F}), \reg{SREG.H}, and \reg{TRINT.MEAS}; added USB full-speed (12\,Mbit/s), 1-wire loader snippet, SDK examples, analog standby/MC data, and application hookup notes \\
 0.7 & 4 December 2026 & unified \texttt{alpha} and \texttt{alpha-lite} architecture; added Line Cell extensions (\reg{LCCTRL.HDX}, \reg{LCSH.CSKIP}, RX \reg{LCSH.SS}, \reg{LCRUN.EOPJ}, double-buffered \reg{LEN}/\reg{LCX.NOSTUFF}, TX monitor \reg{LCPIN.MSEL/MON/ABRT} and \reg{LTnSTAT.ARB}), \texttt{rlc\_lite} SPI/SWD/JTAG mode (\reg{LL\_SPI}/\reg{LL\_LEN}/2-byte RX queue), and 2-bit/step SW \reg{CRCIN} on \texttt{alpha-lite} \\
+0.8 & 5 December 2026 & one source for both variants: \texttt{changeling\_alpha\_lite\_datasheet.tex} builds the \texttt{alpha-lite} datasheet; section~\ref{sec:variants} lists the differences; alpha-lite chapters from the RTL (unified SRAM and its memory map and cycle counts, lite cell, single compare value, unbuffered PWM, CRC-16 and fixed CRC-32, host link, protected registers); \reg{LTnSTAT.ARB} added to the bit table; duplicate stack pointer row removed \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1577,6 +2007,26 @@ Revision & Date & Changes \\
 
 \subsection{Memory map}
 
+\iflite
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Data addresses & Size & Content \\
+\midrule
+\texttt{0x0000} to \texttt{0x003F} & 64 & fast I/O registers (IN, OUT; bit instructions up to \texttt{0x1F}) \\
+\texttt{0x0040} to \texttt{0x083F} & 2\,048 & data memory (SRAM \texttt{0x800}--\texttt{0xFFF}, same bytes as code \texttt{0x4800}--\texttt{0x4FFF}) \\
+\texttt{0x0840} to \texttt{0x0FFF} & 1\,984 & SRAM \texttt{0x000}--\texttt{0x7BF}, same bytes as code \texttt{0x4000}--\texttt{0x47BF} \\
+\texttt{0x1000} to \texttt{0x3EFF} & & reserved \\
+\texttt{0x3F00} to \texttt{0x3FFF} & 256 & configuration page \\
+\texttt{0x4000} to \texttt{0x4FFF} & 4\,096 & code (SRAM \texttt{0x000}--\texttt{0xFFF}) \\
+\bottomrule
+\end{tabularx}
+\caption{Data address space of the core and of the host link.}
+\end{table}
+
+Program addresses: the core executes word addresses 0 to 2\,047 (\texttt{0x4000} to \texttt{0x4FFF}).
+\else
 \begin{table}[H]
 \centering\small
 \begin{tabularx}{\linewidth}{@{}llL@{}}
@@ -1596,19 +2046,20 @@ Data addresses & Size & Content \\
 
 Program addresses: core 0 executes code memory 0 at word addresses 0 to 1\,023 and code memory 1 at 1\,024 to
 2\,047. Core 1 executes code memory 1 at word addresses 0 to 1\,023.
+\fi
 
 \subsection{Fast I/O registers}
 
-\input{../src/rsoc8/doc/ds_gen/app_fast.tex}
+\input{\dsgen/app_fast.tex}
 
 \subsection{Configuration page}
 
-\input{../src/rsoc8/doc/ds_gen/app_cfg.tex}
+\input{\dsgen/app_cfg.tex}
 
 \subsection{Bit fields of all registers}
 
-The bit fields of the line cell registers are in section~\ref{sec:lcregs}.
+The bit fields of the line cell registers are in section~\ref{sec:lcregs}\iflite; the lite cell is also listed here\fi.
 
-\input{../src/rsoc8/doc/ds_gen/app_bits.tex}
+\input{\dsgen/app_bits.tex}
 
 \end{document}

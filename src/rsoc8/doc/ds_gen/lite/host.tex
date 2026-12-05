@@ -1,0 +1,65 @@
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{MBSTAT}{0x0C}{R}{\texttt{0x40}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{RXF} & \texttt{TXE} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{RXF} & 1 while an unread byte from the host is waiting in \reg{MBDATA} \\
+\texttt{6} & \reg{TXE} & 1 when the outgoing mailbox is empty (host has read the last byte written by the core) \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{MBDATA}{0x0D}{R/W}{--}
+\vspace{2pt}
+{\small\noindent Read: receives a byte written by the host (clears \reg{RXF}). Write: sends a byte to the host (clears \reg{TXE})\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{HOSTCTL}{0x3F5A}{R/W, protected}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} & \texttt{SPIDIS} & \texttt{OWDIS} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{1} & \reg{SPIDIS} & Disable SPI host link when 1 (frees \reg{HDO} / \texttt{uo\_out[0]} for \reg{PORTC.OUT0}) \\
+\texttt{0} & \reg{OWDIS} & Disable 1-wire auto-baud UART host link on \texttt{uio[7]} when 1 \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{DBGSEL}{0x3F52}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{EN} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \multicolumn{4}{c|}{\texttt{SEL}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{EN} & Enables routing the selected internal debug signal to pin \reg{DBG} (\texttt{uo\_out[2]}, one clock cycle latency) \\
+\texttt{3:0} & \reg{SEL} & Debug signal: 0 sample point R0, 2 TX bit T0, 4 accepted edge R0, 6 ref event R0, 8 core enable, 10 \texttt{bus\_hold} (core held for an SRAM refetch), 11 peripheral CKE, 12 core CKE, 13 trim measurement active, 14 valid measurement, 15 synchronised relaxation oscillator; 1, 3, 5, 7 and 9 (second cell or core of the two-core variant) give 0 \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
