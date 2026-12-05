@@ -13,23 +13,16 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "//": "Changeling-alpha-lite (4x4): 45 target density + Metal4 macro routing blockages for 60 MHz routing.",
-  "PL_TARGET_DENSITY_PCT": 45,
+  "//": "Changeling-alpha: 40. The movable cells fill about 30 % of the area outside the macros. With 60 the placer packed them",
+  "//": "densely and routing did not converge on the three routing layers below the power stripes (Metal3 overflow, run 45008997433).",
+  "PL_TARGET_DENSITY_PCT": 40,
   "PL_TIMING_DRIVEN": true,
-  "GRT_ADJUSTMENT": 0.25,
-  "GRT_OVERFLOW_ITERS": 100,
   "RUN_POST_GRT_DESIGN_REPAIR": true,
   "RUN_POST_GRT_RESIZER_TIMING": true,
   "PL_RESIZER_SETUP_SLACK_MARGIN": 1.0,
   "GRT_RESIZER_SETUP_SLACK_MARGIN": 1.0,
-  "DESIGN_REPAIR_MAX_WIRE_LENGTH": 300,
-  "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": 300,
-  "//": "Block Metal4 signal routing over the SRAM and analog macros (Metal1-3 are already blocked in their LEFs,",
-  "//": "so Metal4 wires entering the macros get trapped between VPWR/VGND stripes and short to VPWR).",
-  "ROUTING_OBSTRUCTIONS": [
-    ["Metal4", 25.84, 3.78, 442.48, 340.24],
-    ["Metal4", 660.64, 3.78, 832.14, 140.78]
-  ],
+  "DESIGN_REPAIR_MAX_WIRE_LENGTH": 200,
+  "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": 200,
   "LAYERS_RC": {
     "*": {
       "Metal1": { "res": 0.00084375, "cap": 0.00024 },
@@ -39,7 +32,8 @@
     }
   },
 
-  "//": "CLOCK_PERIOD - 16.67 ns (60 MHz system/line-cell clock; core runs at 30 MHz via CLKCDIV=1 reset).",
+  "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
+  "//": "The value is in nanoseconds, so 20ns == 50MHz. Changeling-alpha is specified for 60 MHz.",
   "CLOCK_PERIOD": 16.67,
 
   "//": "Timing repair during place and route works on the default corner. With the typical corner it found nothing to",
@@ -54,8 +48,8 @@
   "VERILOG_DEFINES": ["IHP_CELLS"],
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
-  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.15,
-  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.35,
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.3,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.3,
 
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
   "RUN_LINTER": 1,
@@ -65,20 +59,38 @@
   "//": "https://tinytapeout.com/faq/#how-can-i-map-an-additional-external-clock-to-one-of-the-gpios",
   "CLOCK_PORT": "clk",
 
-  "//": "======== IHP SRAM macro: single RM_IHPSG13_1P_1024x32_c2_bm_bist (unified 4 KB program + data) ========",
+  "//": "======== IHP SRAM macros: two RM_IHPSG13_1P_1024x16_c2_bm_bist (code memories of core 0 and core 1, 2 KB each) and one RM_IHPSG13_1P_1024x32_c2_bm_bist (shared data memory, 4 KB) ========",
+  "//": "This section follows the Tiny Tapeout example ttcodebot/ttihp-cmos5l-sram-example (after Ken Pettit's CMOS5L SRAM design).",
+
   "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
   "meta": {
     "flow": "Classic",
     "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes" }
   },
 
-  "//": "4x4 tile footprint is 854.40 x 710.64 um.",
-  "//": "1024x32 macro is 416.64 x 336.46 um, placed at x = 25.84 um (3.36 + 2 * 11.24 um) FS (pins facing north).",
-  "//": "rpe_clk_analog is 171.50 x 137.00 um, placed at x = 660.64 um (15 * 44.96 - 13.76 um) N (pins facing west).",
+  "//": "Macro views straight from the PDK (sg13cmos5l_sram is a link to sg13g2_sram).",
+  "//": "The 1024x16 macro is 236.8 x 336.46 um, the 1024x32 macro 416.64 x 336.46 um; the 8x4 project area is 1724.16 x 710.64 um.",
+  "//": "The three instances stand side by side along the bottom edge, flipped (FS) so that their pins face up towards the logic,",
+  "//": "with m_data between m_code0 and m_code1. x = 3.36 + n x 11.24 um keeps every macro's power columns under the PDN stripes",
+  "//": "(n = 46, 68, 106). Gaps between macros (10.48 um) are wide enough for power stripes (PDN-0179 otherwise).",
+  "//": "Instance names: hierarchy below the top module.",
   "MACROS": {
+    "RM_IHPSG13_1P_1024x16_c2_bm_bist": {
+      "instances": {
+        "chip.u.m_code0.u_mem": { "location": [520.4, 3.78], "orientation": "FS" },
+        "chip.u.m_code1.u_mem": { "location": [1194.8, 3.78], "orientation": "FS" }
+      },
+      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x16_c2_bm_bist.gds"],
+      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef"],
+      "lib": {
+        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"],
+        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib"],
+        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib"]
+      }
+    },
     "RM_IHPSG13_1P_1024x32_c2_bm_bist": {
       "instances": {
-        "chip.u.m_mem.u_mem": { "location": [25.84, 3.78], "orientation": "FS" }
+        "chip.u.m_data.u_mem":  { "location": [767.68, 3.78], "orientation": "FS" }
       },
       "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"],
       "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"],
@@ -90,7 +102,7 @@
     },
     "rpe_clk_analog": {
       "instances": {
-        "chip.u.osc.u_analog": { "location": [660.64, 3.78], "orientation": "N" }
+        "chip.u.osc.u_analog": { "location": [1514.88, 3.78], "orientation": "N" }
       },
       "gds": ["dir::../analog/clk_macro/layout/rpe_clk_analog_tt.gds"],
       "lef": ["dir::../analog/clk_macro/layout/rpe_clk_analog.lef"],
@@ -104,10 +116,21 @@
 
   "//": "The SRAM has two supply rails (VDD!, VDDARRAY!) and one ground rail (VSS!).",
   "PDN_MACRO_CONNECTIONS": [
-    "chip.u.m_mem.u_mem VPWR VGND VDD! VSS!",
-    "chip.u.m_mem.u_mem VPWR VGND VDDARRAY! VSS!",
+    "chip.u.m_code0.u_mem VPWR VGND VDD! VSS!",
+    "chip.u.m_code0.u_mem VPWR VGND VDDARRAY! VSS!",
+    "chip.u.m_code1.u_mem VPWR VGND VDD! VSS!",
+    "chip.u.m_code1.u_mem VPWR VGND VDDARRAY! VSS!",
+    "chip.u.m_data.u_mem VPWR VGND VDD! VSS!",
+    "chip.u.m_data.u_mem VPWR VGND VDDARRAY! VSS!",
     "chip.u.osc.u_analog VPWR VGND VDD VSS"
   ],
+
+  "//": "As on alpha-lite: Metal4 routing blockage over the 1024x32 macro (Metal1-3 are blocked in its LEF; Metal4 wires",
+  "//": "entering it get trapped between the VPWR/VGND stripes), and no IR drop report (PSM-0043 false shorts on its Metal4 OBS).",
+  "ROUTING_OBSTRUCTIONS": [
+    ["Metal4", 767.68, 3.78, 1184.32, 340.24]
+  ],
+  "RUN_IRDROP_REPORT": false,
 
   "//": "PDN: Skip connecting the SRAM by pdngen; it is powered by ExtendPowerStripes instead.",
   "PDN_CFG": "dir::pdn_cfg.tcl",
@@ -115,8 +138,6 @@
   "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
   "//": "pdngen checks the SRAM's power connections before ExtendPowerStripes makes them, so errors are expected at this stage.",
   "ERROR_ON_PDN_VIOLATIONS": 0,
-  "//": "LibreLane 3.1.0.dev8 OpenROAD PSM flags VPWR stripes crossing the 1024x32 SRAM LEF Metal4 OBS bridge between VDD! and VDDARRAY! as PSM-0043 shorts.",
-  "RUN_IRDROP_REPORT": false,
 
   "//": "Magic DRC flags many errors inside the SRAM macro (seen in the SG13G2 SRAM projects).",
   "//": "The Tiny Tapeout precheck runs the full KLayout DRC deck on the final GDS instead.",

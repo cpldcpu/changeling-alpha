@@ -1,14 +1,14 @@
 # Tiny Tapeout project information
 project:
-  title:        "Changeling-alpha-lite protocol emulator"      # Project title
+  title:        "Changeling-alpha protocol emulator"      # Project title
   author:       "Tim S. B. (cpldcpu)"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Single-core 8-bit RISC protocol emulator with 4 KB unified SRAM, full line-cell pair, and merged UART/WS2812 lite cell"      # One line description of what your project does
+  description:  "Programmable protocol emulator: two 8-bit RISC cores with configurable line cells for UART, SPI, I2C, low-speed USB, 10BASE-T and WS2812"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     60000000       # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
-  tiles: "4x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
+  tiles: "8x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
   top_module:  "tt_um_cpldcpu_changeling_alpha"
@@ -20,14 +20,14 @@ project:
     - "tt_um_cpldcpu_changeling_alpha.v"
     - "sram_bb.v"
     - "rsoc8/rtl/rcore8d.v"
-    - "rsoc8/rtl/rsingle.v"
+    - "rsoc8/rtl/rdual.v"
     - "rsoc8/rtl/rlinecells.v"
-    - "rsoc8/rtl/rlcports_lite.v"
-    - "rsoc8/rtl/revents_lite.v"
-    - "rsoc8/rtl/rtimers_lite.v"
+    - "rsoc8/rtl/rlcports.v"
+    - "rsoc8/rtl/revents.v"
+    - "rsoc8/rtl/rtimers.v"
     - "rsoc8/rtl/rclock.v"
-    - "rsoc8/rtl/rhost_lite.v"
-    - "rsoc8/rtl/rpe_top_lite.v"
+    - "rsoc8/rtl/rhost.v"
+    - "rsoc8/rtl/rpe_top.v"
     - "rpe_clk_analog_bb.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
