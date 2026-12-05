@@ -11,7 +11,7 @@ Images in this folder: each below 512 kB, all together below 1 MB.
 Changeling-alpha is a programmable protocol emulator. Two 8-bit RISC cores run firmware from two code
 memories of 1024 words each and share 2 KB of data memory. Four line cells (two receive cells and two
 transmit cells) do the bit-level work of a serial protocol in hardware: timing, line code, bit stuffing,
-framing with parity or a ninth bit, start and stop conditions of a two-wire bus. The firmware configures
+framing with parity or a ninth bit, start/stop RX framing (`SS`), start and stop conditions of a two-wire bus, half-duplex RX blanking (`HDX`), first-frame CRC skip (`CSKIP`), Active-J/`TP_IDL` end sequences (`EOPJ`), double-buffered variable frame length/`NOSTUFF`, and TX sample-point bus monitoring (`MON`/`ARB`). The firmware configures
 the cells and handles frames, so a new protocol is a new program and a new set of register values.
 A 16-bit timer, three PWM outputs, a CRC unit, 16 event flags and a host link complete the chip.
 

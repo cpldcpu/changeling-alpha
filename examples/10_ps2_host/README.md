@@ -11,7 +11,7 @@ A compact, single-core PS/2 keyboard host demonstrating open-drain bidirectional
 
 ## Behavior
 
-1. Configures `LC_R0` in external clock mode (`LCK_CEN`), falling-edge triggered (`LCT_EDGE_FALL | LCT_TRIG_EDGE`), 8-bit LSB-first, with hardware odd-parity checking (`LCX_PAR_ODD` -> `LCS_FERR`).
+1. Configures `LC_R0` in external clock mode (`LCK_CEN`), falling-edge triggered (`LCT_EDGE_FALL | LCT_TRIG_EDGE`), 8-bit LSB-first, with hardware start/stop framing and odd-parity checking (`LCH_SS | LCX_PAR_ODD` -> `LCS_FERR`, `698 B` image).
 2. Sends PS/2 host-to-device commands using `110 µs` clock inhibit (`EV_DLY`) and device-clocked bits + odd parity + ACK detection:
    - `0xEE` (Echo) -> prints `ECHO EE`
    - `0xED 0x04` (Set Caps Lock LED) -> prints `LED 04 OK`

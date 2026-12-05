@@ -3,10 +3,8 @@
  *
  * jtag_engine.c -- Compact DirtyJTAG v2 JTAG engine (zero-stack-frame avrtiny pattern).
  *
- * - ARCH=alpha-lite: bit-bang JTAG on uio[2..6] (TCK/TDI/TDO/TMS/nTRST).
- * - ARCH=alpha: standalone Core 1 using Pair 1 (LC_T1/LC_R1, MSB-first LEN=8) for fast byte shifts.
- *
- * CRITICAL: Never clobber DDR[1:0] / PORT[1:0], which USB-FS active-J rearm uses!
+ * - ARCH=alpha-lite: single-core with Pair 1 rlc_lite synchronous SPI master (1..8 bit MSB-first).
+ * - ARCH=alpha: standalone Core 1 using Pair 1 (LC_T1/LC_R1, 1..8 bit MSB-first).
  */
 
 #include <changeling.h>
@@ -57,29 +55,22 @@ static NOINLINE void jtag_dly(void) {
         __asm__ __volatile__("");
 }
 
-/* Shift 1 bit MSB-first style: set TDI, sample TDO before/on TCK rising edge, return bit in LSB */
-static NOINLINE uint8_t jtag_bit(uint8_t tdi_val) {
-    if (tdi_val & 0x80u) PORT |= JTAG_TDI_MASK;
-    else                 PORT &= (uint8_t)~JTAG_TDI_MASK;
-    jtag_dly();
-    PORT |= JTAG_TCK_MASK;
-    jtag_dly();
-    uint8_t tdo = (PINR & JTAG_TDO_MASK) ? 1u : 0u;
-    PORT &= (uint8_t)~JTAG_TCK_MASK;
-    return tdo;
-}
-
-static NOINLINE uint8_t jtag_xfer_byte(uint8_t tx) {
+static NOINLINE uint8_t jtag_xfer_bits(uint8_t tx, uint8_t nbits) {
 #ifdef CHANGELING_ALPHA_LITE
-    uint8_t rx = 0u;
-    for (uint8_t i = 0u; i < 8u; i++) {
-        rx = (uint8_t)((rx << 1) | jtag_bit(tx));
-        tx <<= 1;
-    }
+    LC_REG(LC_LITE, LL_B)    = jtag_delay_cnt;
+    LC_REG(LC_LITE, LL_LEN)  = (uint8_t)(nbits & 7u);
+    LC_REG(LC_LITE, LL_CTRL) = LLC_TXEN | LLC_RXEN;
+    LT1DATA = tx;
+    while (!(LR1STAT & LCS_RXF)) {}
+    while (LT1STAT & LCS_BUSY) {}
+    uint8_t rx = LR1DATA;
+    LC_REG(LC_LITE, LL_CTRL) = 0u;
     return rx;
 #else
     uint8_t rx;
     LC_REG(LC_T1, LC_B_REG) = jtag_delay_cnt;
+    LC_REG(LC_T1, LC_SH)    = LCH_LEN(nbits);
+    LC_REG(LC_R1, LC_SH)    = LCH_LEN(nbits);
     LC_REG(LC_R1, LC_CTRL)  = LCC_EN | LCC_RXEN;
     LC_REG(LC_T1, LC_CTRL)  = LCC_EN | LCC_TXEN;
     LT1DATA = tx;
@@ -153,19 +144,15 @@ static NOINLINE void jtag_cmd_xfer(uint8_t cmd) {
     while (nbits && rx_rem) {
         uint8_t b = rx_get();
         if (nbits >= 8u) {
-            uint8_t r = jtag_xfer_byte(b);
+            uint8_t r = jtag_xfer_bits(b, 8u);
             if (!(cmd & DJTAG_FLAG_NO_READ))
                 tx_put(r);
             nbits -= 8u;
         } else {
-            uint8_t r = 0u;
             uint8_t rem = (uint8_t)nbits;
-            for (uint8_t i = 0u; i < rem; i++) {
-                r = (uint8_t)((r << 1) | jtag_bit(b));
-                b <<= 1;
-            }
-            /* Left-align partial MSB-first result as DirtyJTAG expects */
-            r <<= (uint8_t)(8u - rem);
+            uint8_t shift = (uint8_t)(8u - rem);
+            /* LC ships/samples right-aligned MSB-first; DirtyJTAG expects left-aligned [7:8-rem]. */
+            uint8_t r = (uint8_t)(jtag_xfer_bits((uint8_t)(b >> shift), rem) << shift);
             if (!(cmd & DJTAG_FLAG_NO_READ))
                 tx_put(r);
             break;
@@ -174,8 +161,11 @@ static NOINLINE void jtag_cmd_xfer(uint8_t cmd) {
 }
 
 void jtag_init(void) {
+    jtag_delay_cnt = 4u;
 #ifdef CHANGELING_ALPHA_LITE
-    jtag_delay_cnt = 1u;
+    lc_lite_spi_init(JTAG_TCK_PIN, JTAG_TDI_PIN, JTAG_TDO_PIN, 4u, 0u, 0u);
+    LC_REG(LC_LITE, LL_EVM)  = 0u;
+    LC_REG(LC_LITE, LL_CTRL) = 0u;
 #else
     static const uint8_t cfg_t1[LC_NREG] = {
         0u, LCP_OEM_DDR,
@@ -188,7 +178,6 @@ void jtag_init(void) {
         0u, 0u, 0u, LUT_DEC_LEVEL, 0u, LCH_LEN(8),
         0u, 0u, 0u, 0u
     };
-    jtag_delay_cnt = 4u;
     lc_setup(LC_T1, cfg_t1);
     lc_setup(LC_R1, cfg_r1);
 #endif
@@ -212,11 +201,7 @@ uint8_t jtag_process_cmd(const uint8_t *req, uint8_t req_len, uint8_t *resp) {
         } else if (op == DJTAG_CMD_FREQ) {
             uint8_t fhi = rx_get();
             (void)rx_get();
-#ifdef CHANGELING_ALPHA_LITE
-            jtag_delay_cnt = (fhi >= 4u) ? 1u : (fhi >= 1u ? 4u : 12u);
-#else
             jtag_delay_cnt = (fhi >= 24u) ? 4u : (fhi >= 8u ? 8u : 30u);
-#endif
         } else if (op == DJTAG_CMD_SETSIG) {
             jtag_cmd_setsig();
         } else if (op == DJTAG_CMD_XFER) {

@@ -17,11 +17,11 @@ usb_addr:    .space 1
 ep0_chunks:  .space 1
 ep0_ptr:     .space 2
 #if USB_ENABLE_EP1
-    .global ep1_in_len, ep1_in_ptr, ep1_out_ok, ep1_out_crc
+    .global ep1_in_len, ep1_in_ptr, ep1_out_ok, ep1_out_pid
 ep1_in_len:  .space 1
 ep1_in_ptr:  .space 2
 ep1_out_ok:  .space 1
-ep1_out_crc: .space 1
+ep1_out_pid: .space 1
 #endif
 usb_dlen:    .space 1
 usb_data:    .space 12
@@ -49,12 +49,13 @@ usb_ls_crc_tok_init:
     ldi     r16, 0x1F
     st      Z+, r16
     st      Z+, r17
-    ldi     r30, lo8(REG_CRCREF1)
+    ldi     r30, lo8(REG_CRCREF0)
+    ldi     r16, 0x06
+    st      Z+, r16
     st      Z, r17
     ret
 
-; Switch CRC unit to USB data CRC16 mode (start 0xFE00 + r22, ref 0xB001). Clobbers r16, Z.
-; Configure CRC unit for USB data CRC16 (start 0xFE00 + r22, ref 0xB001). Clobbers r16, Z.
+; Switch CRC unit to USB data CRC16 mode (init 0xFFFF, ref 0xB001; LCH_CSKIP skips DATA PID). Clobbers r16, Z.
 .macro CRC_DAT_INIT
     ldi     r30, lo8(REG_CRCLEN)
     ldi     r31, hi8(REG_CRCLEN)
@@ -65,8 +66,8 @@ usb_ls_crc_tok_init:
     ldi     r16, 0xA0
     st      Z+, r16
     ldi     r30, lo8(REG_CRCVAL0)
-    st      Z+, r22
-    ldi     r16, 0xFE
+    ldi     r16, 0xFF
+    st      Z+, r16
     st      Z+, r16
     ldi     r30, lo8(REG_CRCREF0)
     ldi     r16, 0x01
@@ -91,9 +92,7 @@ usb_ls_crc_tok_init:
     cpi     r16, USB_T_ANS
     brcs    1b
     ldi     r16, LCC_EN | LCC_TXEN
-    st      X, r16
-    ldi     r26, lo8(REG_LC_R0)
-    st      X, r17
+    st      X, r16                  ; LCC_HDX blanks LC_R0 automatically
     ldi     r16, (EV_LT0 >> 8)
 2:  out     WAITH, r16
     out     WAITL, r17
@@ -103,29 +102,22 @@ usb_ls_crc_tok_init:
 #endif
     ret
 
-; Wait LT0 BUSY == 0, settle bus J (~1 bit time), re-arm TX0 SYNC and enable RX0.
+; Wait LT0 BUSY == 0 (LCR_EOPJ drives 2b SE0 + 1b Active-J), re-arm TX0 SYNC (LCC_HDX re-arms RX0).
 .Ltx_rearm:
 1:  in      r16, LT0STAT
     sbrc    r16, LCS_BUSY_BIT
     rjmp    1b
-    rjmp    .+0
-    rjmp    .+0
-    rjmp    .+0
-    rjmp    .+0
     ldi     r30, lo8(REG_LC_T0)
     ldi     r31, hi8(REG_LC_T0)
     ldi     r16, LCC_EN
     st      Z, r16
+    ldi     r16, 0x80
     out     LT0DATA, r16
-    ldi     r16, LCS_EOP
+    ldi     r16, LCS_EOP | LCS_MATCH
     out     LR0STAT, r16
 #ifdef CHANGELING_ALPHA_LITE
     rcall   .Lcrc_tok_init
-    ldi     r31, hi8(REG_LC_R0)
 #endif
-    ldi     r30, lo8(REG_LC_R0)
-    ldi     r16, LCC_EN | LCC_RXEN
-    st      Z, r16
     ret
 
 ; Receive bytes into X up to X_lo == r24 until EOP, capture ICRL in r23.
@@ -210,7 +202,7 @@ usb_poll:
     in      r23, LR0STAT
     sbrc    r23, LCS_RXF_BIT
     rjmp    .Lgot_b0
-    ldi     r24, LCS_EOP
+    ldi     r24, LCS_EOP | LCS_MATCH
     out     LR0STAT, r24
     rjmp    .Lwait_b0
 
@@ -233,17 +225,6 @@ usb_poll:
     ldi     r26, lo8(usb_data)
     ldi     r27, hi8(usb_data)
     st      X+, r21
-
-    ldi     r30, lo8(REG_CRCREF0)
-    ldi     r31, hi8(REG_CRCREF0)
-    ldi     r24, 0x15
-    cpi     r21, USB_PID_IN
-    breq    1f
-    ldi     r24, 0x1D
-    cpi     r21, USB_PID_SETUP
-    breq    1f
-    ldi     r24, 0x05
-1:  st      Z, r24
 #ifdef CHANGELING_ALPHA_LITE
     out     SREG, r16
     in      r24, SREG
@@ -276,7 +257,7 @@ usb_poll:
     brne    .Ltok_drop_j
 
 #ifndef CHANGELING_ALPHA_LITE
-    ldi     r16, LCS_EOP
+    ldi     r16, LCS_EOP | LCS_MATCH
     out     LR0STAT, r16
 #endif
 
@@ -297,7 +278,7 @@ usb_poll:
     brne    .Lchk_out
     sbrc    r20, 7
     rjmp    .Ltok_drop
-    ldi     r22, 0x97
+    ldi     r19, USB_PID_DATA0
     ldi     r25, USB_EVT_EP0_SETUP
     rjmp    .Ldo_rx_data
 
@@ -306,7 +287,7 @@ usb_poll:
     brne    .Ltok_drop_j
     sbrc    r20, 7
     rjmp    .Lep1_out
-    ldi     r22, 0x1F
+    ldi     r19, USB_PID_DATA1
     ldi     r25, USB_EVT_EP0_OUT
     rjmp    .Ldo_rx_data
 .Ltok_drop_j:
@@ -321,13 +302,13 @@ usb_poll:
 
     cpi     r21, USB_PID_IN
     breq    .Ldo_in
-    ldi     r22, 0x97
+    ldi     r19, USB_PID_DATA0
     ldi     r25, USB_EVT_EP0_SETUP
     cpi     r21, USB_PID_SETUP
     breq    .Ldo_rx_data
     cpi     r21, USB_PID_OUT
     brne    .Ltok_drop_j
-    ldi     r22, 0x1F
+    ldi     r19, USB_PID_DATA1
     ldi     r25, USB_EVT_EP0_OUT
     rjmp    .Ldo_rx_data
 .Ltok_drop_j:
@@ -338,7 +319,7 @@ usb_poll:
 #ifdef CHANGELING_ALPHA_LITE
     CRC_DAT_INIT
     out     SREG, r24
-    ldi     r16, LCS_EOP
+    ldi     r16, LCS_EOP | LCS_MATCH
     out     LR0STAT, r16
 #else
     rcall   .Lcrc_dat_init
@@ -351,6 +332,9 @@ usb_poll:
     in      r16, CRCST
     sbrs    r16, 7
     rjmp    .Ldat_drop
+    lds     r16, usb_data           ; Verify DATA0/DATA1 PID (LCH_CSKIP skipped PID in CRC)
+    cp      r16, r19
+    brne    .Ldat_drop
 
     subi    r26, lo8(usb_data)
     sts     usb_dlen, r26
@@ -370,11 +354,8 @@ usb_poll:
 
 #ifdef CHANGELING_ALPHA_LITE
     out     SREG, r24
-    ldi     r16, LCS_EOP
+    ldi     r16, LCS_EOP | LCS_MATCH
     out     LR0STAT, r16
-#else
-    ldi     r22, 0x97
-    rcall   .Lcrc_dat_init
 #endif
     ldi     r26, lo8(usb_data)
     ldi     r27, hi8(usb_data)
@@ -393,18 +374,18 @@ usb_poll:
 #endif
 
 .Lep1_out_accept:
-    lds     r22, ep1_out_crc
+    lds     r19, ep1_out_pid
     ldi     r25, USB_EVT_EP1_OUT
     rjmp    .Ldo_rx_data
 #endif
 
 .Ltok_drop:
-    ldi     r16, LCS_EOP
+    ldi     r16, LCS_EOP | LCS_MATCH
     out     LR0STAT, r16
     rjmp    .Ltok_poll_sei
 
 .Ldat_drop:
-    ldi     r16, LCS_EOP
+    ldi     r16, LCS_EOP | LCS_MATCH
     out     LR0STAT, r16
     rjmp    .Lpoll_loop
 
@@ -425,7 +406,7 @@ usb_poll:
 .Ldo_in:
 #ifdef CHANGELING_ALPHA_LITE
     out     SREG, r24
-    ldi     r16, LCS_EOP
+    ldi     r16, LCS_EOP | LCS_MATCH
     out     LR0STAT, r16
 #endif
 #if USB_ENABLE_EP1

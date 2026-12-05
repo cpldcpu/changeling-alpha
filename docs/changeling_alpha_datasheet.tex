@@ -74,21 +74,14 @@
 \begin{document}
 
 \begin{center}
-{\LARGE\bfseries\color{accent} rcore8 protocol emulator}\\[4pt]
 {\LARGE\bfseries\color{accent} Changeling-$\alpha$ Datasheet}\\[4pt]
 {\large Two-core 8-bit RISC microcontroller with programmable line cells for serial protocols}\\[6pt]
-{\large Preliminary datasheet}\\[8pt]
 {\large Preliminary (\texttt{rcore8} architecture)}\\[8pt]
 Tim S.\ B.\ (GitHub: cpldcpu)\\[2pt]
-{\small Revision 0.5, 29 November 2026. Based on specification draft 0.38. Drafted with Claude (Anthropic).}
-{\small Revision 0.6, 29 November 2026. Based on specification draft 0.38. Drafted with Claude (Anthropic) and Gemini 4 Neon (Google).}
+{\small Revision 0.7, 4 December 2026. Drafted with Claude (Anthropic) and Gemini 4 Neon (Google).}
 \end{center}
 
 \noindent\fcolorbox{accent}{fillA}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
-\textbf{Status of this document.} The device does not exist in silicon. All functional data are from RTL
-simulation; rates and limits are given in clock cycles and converted with a 60\,MHz clock. The data of the
-internal oscillators are from circuit simulation of the extracted layout. Electrical data, timing against real
-pins, package and ordering information are not available yet and are marked \tbd. Values marked with a superscript e are estimates.}}
 \textbf{Status of this document.} The device has not yet been characterised on fabricated silicon. Digital functional data are from RTL and gate-level simulation; physical hardening (\texttt{ihp-sg13cmos5l}, LibreLane) closes 60\,MHz static timing across all corners, while oscillator figures come from post-layout PEX simulation. Electrical data, pin timing against real silicon, package and ordering information are marked \tbd. Values marked with a superscript e are estimates.}}
 
 {\small\setcounter{tocdepth}{2}\begin{multicols}{2}\tableofcontents\end{multicols}}
@@ -104,7 +97,6 @@ A program for one core can use both code memories (4\,KB).
 The host link also provides chip ID (\texttt{0x9F}), halt, single step, instruction injection, memory and register access, and a mailbox.
 \item \textbf{Two pairs of line cells.} Each pair has a receive cell and a transmit cell that handle the bit level
 of a serial protocol: timing, line code, bit stuffing, framing with parity or a ninth bit, start and stop conditions of a two-wire bus, clocked or self-timed operation. Configurations
-exist for UART, SPI master and slave, I2C slave, WS2812 controller and LED, USB low-speed, 10BASE-T.
 exist for UART, SPI master and slave, I2C master and slave, WS2812 controller and LED, USB low-speed and full-speed (12\,Mbit/s), and 10BASE-T.
 \item \textbf{8 bidirectional pins} for the line cells or as port pins (\texttt{uio[7]} shared with the 1-wire host link when enabled), 8 input pins, 8 output pins (\texttt{uo\_out[0]} serves as SPI data out while chip select is active and \reg{HOSTCTL.SPIDIS} = 0, otherwise \reg{PORTC[0]}).
 \item \textbf{16-bit timer} with two compare values and capture from a pin or a line cell event; \textbf{three PWM
@@ -112,12 +104,10 @@ channels}; \textbf{CRC unit} with programmable polynomial up to 32 bit, fed by s
 \item \textbf{Event system:} 16 event flags per core, wait for a set of flags without polling, 16 interrupt
 vectors, a shared time base with a wake-up time per core, four locks between the cores.
 \item \textbf{Clocking:} external clock up to 60\,MHz or internal ring oscillator for 60\,MHz with 8-bit trim; trim counter
-and loop against a reference pin, the host clock, a line event (USB keep-alive) or the internal relaxation
 and loop against a reference pin, the host clock, a line event (USB keep-alive / SOF) or the internal relaxation
 oscillator of about 100\,kHz; separate dividers for
 cores and peripherals.
 \item \textbf{Program protection:} write enables and a lock for the code memories.
-\item Technology: IHP 130\,nm CMOS with five metal layers, through Tiny Tapeout. Supply voltage, temperature range, package: \tbd.
 \item Technology: IHP 130\,nm CMOS (\texttt{ihp-sg13cmos5l}) with five metal layers on an $8\times 4$ Tiny Tapeout tile array (1724.16 $\times$ 710.64\,$\mu$m, 1.208\,mm$^2$ core); 1.2\,V nominal core (1.08--1.32\,V corners), 3.3\,V I/O; package and measured silicon data: \tbd.
 \end{itemize}
 
@@ -899,7 +889,7 @@ one to them. Disabling a cell clears its status and its buffers.
 \hline
 \rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
 \texttt{R} & \texttt{RXF} & \texttt{FERR} & \texttt{EOP} & \texttt{IDLE} & \texttt{MATCH} & \texttt{OVR} & \texttt{STUFF} & \texttt{BOTHL} \\ \hline
-\texttt{T} & \textcolor{black!45}{--} & \texttt{TXE} & \texttt{BUSY} & \multicolumn{5}{c|}{\textcolor{black!45}{--}} \\ \hline
+\texttt{T} & \textcolor{black!45}{--} & \texttt{TXE} & \texttt{BUSY} & \texttt{ARB} & \multicolumn{4}{c|}{\textcolor{black!45}{--}} \\ \hline
 \end{tabular}\par}
 \vspace{2pt}
 {\small\begin{tabularx}{\linewidth}{@{}lllL>{\raggedright\arraybackslash}p{34mm}@{}}
@@ -907,11 +897,12 @@ one to them. Disabling a cell clears its status and its buffers.
 Bit & Cell & Kind & Set when & Cleared by \\
 \midrule
 \reg{RXF} (7) & R & level & at least one frame is in the holding register & reading \reg{LRnDATA} removes the oldest frame \\
-\reg{FERR} (6) & R & latched & a frame with a wrong parity bit was received (\reg{PAR} = 1 or 2) & writing 1 \\
+\reg{FERR} (6) & R & latched & frame had a wrong parity bit (\reg{PAR} = 1 or 2) or bad stop bit (\reg{SS} = 1) & writing 1 \\
 \reg{TXE} (6) & T & level & the frame buffer is empty; set again when the frame moves to the shift register & a write to \reg{LTnDATA} that is accepted \\
 \reg{EOP} (5) & R & latched & both pins went low (start of both-low) & writing 1 \\
 \reg{BUSY} (5) & T & level & a frame is being sent, including the end-of-packet periods & the end of the frame \\
 \reg{IDLE} (4) & R & latched & the line became idle & writing 1 \\
+\reg{ARB} (4) & T & latched & TX bus monitor (\reg{MON}) detected dominant 0 on \reg{MSEL} while driving 1 at \reg{LCA} & writing 1 \\
 \reg{MATCH} (3) & R & latched & the match pattern was found & writing 1 \\
 \reg{OVR} (2) & R & latched & a completed frame was dropped, because the holding register was full & writing 1 \\
 \reg{STUFF} (1) & R & latched & a stuffed bit broke the run-length rule & writing 1 \\
@@ -948,7 +939,7 @@ Bits & Field & Description \\
 \begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
 \hline
 \rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
-\texttt{R} & \texttt{EN} & \texttt{RXEN} & \textcolor{black!45}{--} & \texttt{UNIT} & \textcolor{black!45}{--} & \multicolumn{3}{c|}{\texttt{PRE}} \\ \hline
+\texttt{R} & \texttt{EN} & \texttt{RXEN} & \textcolor{black!45}{--} & \texttt{UNIT} & \texttt{HDX} & \multicolumn{3}{c|}{\texttt{PRE}} \\ \hline
 \texttt{T} & \texttt{EN} & \textcolor{black!45}{--} & \texttt{TXEN} & \multicolumn{2}{c|}{\textcolor{black!45}{--}} & \multicolumn{3}{c|}{\texttt{PRE}} \\ \hline
 \end{tabular}\par}
 \vspace{2pt}
@@ -960,6 +951,7 @@ Bits & Field & Description \\
 \texttt{6} (R) & \reg{RXEN} & Receiver active; while 0 the receiver is held in reset and the holding register keeps its frames \\
 \texttt{5} (T) & \reg{TXEN} & Transmitter active; clearing it ends transmission at once \\
 \texttt{4} (R) & \reg{UNIT} & Time unit: 0 peripheral clock, 1 both edges of the source clock (half a clock period) \\
+\texttt{3} (R) & \reg{HDX} & Half-duplex blanking: holds RX off while paired TX is active + 3 cycles, then auto-rearms \\
 \texttt{2:0} & \reg{PRE} & Prescaler for the time unit: divides by $2^{\mathtt{PRE}}$ (1, 2, 4, \dots, 128) \\
 \bottomrule
 \end{tabularx}\par}
@@ -973,7 +965,7 @@ Bits & Field & Description \\
 \hline
 \rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
 \texttt{R} & \multicolumn{3}{c|}{\texttt{INSEL}} & \texttt{INV} & \multicolumn{2}{c|}{\texttt{FILT}} & \multicolumn{2}{c|}{\textcolor{black!45}{--}} \\ \hline
-\texttt{T} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} & \multicolumn{2}{c|}{\texttt{OEM}} \\ \hline
+\texttt{T} & \multicolumn{3}{c|}{\texttt{MSEL}} & \texttt{MON} & \texttt{ABRT} & \textcolor{black!45}{--} & \multicolumn{2}{c|}{\texttt{OEM}} \\ \hline
 \end{tabular}\par}
 \vspace{2pt}
 {\small\begin{tabularx}{\linewidth}{@{}llL@{}}
@@ -983,6 +975,9 @@ Bits & Field & Description \\
 \texttt{7:5} (R) & \reg{INSEL} & Input pin, one of the eight bidirectional pins (0 to 7) \\
 \texttt{4} (R) & \reg{INV} & Invert the sampled input \\
 \texttt{3:2} (R) & \reg{FILT} & Glitch filter: 0 off, 1 two equal samples, 2 majority of three, 3 reserved \\
+\texttt{7:5} (T) & \reg{MSEL} & Bidirectional pin sampled by the TX bus monitor (0 to 7) \\
+\texttt{4} (T) & \reg{MON} & Enable TX sample-point monitor at \reg{LCA} (\reg{1} if 0), latching mismatch into \reg{LTnSTAT.ARB} \\
+\texttt{3} (T) & \reg{ABRT} & Abort TX and clear \reg{tbuf\_full} when \reg{MON} detects arbitration loss / dominant mismatch \\
 \texttt{1:0} (T) & \reg{OEM} & Output enable mode: 0 from \reg{DDR}, 1 always driven, 2 driven while busy, 3 reserved \\
 \bottomrule
 \end{tabularx}\par}
@@ -1105,7 +1100,7 @@ Bits & Field & Description \\
 \begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
 \hline
 \rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
-\texttt{R} & \multicolumn{3}{c|}{\texttt{LEN}} & \texttt{LSBF} & \multicolumn{2}{c|}{\textcolor{black!45}{--}} & \texttt{MEN} & \textcolor{black!45}{--} \\ \hline
+\texttt{R} & \multicolumn{3}{c|}{\texttt{LEN}} & \texttt{LSBF} & \textcolor{black!45}{--} & \texttt{CSKIP} & \texttt{MEN} & \texttt{SS} \\ \hline
 \texttt{T} & \multicolumn{3}{c|}{\texttt{LEN}} & \texttt{LSBF} & \texttt{SRC} & \texttt{CMP} & \textcolor{black!45}{--} & \texttt{SS} \\ \hline
 \end{tabular}\par}
 \vspace{2pt}
@@ -1113,12 +1108,13 @@ Bits & Field & Description \\
 \toprule
 Bits & Field & Description \\
 \midrule
-\texttt{7:5} & \reg{LEN} & Frame length minus one: a frame has \reg{LEN}+1 data bits (1 to 8) \\
+\texttt{7:5} & \reg{LEN} & Frame length minus one: a frame has \reg{LEN}+1 data bits (1 to 8; double-buffered on T when \reg{LTnDATA} is written) \\
 \texttt{4} & \reg{LSBF} & Bit order: 0 MSB first, 1 LSB first \\
 \texttt{3} (T) & \reg{SRC} & Transmit bit source: 0 own frame buffer, 1 decoded bit of the receive cell of the pair \\
 \texttt{2} (T) & \reg{CMP} & Compare mode: transmit pulse widths (\reg{LCA}/\reg{LCC}) instead of going through \reg{LCENC} \\
+\texttt{2} (R) & \reg{CSKIP} & Skip CRC strobe on the first received frame after reset or \reg{MATCH} (e.g.\ USB PID byte) \\
 \texttt{1} (R) & \reg{MEN} & Match enabled: bit counter resets when the shift register equals \reg{LCMATCH} \\
-\texttt{0} (T) & \reg{SS} & Start/stop framing: transmit adds a start bit at inverse idle level and a stop bit at idle level \\
+\texttt{0} & \reg{SS} & Start/stop framing: T adds inverse-idle start + idle stop; R detects start (0) and checks stop (1) + parity into \reg{FERR} \\
 \bottomrule
 \end{tabularx}\par}
 \end{minipage}\par
@@ -1137,7 +1133,7 @@ Bits & Field & Description \\
 \hline
 \rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
 \texttt{R} & \multicolumn{3}{c|}{\texttt{LIM}} & \texttt{RMODE} & \multicolumn{2}{c|}{\textcolor{black!45}{--}} & \multicolumn{2}{c|}{\texttt{REF}} \\ \hline
-\texttt{T} & \multicolumn{3}{c|}{\texttt{LIM}} & \texttt{RMODE} & \texttt{LOW2} & \texttt{IDLE} & \texttt{EOP} & \textcolor{black!45}{--} \\ \hline
+\texttt{T} & \multicolumn{3}{c|}{\texttt{LIM}} & \texttt{RMODE} & \texttt{LOW2} & \texttt{IDLE} & \texttt{EOP} & \texttt{EOPJ} \\ \hline
 \end{tabular}\par}
 \vspace{2pt}
 {\small\begin{tabularx}{\linewidth}{@{}llL@{}}
@@ -1148,7 +1144,7 @@ Bits & Field & Description \\
 \texttt{4} & \reg{RMODE} & Stuffing rule: 0 count ones, 1 count equal consecutive bits \\
 \texttt{3} (T) & \reg{LOW2} & Force both outputs low while set (may be changed while enabled) \\
 \texttt{2} (T) & \reg{IDLE} & Output level while not transmitting \\
-\texttt{1} (T) & \reg{EOP} & End-of-packet for timer-triggered TX: hold both outputs low for two bit periods after the last bit; \reg{BUSY} stays set \\
+\texttt{1:0} (T) & \reg{EOP}, \reg{EOPJ} & End sequence (\reg{TRIG}=0): \texttt{10} 2b SE0; \texttt{11} 2b SE0 + 1b active-J; \texttt{01} 3b \texttt{TP\_IDL} (\texttt{\textasciitilde IDLE}); \reg{BUSY} stays set \\
 \texttt{1:0} (R) & \reg{REF} & Clock-loop reference event: 0 none, 1 accepted edge, 2 both pins low, 3 both pins low after idle \\
 \bottomrule
 \end{tabularx}\par}
@@ -1189,7 +1185,7 @@ Bits & Field & Description \\
 \hline
 \rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
 \texttt{R} & \texttt{X9} & \texttt{ECF} & \texttt{STA} & \texttt{STP} & \texttt{BEV} & \texttt{BCD} & \multicolumn{2}{c|}{\texttt{PAR}} \\ \hline
-\texttt{T} & \texttt{X9} & \multicolumn{4}{c|}{\textcolor{black!45}{--}} & \texttt{ESTR} & \multicolumn{2}{c|}{\texttt{PAR}} \\ \hline
+\texttt{T} & \texttt{X9} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \texttt{NOSTUFF} & \texttt{ESTR} & \multicolumn{2}{c|}{\texttt{PAR}} \\ \hline
 \end{tabular}\par}
 \vspace{2pt}
 {\small\begin{tabularx}{\linewidth}{@{}llL@{}}
@@ -1201,6 +1197,7 @@ Bits & Field & Description \\
 \texttt{5} (R) & \reg{STA} & Latched start-condition flag (SDA fall while SCL high); write 1 to clear; cleared while \reg{EN} = 0 \\
 \texttt{4} (R) & \reg{STP} & Latched stop-condition flag (SDA rise while SCL high); write 1 to clear; cleared while \reg{EN} = 0 \\
 \texttt{3} (R) & \reg{BEV} & Bus-condition event: \reg{STA}, \reg{STP} or \reg{ECF} set the cell's event flag in \reg{IFRH} \\
+\texttt{3} (T) & \reg{NOSTUFF} & Double-buffered alongside \reg{LEN}: disables stuffing for the newly written frame while keeping any trailing stuff bit of the prior frame \\
 \texttt{2} (R) & \reg{BCD} & Bus-condition detector on (SDA on input pin, SCL on \reg{CSEL}; value kept while enabled) \\
 \texttt{2} (T) & \reg{ESTR} & Shift start with \reg{TRIG} = 1: 0 first bit driven at the write to \reg{LTnDATA}, 1 at the first shift edge after it \\
 \texttt{1:0} & \reg{PAR} & Additional bit after the data bits: 0 none, 1 odd parity, 2 even parity, 3 ninth data bit \reg{X9} \\
@@ -1236,12 +1233,10 @@ Encode & Manchester, first half inverted data, second half data & \texttt{0xC3} 
 \item Frames have 1 to 8 data bits and one optional additional bit. Eight data bits with parity and two stop bits are not supported by one cell.
 \item The two inputs of the bus condition detector have separate synchronisers: data that changes less than one clock cycle before or after a clock edge at the pins can be taken as a start or stop condition.
 \item \reg{FERR} is one flag for the cell and is not stored with each frame.
-\item The receive cell does not sample the stop bit of a start-stop frame and does not check the start bit
-again after its edge. A second receive cell on the same pin can do both.
+\item The receive cell checks the stop bit of a start-stop frame when \reg{LCSH.SS} = 1 (setting \reg{FERR} on stop or parity error); when \reg{LCSH.SS} = 0 it remains un-checked.
 \item A transmit cell that is clocked by a pin has no underrun indication: a frame that is written late starts
 in the middle of the frame time.
-\item The end of packet with both outputs low is the only end sequence; the idle pulse of 10BASE-T is made by
-firmware on a single-ended output.
+\item With \reg{LCRUN.EOPJ} = 1, \reg{EOP} = 1 appends a 1-bit active-J pulse after 2-bit SE0 (USB), while \reg{EOP} = 0 drives a 3-bit \texttt{TP\_IDL} pulse (\texttt{\textasciitilde IDLE}) for 10BASE-T.
 \item Forwarding regenerates the high times of a pulse-width code and keeps the bit period of the input.
 \end{itemize}
 
@@ -1571,6 +1566,7 @@ Revision & Date & Changes \\
 0.4 & 25 November 2026 & core divider 2 after reset and limit for divider 1; ring oscillator for 60\,MHz and relaxation oscillator with simulated data; \reg{RELAXEN}, \reg{REFSEL} = 3, debug signal 15; clock example \\
 0.5 & 28 November 2026 & dual-mode 1-wire auto-baud UART host link on \texttt{uio[7]}, \texttt{0x9F} chip ID, \texttt{0x0C} mailbox exchange, \texttt{uo\_out[0]} output sharing, and \reg{HOSTCTL} (\texttt{0x3F5A}) lockout bits \\
 0.6 & 29 November 2026 & retitled \emph{Changeling-$\alpha$ Datasheet} and moved to \texttt{docs/}; added Gemini 4 Neon drafting attribution; fixed \reg{SP} reset values (\texttt{0x083F}/\texttt{0x043F}), \reg{SREG.H}, and \reg{TRINT.MEAS}; added USB full-speed (12\,Mbit/s), 1-wire loader snippet, SDK examples, analog standby/MC data, and application hookup notes \\
+0.7 & 4 December 2026 & unified \texttt{alpha} and \texttt{alpha-lite} architecture; added Line Cell extensions (\reg{LCCTRL.HDX}, \reg{LCSH.CSKIP}, RX \reg{LCSH.SS}, \reg{LCRUN.EOPJ}, double-buffered \reg{LEN}/\reg{LCX.NOSTUFF}, TX monitor \reg{LCPIN.MSEL/MON/ABRT} and \reg{LTnSTAT.ARB}), \texttt{rlc\_lite} SPI/SWD/JTAG mode (\reg{LL\_SPI}/\reg{LL\_LEN}/2-byte RX queue), and 2-bit/step SW \reg{CRCIN} on \texttt{alpha-lite} \\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -5,7 +5,7 @@
 // Registers:  fast tier  0x00 PINR  0x01 DDR  0x02 PORT  0x03 PINB  0x04 PORTC
 //                        0x08 LR0STAT 0x09 LR0DATA 0x0A LT0STAT 0x0B LT0DATA
 //                        0x10 LR1STAT 0x11 LR1DATA 0x12 LT1STAT 0x13 LT1DATA (rlc_lite)
-//             page       0x100 receive cell 0, 0x110 transmit cell 0, 0x160 rlc_lite (0..5),
+//             page       0x100 receive cell 0, 0x110 transmit cell 0, 0x160 rlc_lite (0..7),
 //                        0x153 ODE  0x154 PCMSK
 
 module rlcports (
@@ -82,26 +82,27 @@ module rlcports (
     wire f_t1 = fast & (io_addr[5:1] == 5'b01001);      // 0x12..0x13
     wire c_r0 = (io_addr[8:4] == 5'h10);                // 0x100..0x10F
     wire c_t0 = (io_addr[8:4] == 5'h11);                // 0x110..0x11F
-    wire c_l1 = (io_addr[8:4] == 5'h16);                // 0x160..0x165
+    wire c_l1 = (io_addr[8:4] == 5'h16);                // 0x160..0x167
 
     wire [7:0] rstat0, tstat0, rdat0, rcfg0, tcfg0;
     wire [7:0] rstat1, tstat1, rdat1, lcfg1;
-    wire       mid0, o_t0, o_n0, o_ct0, o_cn0, o_dr0, o_dd0, nbs0;
-    wire [2:0] tsel0, nsel0, l1_sel;
-    wire       l1_tx, l1_claim;
+    wire       mid0, txact0, o_t0, o_n0, o_ct0, o_cn0, o_dr0, o_dd0, nbs0;
+    wire [2:0] tsel0, nsel0, l1_sel, l1_clk_sel;
+    wire       l1_tx, l1_claim, l1_clk, l1_clk_claim, l1_ddr;
     wire [7:0] w_stat = io_wdata & io_wmask;
 
     rlc_rx r0 (.clk(clk), .rst_n(rst_n), .ptick(ptick), .pins_r(p2), .pins_f(f3),
         .cfg_we(io_we & c_r0), .cfg_a(io_addr[3:0]), .cfg_wdata(io_wdata), .cfg_rdata(rcfg0),
         .stat(rstat0), .stat_we(io_we & f_r0 & ~io_addr[0]), .stat_wdata(w_stat),
         .rdata(rdat0), .data_re(io_re & f_r0 & io_addr[0]),
-        .nb_mid(mid0), .rx_strobe(nbs0), .crc_strobe(rx_strobe), .rx_frame(rx_frame), .rx_bit(rx_bit),
+        .nb_mid(mid0), .nb_txact(txact0), .rx_strobe(nbs0), .crc_strobe(rx_strobe), .rx_frame(rx_frame), .rx_bit(rx_bit),
         .evt(lc_evt[0]), .ref_evt(ref_evt), .dbg_smp(smp_evt), .dbg_acc(acc_evt));
 
     rlc_tx t0 (.clk(clk), .rst_n(rst_n), .ptick(ptick), .pins_r(p2),
         .cfg_we(io_we & c_t0), .cfg_a(io_addr[3:0]), .cfg_wdata(io_wdata), .cfg_rdata(tcfg0),
-        .stat(tstat0), .data_we(io_we & f_t0 & io_addr[0]), .data_wdata(io_wdata),
-        .nb_strobe(nbs0), .nb_bit(rx_bit), .tx_mid(mid0), .tx_strobe(tx_strobe), .tx_bit(tx_bit),
+        .stat(tstat0), .stat_we(io_we & f_t0 & ~io_addr[0]), .stat_wdata(w_stat),
+        .data_we(io_we & f_t0 & io_addr[0]), .data_wdata(io_wdata),
+        .nb_strobe(nbs0), .nb_bit(rx_bit), .tx_mid(mid0), .tx_act(txact0), .tx_strobe(tx_strobe), .tx_bit(tx_bit),
         .o_true(o_t0), .o_second(o_n0), .o_claim_t(o_ct0), .o_claim_n(o_cn0), .o_tsel(tsel0), .o_nsel(nsel0),
         .o_drive(o_dr0), .o_ddr(o_dd0), .evt(lc_evt[1]));
 
@@ -110,7 +111,9 @@ module rlcports (
         .rstat(rstat1), .rstat_we(io_we & f_r1 & ~io_addr[0]), .rstat_wdata(w_stat),
         .rdata(rdat1), .data_re(io_re & f_r1 & io_addr[0]),
         .tstat(tstat1), .data_we(io_we & f_t1 & io_addr[0]), .data_wdata(io_wdata),
-        .o_tx(l1_tx), .o_claim(l1_claim), .o_sel(l1_sel), .r_evt(lc_evt[2]), .t_evt(lc_evt[3]));
+        .o_tx(l1_tx), .o_claim(l1_claim), .o_sel(l1_sel),
+        .o_clk(l1_clk), .o_clk_claim(l1_clk_claim), .o_clk_sel(l1_clk_sel), .o_ddr(l1_ddr),
+        .r_evt(lc_evt[2]), .t_evt(lc_evt[3]));
 
     // ---------------------------------------------------------------- read multiplexer
     always @* begin
@@ -141,7 +144,8 @@ module rlcports (
         for (i = 0; i < 8; i = i + 1) begin
             pv[i] = r_port[i];
             pe[i] = r_ddr[i];
-            if (l1_claim && l1_sel == i) begin pv[i] = l1_tx; pe[i] = 1'b1; end
+            if (l1_clk_claim && l1_clk_sel == i) begin pv[i] = l1_clk; pe[i] = 1'b1; end
+            if (l1_claim     && l1_sel     == i) begin pv[i] = l1_tx;  pe[i] = l1_ddr ? r_ddr[i] : 1'b1; end
             if (o_cn0    && nsel0  == i) begin pv[i] = o_n0;  pe[i] = o_dr0 | (o_dd0 & r_ddr[i]); end
             if (o_ct0    && tsel0  == i) begin pv[i] = o_t0;  pe[i] = o_dr0 | (o_dd0 & r_ddr[i]); end
             if (r_ode[i] & pv[i])        pe[i] = 1'b0;

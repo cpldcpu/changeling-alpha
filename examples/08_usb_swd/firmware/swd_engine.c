@@ -3,10 +3,8 @@
  *
  * swd_engine.c -- Compact CMSIS-DAP v2 SWD engine (zero-stack-frame avrtiny pattern).
  *
- * - ARCH=alpha-lite: compiled with Core 0 USB-FS; fast GPIO bit-bang on uio[2..4].
+ * - ARCH=alpha-lite: single-core with Pair 1 rlc_lite synchronous SPI master (OEM_DDR bidirectional SWDIO).
  * - ARCH=alpha: standalone Core 1 firmware using Pair 1 (LC_T1/LC_R1) at up to 7.5 MHz.
- *
- * CRITICAL: Never clobber DDR[1:0] / PORT[1:0], which USB-FS active-J rearm uses!
  */
 
 #include <changeling.h>
@@ -46,96 +44,69 @@ static NOINLINE void swd_dly(void) {
         __asm__ __volatile__("");
 }
 
-static NOINLINE void swd_pulse_clk(void) {
-    swd_dly();
-    PORT |= SWD_CLK_MASK;
-    swd_dly();
-    PORT &= (uint8_t)~SWD_CLK_MASK;
-}
-
-static NOINLINE void swd_tx_bit(uint8_t b) {
-    if (b & 1u) PORT |= SWD_DIO_MASK;
-    else        PORT &= (uint8_t)~SWD_DIO_MASK;
-    swd_pulse_clk();
-}
-
-static NOINLINE uint8_t swd_rx_bit(void) {
-    swd_dly();
-    uint8_t v = (PINR & SWD_DIO_MASK) ? 1u : 0u;
-    PORT |= SWD_CLK_MASK;
-    swd_dly();
-    PORT &= (uint8_t)~SWD_CLK_MASK;
-    return v;
-}
-
-static NOINLINE void swd_trn_cycle(uint8_t dir_out) {
-    uint8_t n = swd_trn_clks;
-    DDR &= (uint8_t)~SWD_DIO_MASK;
-    while (n--)
-        swd_pulse_clk();
+static NOINLINE uint8_t swd_xfer_bits(uint8_t val, uint8_t nbits, uint8_t dir_out) {
     if (dir_out)
         DDR |= SWD_DIO_MASK;
-}
-
-static NOINLINE uint8_t parity4(void) {
-    uint8_t p = (uint8_t)(swd_w[0] ^ swd_w[1] ^ swd_w[2] ^ swd_w[3]);
-    p ^= (uint8_t)(p >> 4);
-    p ^= (uint8_t)(p >> 2);
-    p ^= (uint8_t)(p >> 1);
-    return p & 1u;
-}
-
-static NOINLINE void swd_tx_byte(uint8_t b) {
-    DDR |= SWD_DIO_MASK;
+    else
+        DDR &= (uint8_t)~SWD_DIO_MASK;
 #ifdef CHANGELING_ALPHA_LITE
-    for (uint8_t i = 0u; i < 8u; i++) {
-        swd_tx_bit(b);
-        b >>= 1;
-    }
-#else
-    LC_REG(LC_T1, LC_B_REG) = swd_delay_cnt;
-    LC_REG(LC_T1, LC_CTRL)  = LCC_EN | LCC_TXEN;
-    LT1DATA = b;
-    while (LT1STAT & LCS_BUSY) {}
-    LC_REG(LC_T1, LC_CTRL)  = 0u;
-#endif
-}
-
-static NOINLINE uint8_t swd_rx_byte(void) {
-#ifdef CHANGELING_ALPHA_LITE
-    uint8_t v = 0u;
-    for (uint8_t i = 0u; i < 8u; i++) {
-        v >>= 1;
-        if (swd_rx_bit())
-            v |= 0x80u;
-    }
-    return v;
-#else
-    uint8_t v;
-    DDR &= (uint8_t)~SWD_DIO_MASK;
-    LC_REG(LC_T1, LC_B_REG) = swd_delay_cnt;
-    LC_REG(LC_R1, LC_CTRL)  = LCC_EN | LCC_RXEN;
-    LC_REG(LC_T1, LC_CTRL)  = LCC_EN | LCC_TXEN;
-    LT1DATA = 0xFFu;
+    LC_REG(LC_LITE, LL_B)    = swd_delay_cnt;
+    LC_REG(LC_LITE, LL_LEN)  = (uint8_t)(nbits & 7u);
+    LC_REG(LC_LITE, LL_CTRL) = LLC_TXEN | LLC_RXEN | LLC_LSBF;
+    LT1DATA = val;
     while (!(LR1STAT & LCS_RXF)) {}
     while (LT1STAT & LCS_BUSY) {}
-    v = LR1DATA;
+    uint8_t v = LR1DATA;
+    LC_REG(LC_LITE, LL_CTRL) = 0u;
+    return v;
+#else
+    LC_REG(LC_T1, LC_B_REG) = swd_delay_cnt;
+    LC_REG(LC_T1, LC_SH)    = (uint8_t)(LCH_LEN(nbits) | LCH_LSBF);
+    LC_REG(LC_R1, LC_SH)    = (uint8_t)(LCH_LEN(nbits) | LCH_LSBF);
+    LC_REG(LC_R1, LC_CTRL)  = LCC_EN | LCC_RXEN;
+    LC_REG(LC_T1, LC_CTRL)  = LCC_EN | LCC_TXEN;
+    LT1DATA = val;
+    while (!(LR1STAT & LCS_RXF)) {}
+    while (LT1STAT & LCS_BUSY) {}
+    uint8_t v = LR1DATA;
     LC_REG(LC_T1, LC_CTRL)  = 0u;
     LC_REG(LC_R1, LC_CTRL)  = 0u;
     return v;
 #endif
 }
 
+static NOINLINE void swd_trn_cycle(uint8_t dir_out) {
+    (void)swd_xfer_bits(0xFFu, swd_trn_clks, 0u);
+    if (dir_out)
+        DDR |= SWD_DIO_MASK;
+}
+
+static NOINLINE uint8_t parity4(void) {
+    uint8_t p = (uint8_t)(swd_w[0] ^ swd_w[1] ^ swd_w[2] ^ swd_w[3]);
+    uint8_t s = p;
+    __asm__ ("swap %0" : "+r"(s));
+    p ^= s;
+    p ^= (uint8_t)(p >> 2);
+    p ^= (uint8_t)(p >> 1);
+    return p & 1u;
+}
+
+static NOINLINE void swd_tx_byte(uint8_t b) {
+    (void)swd_xfer_bits(b, 8u, 1u);
+}
+
+static NOINLINE uint8_t swd_rx_byte(void) {
+    return swd_xfer_bits(0xFFu, 8u, 0u);
+}
+
 static NOINLINE void swd_xfer_once(uint8_t tr) {
     uint8_t p = (uint8_t)(tr ^ (tr >> 1) ^ (tr >> 2) ^ (tr >> 3)) & 1u;
-    uint8_t hdr = (uint8_t)(0x81u | ((tr & 0x01u) << 1) | ((tr & 0x02u) << 1) | ((tr & 0x0Cu) << 1) | (p << 5));
+    uint8_t hdr = (uint8_t)(0x81u | ((tr & 0x0Fu) << 1) | (p << 5));
 
     swd_tx_byte(hdr);
     swd_trn_cycle(0u);
 
-    uint8_t ack = swd_rx_bit();
-    ack |= (uint8_t)(swd_rx_bit() << 1);
-    ack |= (uint8_t)(swd_rx_bit() << 2);
+    uint8_t ack = swd_xfer_bits(0xFFu, 3u, 0u);
 
     if (ack != 0x01u) {
         swd_trn_cycle(1u);
@@ -147,7 +118,7 @@ static NOINLINE void swd_xfer_once(uint8_t tr) {
     if (tr & 0x02u) {
         for (i = 0u; i < 4u; i++)
             swd_w[i] = swd_rx_byte();
-        uint8_t rpar = swd_rx_bit();
+        uint8_t rpar = swd_xfer_bits(0xFFu, 1u, 0u);
         swd_trn_cycle(1u);
         if (rpar != parity4())
             ack = 0x08u;
@@ -155,15 +126,14 @@ static NOINLINE void swd_xfer_once(uint8_t tr) {
         swd_trn_cycle(1u);
         for (i = 0u; i < 4u; i++)
             swd_tx_byte(swd_w[i]);
-        swd_tx_bit(parity4());
+        (void)swd_xfer_bits(parity4(), 1u, 1u);
     }
 
     i = swd_idle_cyc;
-    if (i) {
-        PORT &= (uint8_t)~SWD_DIO_MASK;
-        DDR  |= SWD_DIO_MASK;
-        while (i--)
-            swd_pulse_clk();
+    while (i) {
+        uint8_t k = (i > 8u) ? 8u : i;
+        (void)swd_xfer_bits(0u, k, 1u);
+        i = (uint8_t)(i - k);
     }
     swd_ack = ack;
 }
@@ -242,39 +212,31 @@ static NOINLINE void swd_cmd_pins(void) {
     }
     swd_dly();
     uint8_t pr = PINR;
-    uint8_t cur = 0u;
-    if (pr & SWD_CLK_MASK) cur |= 0x01u;
-    if (pr & SWD_DIO_MASK) cur |= 0x02u;
-    if (pr & SWD_RST_MASK) cur |= 0x80u;
+    uint8_t cur = (uint8_t)(((pr >> SWD_CLK_PIN) & 0x03u) | ((pr & SWD_RST_MASK) ? 0x80u : 0u));
     tx_put(cur);
 }
 
 static NOINLINE void swd_cmd_seq(void) {
-    uint16_t nbits = rx_get();
-    if (!nbits) nbits = 256u;
-    DDR |= SWD_DIO_MASK;
-    while (nbits && rx_rem) {
+    uint8_t nbits = rx_get();
+    while (rx_rem) {
         uint8_t b = rx_get();
-        if (nbits >= 8u) {
-            swd_tx_byte(b);
-            nbits -= 8u;
-        } else {
-            while (nbits--) {
-                swd_tx_bit(b);
-                b >>= 1;
-            }
+        uint8_t k = (!nbits || nbits >= 8u) ? 8u : nbits;
+        (void)swd_xfer_bits(b, k, 1u);
+        nbits = (uint8_t)(nbits - k);
+        if (!nbits)
             break;
-        }
     }
     tx_put(0u);
 }
 
 void swd_init(void) {
     swd_trn_clks   = 1u;
-    swd_idle_cyc   = 0u;
     swd_wait_retry = 16u;
+    swd_delay_cnt  = 4u;
 #ifdef CHANGELING_ALPHA_LITE
-    swd_delay_cnt  = 2u;
+    LC_REG(LC_LITE, LL_PIN)  = (uint8_t)(LLP_OUTSEL(SWD_DIO_PIN) | LLP_INSEL(SWD_DIO_PIN));
+    LC_REG(LC_LITE, LL_SPI)  = (uint8_t)(LLS_CLKSEL(SWD_CLK_PIN) | LLS_SPIEN | LLS_OEM_DDR);
+    LC_REG(LC_LITE, LL_CTRL) = 0u;
 #else
     static const uint8_t cfg_t1[LC_NREG] = {
         0u, LCP_OEM_DDR,
@@ -287,7 +249,6 @@ void swd_init(void) {
         0u, 0u, 0u, LUT_DEC_LEVEL, 0u, LCH_LEN(8) | LCH_LSBF,
         0u, 0u, 0u, 0u
     };
-    swd_delay_cnt = 4u;
     lc_setup(LC_T1, cfg_t1);
     lc_setup(LC_R1, cfg_r1);
 #endif
@@ -320,7 +281,9 @@ uint8_t swd_process_cmd(const uint8_t *req, uint8_t req_len, uint8_t *resp) {
             tx_put(0x00u);
         }
     } else if (cmd == 0x03u) {
-#ifndef CHANGELING_ALPHA_LITE
+#ifdef CHANGELING_ALPHA_LITE
+        LC_REG(LC_LITE, LL_CTRL) = 0u;
+#else
         LC_REG(LC_T1, LC_CTRL) = 0u;
         LC_REG(LC_R1, LC_CTRL) = 0u;
 #endif
@@ -343,11 +306,7 @@ uint8_t swd_process_cmd(const uint8_t *req, uint8_t req_len, uint8_t *resp) {
         (void)rx_get();
         uint8_t b2 = rx_get();
         uint8_t b3 = rx_get();
-#ifdef CHANGELING_ALPHA_LITE
-        swd_delay_cnt = (b3 || b2 >= 45u) ? 1u : (b2 >= 15u ? 4u : 16u);
-#else
         swd_delay_cnt = (b3 || b2 >= 100u) ? 4u : (b2 >= 45u ? 8u : (b2 >= 15u ? 30u : 60u));
-#endif
         tx_put(0x00u);
     } else if (cmd == 0x12u) {
         swd_cmd_seq();

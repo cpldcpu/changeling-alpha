@@ -102,7 +102,7 @@ static void handle_setup(void) {
         pending_addr = wValLo;
     } else if (bmReqType == 0x00u && bRequest == 0x09u) {
         cur_cfg       = wValLo;
-        ep1_out_crc   = 0x97u;
+        ep1_out_pid   = USB_PID_DATA0;
         ep1_in_toggle = USB_PID_DATA0;
         ep1_in_len    = 0u;
         ep1_out_ok    = (cur_cfg != 0u) ? 1u : 0u;
@@ -198,7 +198,7 @@ int main(void) {
             }
         } else if (evt == USB_EVT_EP1_OUT) {
             uint8_t plen = (usb_dlen >= 3u) ? (uint8_t)(usb_dlen - 3u) : 0u;
-            ep1_out_crc ^= 0x88u;
+            ep1_out_pid ^= 0x88u;
             ep1_out_ok = 0u;
             if (plen >= 1u && usb_data[1] == 0x00u) {
                 send_ep1(ep1_tx_buf + 1, handle_dap_info());

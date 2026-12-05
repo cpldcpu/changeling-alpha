@@ -33,20 +33,7 @@ eth_tx_bytes:
         out     LT0DATA, r20
         subi    r22, 1
         sbci    r23, 0
-2:      sbis    LT0STAT, LCS_TXE_BIT
-        rjmp    2b
-        ldi     r26, lo8(REG_LC_T0 + LC_RUN)
-        ldi     r27, hi8(REG_LC_T0 + LC_RUN)
-        ldi     r21, LCR_IDLE
-        st      X, r21
-        rjmp    4f
-3:      sbis    LT0STAT, LCS_TXE_BIT
-        rjmp    3b
-4:      ld      r20, Z+
-        out     LT0DATA, r20
-        subi    r22, 1
-        sbci    r23, 0
-        brne    3b
+        brne    1b
         ret
 
 /* void eth_crc_feed(const uint8_t *p, uint16_t n) -- n >= 1 */
@@ -55,11 +42,6 @@ eth_crc_feed:
         mov     r30, r24
         mov     r31, r25
 1:      ld      r20, Z+
-#ifdef CHANGELING_ALPHA_LITE
-2:      in      r21, CRCST
-        sbrc    r21, 5
-        rjmp    2b
-#endif
         out     CRCIN, r20
         subi    r22, 1
         sbci    r23, 0
@@ -120,12 +102,13 @@ eth_rx_frame:
         sbi     IFRL, 2                 /* W1C EV_OCA */
         ldi     r26, lo8(REG_LC_T0 + LC_RUN)
         ldi     r27, hi8(REG_LC_T0 + LC_RUN)
-        ldi     r20, LCR_IDLE
+        ldi     r20, (LCR_IDLE | LCR_EOPJ)
+        ldi     r21, LCR_EOPJ
         st      X, r20
         .rept   ETH_NLP_NOPS
         nop
         .endr
-        st      X, r17                  /* Clear LCR_IDLE (~6 sys cyc = 100 ns) */
+        st      X, r21                  /* Clear LCR_IDLE, keep LCR_EOPJ (~6 sys cyc = 100 ns) */
         ldi     r26, lo8(eth_frm + 8)
         ldi     r27, hi8(eth_frm + 8)
 #endif
@@ -212,15 +195,6 @@ eth_tx_frame:
 
 4:      sbic    LT0STAT, LCS_BUSY_BIT
         rjmp    4b
-
-        in      r22, DLYL
-5:      in      r20, DLYL
-        sub     r20, r22
-        cpi     r20, ETH_IDLE_HOLD
-        brlo    5b
-        ldi     r30, lo8(REG_LC_T0 + LC_RUN)
-        ldi     r31, hi8(REG_LC_T0 + LC_RUN)
-        st      Z, r17
 
 #if ETH_NLP_OCR > 0
         out     TCNTH, r17

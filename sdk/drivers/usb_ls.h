@@ -70,7 +70,7 @@ extern uint8_t usb_data[12];
 extern uint8_t ep1_in_len;
 extern const uint8_t *ep1_in_ptr;
 extern uint8_t ep1_out_ok;
-extern uint8_t ep1_out_crc;
+extern uint8_t ep1_out_pid;
 #endif
 
 void usb_ls_crc_tok_init(void);

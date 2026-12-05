@@ -12,8 +12,8 @@ A compact, single-core **CAN 2.0A** node operating at `250 kbit/s` (requires an 
 ## Hardware Offload
 
 - **Timing (`60 MHz` periph, `LCC_PRE(1)`):** `30 MHz` cell clock -> `B = 120` (`4.000 µs/bit`), sample point `A = 90` (`75%`), `LCT_EDGE_BOTH` edge resynchronization on `LC_R0`.
-- **ISO 11898 Bit Stuffing:** Hardware 5-bit stuffing/destuffing (`LCR_LIM(5) | LCR_RMODE`) on both `LC_T0` and `LC_R0`, with `LCS_STUFF` fault reporting.
-- **Hardware CRC-15:** Polynomial `0x4599` (`CRCLEN = 14`, MSB-first) fed directly by `CRC_SRC_R0` on RX and `CRC_SRC_T0` on TX while skipping stuffed bits automatically.
+- **ISO 11898 Bit Stuffing & Framing:** Hardware 5-bit stuffing/destuffing (`LCR_LIM(5) | LCR_RMODE`) with `LCS_STUFF` fault reporting, multi-bit TX field streaming via double-buffered `LCH_LEN`, and glitch-free unstuffed `CRC_DEL`/`ACK`/`EOF` via double-buffered `LCX_NOSTUFF`.
+- **Hardware ACK Monitor & CRC-15:** TX sample-point monitor (`LCP_MSEL | LCP_MON` at `LCA = 30`) latches dominant `ACK_SLOT` into `LT0STAT.LCS_ARB`; polynomial `0x4599` (`CRCLEN = 14`, MSB-first) is fed directly by `CRC_SRC_R0`/`CRC_SRC_T0` skipping stuffed bits (`1198 B` image).
 
 ## Behavior
 

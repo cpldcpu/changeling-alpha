@@ -84,7 +84,7 @@ int main(void) {
 
     uint8_t pending_addr   = 0xFFu;
     uint8_t ep1_in_toggle  = 0xC3u;
-    ep1_out_crc            = 0x97u;
+    ep1_out_pid            = USB_PID_DATA0;
     uint8_t evt            = USB_EVT_NAK;
 
     for (;;) {
@@ -97,7 +97,7 @@ int main(void) {
         evt = usb_poll();
 
         if (evt == USB_EVT_EP1_OUT) {
-            ep1_out_crc ^= 0x88u;
+            ep1_out_pid ^= 0x88u;
             if (usb_dlen > 3u)
                 uart_tx_enqueue((uint8_t)(usb_dlen - 3u));
         } else if (evt == USB_EVT_EP0_SETUP) {
@@ -132,7 +132,7 @@ int main(void) {
                     pending_addr = (uint8_t)(wValLo & 0x7Fu);
                 } else if (bReq == 9u) {
                     ep1_in_toggle = 0xC3u;
-                    ep1_out_crc   = 0x97u;
+                    ep1_out_pid   = USB_PID_DATA0;
                 }
             } else if ((bmReqType & 0x60u) == 0x20u) {
                 if (bReq == 0x21u)
@@ -194,7 +194,7 @@ int main(void) {
 
     uint8_t pending_addr   = 0xFFu;
     uint8_t ep1_in_toggle  = 0xC3u;     /* start EP1 IN with DATA0 */
-    ep1_out_crc            = 0x97u;     /* start EP1 OUT with DATA0 */
+    ep1_out_pid            = USB_PID_DATA0;     /* start EP1 OUT with DATA0 */
 
     for (;;) {
         /* Update EP1 OUT back-pressure and EP1 IN readiness from IPC */
@@ -241,7 +241,7 @@ int main(void) {
                     pending_addr = (uint8_t)(wValLo & 0x7Fu);
                 } else if (bReq == 9u) { /* SET_CONFIGURATION resets data toggles */
                     ep1_in_toggle = 0xC3u;
-                    ep1_out_crc   = 0x97u;
+                    ep1_out_pid   = USB_PID_DATA0;
                 }
             } else if ((bmReqType & 0x60u) == 0x20u) {
                 if (bReq == 0x21u) {    /* CDC GET_LINE_CODING */
@@ -267,7 +267,7 @@ int main(void) {
                 pending_addr = 0xFFu;
             }
         } else if (evt == USB_EVT_EP1_OUT) {
-            ep1_out_crc ^= 0x88u;       /* toggle expected PID DATA0 (0x97) <-> DATA1 (0x1F) */
+            ep1_out_pid ^= 0x88u;       /* toggle expected PID DATA0 (0xC3) <-> DATA1 (0x4B) */
             uint8_t n = (usb_dlen > 3u) ? (uint8_t)(usb_dlen - 3u) : 0u;
             uint8_t h = IPC->tx_head;
             const uint8_t *s = usb_data + 1;

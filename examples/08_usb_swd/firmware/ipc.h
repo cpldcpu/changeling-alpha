@@ -6,8 +6,8 @@
  * Pinout on uio[4:0]:
  *   uio[0] : USB D+     (Pair 0)
  *   uio[1] : USB D-     (Pair 0)
- *   uio[2] : SWCLK      (LC_T1 NSEL on alpha; GPIO bit-bang on alpha-lite)
- *   uio[3] : SWDIO      (LC_T1/LC_R1 on alpha; GPIO bit-bang on alpha-lite)
+ *   uio[2] : SWCLK      (LC_LITE SPI on alpha-lite; LC_T1 NSEL on alpha)
+ *   uio[3] : SWDIO      (LC_LITE SPI OEM_DDR on alpha-lite; LC_T1/LC_R1 on alpha)
  *   uio[4] : nRESET     (active-low open-drain via DDR[4] / PORT[4]=0)
  *
  * Dual-core (ARCH=alpha) shared SRAM map (0x0040..0x083F):

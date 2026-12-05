@@ -49,4 +49,5 @@ ok   WS2812 receive, clock offset +20 %: equal (4 frames, 32 sample points)
 random configurations: 200 receive cases, 0 differ; 200 transmit cases, 0 differ
 C9 directed: 0 errors
 C8 directed: 0 errors
+Extensions directed: 0 errors
 PASS: all directed line cell tests

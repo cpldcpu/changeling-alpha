@@ -99,30 +99,30 @@ module rlcports (
     wire [3:0] c_ok  = c_sel & ok;
 
     wire [7:0] rstat0, rstat1, tstat0, tstat1, rdat0, rdat1, rcfg0, rcfg1, tcfg0, tcfg1;
-    wire [1:0] mid, o_t, o_n, o_ct, o_cn, o_dr, o_dd, nbs;
+    wire [1:0] mid, txact, o_t, o_n, o_ct, o_cn, o_dr, o_dd, nbs;
     wire [2:0] tsel0, tsel1, nsel0, nsel1;
     wire [7:0] w_stat = io_wdata & io_wmask;
 
     rlc_rx r0 (.clk(clk), .rst_n(rst_n), .ptick(ptick), .pins_r(p2), .pins_f(f3),
         .cfg_we(io_we & c_ok[0]), .cfg_a(io_addr[3:0]), .cfg_wdata(io_wdata), .cfg_rdata(rcfg0),
         .stat(rstat0), .stat_we(io_we & f_st[0]), .stat_wdata(w_stat), .rdata(rdat0), .data_re(io_re & f_da[0]),
-        .nb_mid(mid[0]), .rx_strobe(nbs[0]), .crc_strobe(rx_strobe[0]), .rx_frame(rx_frame[0]), .rx_bit(rx_bit[0]), .evt(lc_evt[0]), .ref_evt(ref_evt[0]),
+        .nb_mid(mid[0]), .nb_txact(txact[0]), .rx_strobe(nbs[0]), .crc_strobe(rx_strobe[0]), .rx_frame(rx_frame[0]), .rx_bit(rx_bit[0]), .evt(lc_evt[0]), .ref_evt(ref_evt[0]),
         .dbg_smp(smp_evt[0]), .dbg_acc(acc_evt[0]));
     rlc_tx t0 (.clk(clk), .rst_n(rst_n), .ptick(ptick), .pins_r(p2),
         .cfg_we(io_we & c_ok[1]), .cfg_a(io_addr[3:0]), .cfg_wdata(io_wdata), .cfg_rdata(tcfg0),
-        .stat(tstat0), .data_we(io_we & f_da[1]), .data_wdata(io_wdata),
-        .nb_strobe(nbs[0]), .nb_bit(rx_bit[0]), .tx_mid(mid[0]), .tx_strobe(tx_strobe[0]), .tx_bit(tx_bit[0]),
+        .stat(tstat0), .stat_we(io_we & f_st[1]), .stat_wdata(w_stat), .data_we(io_we & f_da[1]), .data_wdata(io_wdata),
+        .nb_strobe(nbs[0]), .nb_bit(rx_bit[0]), .tx_mid(mid[0]), .tx_act(txact[0]), .tx_strobe(tx_strobe[0]), .tx_bit(tx_bit[0]),
         .o_true(o_t[0]), .o_second(o_n[0]), .o_claim_t(o_ct[0]), .o_claim_n(o_cn[0]), .o_tsel(tsel0), .o_nsel(nsel0),
         .o_drive(o_dr[0]), .o_ddr(o_dd[0]), .evt(lc_evt[1]));
     rlc_rx r1 (.clk(clk), .rst_n(rst_n), .ptick(ptick), .pins_r(p2), .pins_f(f3),
         .cfg_we(io_we & c_ok[2]), .cfg_a(io_addr[3:0]), .cfg_wdata(io_wdata), .cfg_rdata(rcfg1),
         .stat(rstat1), .stat_we(io_we & f_st[2]), .stat_wdata(w_stat), .rdata(rdat1), .data_re(io_re & f_da[2]),
-        .nb_mid(mid[1]), .rx_strobe(nbs[1]), .crc_strobe(rx_strobe[1]), .rx_frame(rx_frame[1]), .rx_bit(rx_bit[1]), .evt(lc_evt[2]), .ref_evt(ref_evt[1]),
+        .nb_mid(mid[1]), .nb_txact(txact[1]), .rx_strobe(nbs[1]), .crc_strobe(rx_strobe[1]), .rx_frame(rx_frame[1]), .rx_bit(rx_bit[1]), .evt(lc_evt[2]), .ref_evt(ref_evt[1]),
         .dbg_smp(smp_evt[1]), .dbg_acc(acc_evt[1]));
     rlc_tx t1 (.clk(clk), .rst_n(rst_n), .ptick(ptick), .pins_r(p2),
         .cfg_we(io_we & c_ok[3]), .cfg_a(io_addr[3:0]), .cfg_wdata(io_wdata), .cfg_rdata(tcfg1),
-        .stat(tstat1), .data_we(io_we & f_da[3]), .data_wdata(io_wdata),
-        .nb_strobe(nbs[1]), .nb_bit(rx_bit[1]), .tx_mid(mid[1]), .tx_strobe(tx_strobe[1]), .tx_bit(tx_bit[1]),
+        .stat(tstat1), .stat_we(io_we & f_st[3]), .stat_wdata(w_stat), .data_we(io_we & f_da[3]), .data_wdata(io_wdata),
+        .nb_strobe(nbs[1]), .nb_bit(rx_bit[1]), .tx_mid(mid[1]), .tx_act(txact[1]), .tx_strobe(tx_strobe[1]), .tx_bit(tx_bit[1]),
         .o_true(o_t[1]), .o_second(o_n[1]), .o_claim_t(o_ct[1]), .o_claim_n(o_cn[1]), .o_tsel(tsel1), .o_nsel(nsel1),
         .o_drive(o_dr[1]), .o_ddr(o_dd[1]), .evt(lc_evt[3]));
 

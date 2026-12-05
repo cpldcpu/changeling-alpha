@@ -43,7 +43,7 @@ static inline uint8_t lc_get_owner(void) {
 
 /* USB Low-Speed (1.5 Mbit/s) Receive Cell preset. cpb = peripheral clock cycles per bit (even >= 8). */
 #define LC_USB_RX(dp, dm, cpb) { \
-    LCC_EN | LCC_RXEN, \
+    LCC_EN | LCC_RXEN | LCC_HDX, \
     LCP_INSEL(dp), \
     0, \
     LCK_CSEL(dm) | LCK_BLEN, \
@@ -53,7 +53,7 @@ static inline uint8_t lc_get_owner(void) {
     0, \
     LUT_DEC_NRZI, \
     0, \
-    LCH_LEN(8) | LCH_LSBF | LCH_MEN, \
+    LCH_LEN(8) | LCH_LSBF | LCH_CSKIP | LCH_MEN, \
     0x80, \
     LCR_LIM(6) | LCR_REF_BOTHL, \
     LCS_RXF | LCS_EOP, \
@@ -74,7 +74,7 @@ static inline uint8_t lc_get_owner(void) {
     LUT_ENC_NRZI, \
     LCH_LEN(8) | LCH_LSBF, \
     0, \
-    LCR_LIM(6) | LCR_EOP, \
+    LCR_LIM(6) | LCR_EOP | LCR_EOPJ, \
     LCS_TXE, \
     0 \
 }
@@ -82,7 +82,7 @@ static inline uint8_t lc_get_owner(void) {
 /* USB Full-Speed (12 Mbit/s) Receive Cell preset at 60 MHz (cpb=5, UNIT=1).
  * D+/D- are swapped relative to LS so idle (D-=0) matches LUT_DEC_NRZI and BLEN. */
 #define LC_USB_FS_RX(dp, dm) { \
-    LCC_EN | LCC_RXEN | LCC_UNIT, \
+    LCC_EN | LCC_RXEN | LCC_UNIT | LCC_HDX, \
     LCP_INSEL(dm), \
     0, \
     LCK_CSEL(dp) | LCK_BLEN, \
@@ -92,14 +92,14 @@ static inline uint8_t lc_get_owner(void) {
     0, \
     LUT_DEC_NRZI, \
     0, \
-    LCH_LEN(8) | LCH_LSBF | LCH_MEN, \
+    LCH_LEN(8) | LCH_LSBF | LCH_CSKIP | LCH_MEN, \
     0x80u, \
     LCR_LIM(6) | LCR_REF_BOTHL, \
     LCS_RXF | LCS_EOP, \
     0 \
 }
 
-/* USB Full-Speed (12 Mbit/s) Transmit Cell preset at 60 MHz (cpb=5, starts IDLE). */
+/* USB Full-Speed (12 Mbit/s) Transmit Cell preset at 60 MHz (cpb=5, starts IDLE with EOP+Active-J). */
 #define LC_USB_FS_TX(dp, dm) { \
     LCC_EN, \
     LCP_OEM_BUSY, \
@@ -113,7 +113,7 @@ static inline uint8_t lc_get_owner(void) {
     LUT_ENC_NRZI, \
     LCH_LEN(8) | LCH_LSBF, \
     0, \
-    LCR_LIM(6) | LCR_EOP, \
+    LCR_LIM(6) | LCR_EOP | LCR_EOPJ, \
     LCS_TXE, \
     0 \
 }
@@ -194,7 +194,7 @@ static inline uint8_t lc_get_owner(void) {
     0 \
 }
 
-/* 10BASE-T Ethernet (10 Mbit/s Manchester @ 60 MHz, single-ended TD+: B=3, TWOPH). */
+/* 10BASE-T Ethernet (10 Mbit/s Manchester @ 60 MHz, single-ended TD+: B=3, TWOPH, 300 ns TP_IDL). */
 #define LC_ETH_TX(pin) { \
     LCC_EN | LCC_TXEN, \
     LCP_OEM_ON, \
@@ -208,13 +208,15 @@ static inline uint8_t lc_get_owner(void) {
     LUT_ENC_MANCH, \
     LCH_LEN(8) | LCH_LSBF, \
     0, \
-    0, \
+    LCR_EOPJ, \
     0, \
     0 \
 }
 
 /* Configure merged rlc_lite for full-duplex 8N1 UART (Pair 1 at 0x3F60..0x3F65). */
 static inline void lc_lite_uart_init(uint8_t rx_pin, uint8_t tx_pin, uint8_t pre, uint8_t b) {
+    LC_REG(LC_LITE, LL_SPI)  = 0u;
+    LC_REG(LC_LITE, LL_LEN)  = 0u;
     LC_REG(LC_LITE, LL_PIN)  = (uint8_t)(LLP_OUTSEL(tx_pin) | LLP_INSEL(rx_pin));
     LC_REG(LC_LITE, LL_B)    = b;
     LC_REG(LC_LITE, LL_EVM)  = (uint8_t)(LLE_TXE | LLE_RXF);
@@ -223,12 +225,24 @@ static inline void lc_lite_uart_init(uint8_t rx_pin, uint8_t tx_pin, uint8_t pre
 
 /* Configure merged rlc_lite for WS2812 compare-mode TX (Pair 1 at 0x3F60..0x3F65). */
 static inline void lc_lite_ws2812_init(uint8_t pin, uint8_t t1h, uint8_t tbit, uint8_t t0h) {
+    LC_REG(LC_LITE, LL_SPI)  = 0u;
     LC_REG(LC_LITE, LL_PIN)  = (uint8_t)LLP_OUTSEL(pin);
     LC_REG(LC_LITE, LL_B)    = tbit;
     LC_REG(LC_LITE, LL_A)    = t1h;
     LC_REG(LC_LITE, LL_C)    = t0h;
     LC_REG(LC_LITE, LL_EVM)  = LLE_TXE;
     LC_REG(LC_LITE, LL_CTRL) = (uint8_t)(LLC_TXEN | LLC_CMP);
+}
+
+/* Configure merged rlc_lite for synchronous SPI/SWD/JTAG master mode (Pair 1 at 0x3F60..0x3F67). */
+static inline void lc_lite_spi_init(uint8_t clk_pin, uint8_t tx_pin, uint8_t rx_pin,
+                                    uint8_t half_b, uint8_t ctrl_flags, uint8_t spi_flags) {
+    LC_REG(LC_LITE, LL_PIN)  = (uint8_t)(LLP_OUTSEL(tx_pin) | LLP_INSEL(rx_pin));
+    LC_REG(LC_LITE, LL_B)    = half_b;
+    LC_REG(LC_LITE, LL_SPI)  = (uint8_t)(LLS_CLKSEL(clk_pin) | LLS_SPIEN | spi_flags);
+    LC_REG(LC_LITE, LL_LEN)  = 0u;
+    LC_REG(LC_LITE, LL_EVM)  = (uint8_t)(LLE_TXE | LLE_RXF);
+    LC_REG(LC_LITE, LL_CTRL) = (uint8_t)(LLC_TXEN | LLC_RXEN | ctrl_flags);
 }
 
 #endif /* !__ASSEMBLER__ */

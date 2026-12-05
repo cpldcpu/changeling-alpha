@@ -8,7 +8,7 @@
  *   uio[1] : PS2_DATA
  *
  * Uses Line Cell LC_R0 clocked by external PS2_CLK falling edges (LCK_CSEL(0) | LCK_CEN)
- * with hardware odd-parity verification (LCX_PAR_ODD -> LCS_FERR).
+ * with hardware start/stop framing and odd parity (LCH_SS | LCX_PAR_ODD -> LCS_FERR).
  * Logs initialization and decoded Set-2 scan codes over MBDATA.
  */
 
@@ -26,35 +26,19 @@ static void put_hex8(uint8_t v) {
 }
 
 static uint8_t ps2_rx_byte(uint8_t *out) {
-    uint8_t s0, st, b, sp;
-
-    while (PINR & PS2_CLK_MASK) {}
-    s0 = PINR;
-
-    /* Wait ~200 ns (12 ticks @ 60 MHz) so LCP_FILT_3 sees PS2_CLK=0 before enabling LC_R0. */
-    delay_after(12u);
-    wait_for(EV_DLY);
-
-    LC_REG(LC_R0, LC_CTRL) = LCC_EN | LCC_RXEN;
     while (!(LR0STAT & LCS_RXF)) {}
-    st = LR0STAT;
-    b  = LR0DATA;
-    LC_REG(LC_R0, LC_CTRL) = 0u;
-    if (st & LCS_FERR)
+    uint8_t st = LR0STAT;
+    *out = LR0DATA;
+    if (st & LCS_FERR) {
         LR0STAT = LCS_FERR;
-
-    /* Wait for parity clock to return high, then catch 11th falling edge (Stop bit). */
-    while (!(PINR & PS2_CLK_MASK)) {}
-    while (PINR & PS2_CLK_MASK) {}
-    sp = PINR;
-    while (!(PINR & PS2_CLK_MASK)) {}
-
-    *out = b;
-    return (!(s0 & PS2_DATA_MASK) && (sp & PS2_DATA_MASK) && !(st & LCS_FERR)) ? 1u : 0u;
+        return 0u;
+    }
+    return 1u;
 }
 
 static uint8_t ps2_tx_byte(uint8_t b) {
     uint8_t par = 1u;
+    LC_REG(LC_R0, LC_CTRL) = 0u;
 
     /* Host inhibit: pull PS2_CLK low for 110 us (6600 ticks @ 60 MHz). */
     PORT &= (uint8_t)~PS2_CLK_MASK;
@@ -89,6 +73,8 @@ static uint8_t ps2_tx_byte(uint8_t b) {
     while (PINR & PS2_CLK_MASK) {}
     uint8_t ack = (PINR & PS2_DATA_MASK) ? 0u : 1u;
     while (!(PINR & PS2_CLK_MASK)) {}
+    LR0STAT = LCS_FERR | LCS_OVR;
+    LC_REG(LC_R0, LC_CTRL) = LCC_EN | LCC_RXEN;
     return ack;
 }
 
@@ -102,7 +88,7 @@ int main(void) {
         0u, 0u, 0u,
         LUT_DEC_LEVEL,
         0u,
-        LCH_LEN(8) | LCH_LSBF,
+        LCH_LEN(8) | LCH_LSBF | LCH_SS,
         0u, 0u, 0u, 0u
     };
 
@@ -113,7 +99,8 @@ int main(void) {
     DDR  = PS2_CLK_MASK | PS2_DATA_MASK;
 
     lc_setup(LC_R0, cfg_r0);
-    LC_REG(LC_R0, LC_X) = LCX_PAR_ODD;
+    LC_REG(LC_R0, LC_X)    = LCX_PAR_ODD;
+    LC_REG(LC_R0, LC_CTRL) = LCC_EN | LCC_RXEN;
 
     mbx_puts("PS2 READY\n");
 

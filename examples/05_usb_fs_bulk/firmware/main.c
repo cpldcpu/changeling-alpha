@@ -108,7 +108,7 @@ static void handle_setup(void) {
         pending_addr = wValLo;
     } else if (bmReqType == 0x00u && bRequest == 0x09u) {
         cur_cfg       = wValLo;
-        ep1_out_crc   = 0x97u;
+        ep1_out_pid   = USB_PID_DATA0;
         ep1_in_toggle = USB_PID_DATA0;
         ep1_in_len    = 0u;
         ep1_out_ok    = (cur_cfg != 0u) ? 1u : 0u;
@@ -149,7 +149,7 @@ int main(void) {
         } else if (evt == USB_EVT_EP1_OUT) {
             uint8_t plen = (usb_dlen >= 3u) ? (uint8_t)(usb_dlen - 3u) : 0u;
             rx_pkts++;
-            ep1_out_crc ^= 0x88u;       /* toggle 0x97 (DATA0) <-> 0x1F (DATA1) */
+            ep1_out_pid ^= 0x88u;       /* toggle DATA0 (0xC3) <-> DATA1 (0x4B) */
             ep1_in_ptr = ep1_tx_buf;
             ep1_in_len = usb_fs_frame_pkt(ep1_tx_buf, ep1_in_toggle, usb_data + 1, plen);
             ep1_out_ok = 0u;            /* NAK further EP1 OUT until IN completes */

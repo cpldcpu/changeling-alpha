@@ -6,8 +6,8 @@ A vendor-class USB 2.0 Full-Speed (`12 Mbit/s`) Bulk **CMSIS-DAP v2** Serial Wir
 
 | `ARCH` | Cores | USB-FS | SWD Engine | Memory Layout |
 | --- | --- | --- | --- | --- |
-| `alpha-lite` (default) | Core 0 only | `sdk/drivers/usb_fs.S` on Pair 0 | GPIO bit-bang on `uio[2..4]` (`~2.5 MHz`) | Split-text (`alpha_lite.ld`): `text0` (`0x0000..0x07FF`) + `data` (`0x0040..0x01BF`) + `text1` (`0x0980..0x0FFF`) |
-| `alpha` | Core 0 + Core 1 | Core 0 (`USB_FS_RET_ON_NAK=1`, `ARB_CORE0`) | Core 1 using Line Cell Pair 1 (`LC_T1`/`LC_R1` NRZ + `LCP_OEM_DDR`, up to `7.5 MHz`) | Core 0 `1765 / 2048 B` (`EXT60`) / `2023 / 2048 B` (`INT60`), Core 1 `2032 / 2048 B`, shared SRAM IPC at `0x0400..0x049F` |
+| `alpha-lite` (default) | Core 0 only | `sdk/drivers/usb_fs.S` on Pair 0 (`HDX`/`CSKIP`/`EOPJ`) | Pair 1 `rlc_lite` synchronous SPI master (`LL_SPI`/`LL_LEN`/`OEM_DDR`, up to `7.5 MHz`) | Split-text (`alpha_lite.ld`, `4074 B` `EXT60`/`INT60`, `_end=0x0126`) |
+| `alpha` | Core 0 + Core 1 | Core 0 (`USB_FS_RET_ON_NAK=1`, `ARB_CORE0`) | Core 1 using Line Cell Pair 1 (`LC_T1`/`LC_R1` 1–8 bit + `LCP_OEM_DDR`, up to `7.5 MHz`) | Core 0 `1728 / 2048 B` (`EXT60`) / `1986 / 2048 B` (`INT60`), Core 1 `2004 / 2048 B`, shared SRAM IPC at `0x0400..0x049F` |
 
 > [!NOTE]
 > `usb_fs.S` uses 16-bit `lds`/`sts` instructions restricted to data addresses `0x0040..0x00BF`. The split-text `alpha_lite.ld` linker script places `*usb_fs.o(.bss*)` first at `0x800040` while placing `swd_engine` in the upper code half (`0x0980..0x0FFF`).

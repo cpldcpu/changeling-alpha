@@ -70,7 +70,7 @@ static inline void eth_init(void) {
         LC_T0 + LC_B_REG, 3u,
         LC_T0 + LC_ENC,   LUT_ENC_MANCH,
         LC_T0 + LC_SH,    (uint8_t)(LCH_LEN(8) | LCH_LSBF),
-        LC_T0 + LC_RUN,   0u,
+        LC_T0 + LC_RUN,   LCR_EOPJ,
         LC_T0 + LC_CTRL,  (uint8_t)(LCC_EN | LCC_TXEN),
         /* LC_R0: RD+ on ETH_RX_PIN (UNIT=1, A=9, B=24, SFD=0xD5) */
         LC_R0 + LC_PIN,   (uint8_t)LCP_INSEL(ETH_RX_PIN),

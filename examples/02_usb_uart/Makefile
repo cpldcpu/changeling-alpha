@@ -28,13 +28,13 @@ APP_NAME       = core0
 USE_USB_LS     = 1
 USB_CPB        = 8
 USB_ENABLE_EP1 = 1
+USB_RET_ON_NAK = 1
 CRT0_FLAGS     = -DCRT0_NO_DATA
 APP_CFLAGS     = -DCLK_$(CLK_MODE) -Ifirmware
 
 ifeq ($(ARCH),alpha-lite)
 APP_SRCS       = $(FW_DIR)/uart_isr.S $(FW_DIR)/main_c0.c
 USE_INTERRUPTS = 1
-USB_RET_ON_NAK = 1
 APP_CFLAGS    += -DUSB_MASK_IERH=0x08
 else
 APP_SRCS       = $(FW_DIR)/main_c0.c

@@ -73,13 +73,15 @@
 #define REG_LC_T1           (CFG_BASE + LC_T1)
 #define REG_LC_LITE         (CFG_BASE + LC_LITE)
 
-/* Merged Lite Cell (0x3F60..0x3F65) offsets & bitfields (alpha-lite) */
+/* Merged Lite Cell (0x3F60..0x3F67) offsets & bitfields (alpha-lite) */
 #define LL_CTRL             0x0
 #define LL_PIN              0x1
 #define LL_B                0x2
 #define LL_A                0x3
 #define LL_C                0x4
 #define LL_EVM              0x5
+#define LL_SPI              0x6
+#define LL_LEN              0x7
 
 #define LLC_TXEN            0x80
 #define LLC_RXEN            0x40
@@ -97,6 +99,12 @@
 #define LLE_RXF             0x04
 #define LLE_FERR            0x02
 #define LLE_OVR             0x01
+
+#define LLS_CLKSEL(p)       (((p) & 7) << 5)
+#define LLS_SPIEN           0x10
+#define LLS_CPOL            0x08
+#define LLS_CPHA            0x04
+#define LLS_OEM_DDR         0x02
 
 /* Clocking */
 #define OFF_CLKCTL          0x20    /* CCP-protected */
@@ -204,9 +212,10 @@
 /* ---------------- Status & pin bitfields ---------------- */
 #define LCS_RXF             0x80
 #define LCS_TXE             0x40
-#define LCS_BUSY            0x20
 #define LCS_FERR            0x40
+#define LCS_BUSY            0x20
 #define LCS_EOP             0x20
+#define LCS_ARB             0x10
 #define LCS_IDLE            0x10
 #define LCS_MATCH           0x08
 #define LCS_OVR             0x04
@@ -216,6 +225,7 @@
 #define LCS_TXE_BIT         6
 #define LCS_EOP_BIT         5
 #define LCS_BUSY_BIT        5
+#define LCS_ARB_BIT         4
 
 #define MBS_RXF             0x80
 #define MBS_TXE             0x40
@@ -268,6 +278,7 @@
 #define LCX_ESTR            0x04
 #define LCX_BCD             0x04
 #define LCX_BEV             0x08
+#define LCX_NOSTUFF         0x08
 #define LCX_STP             0x10
 #define LCX_STA             0x20
 #define LCX_ECF             0x40
@@ -277,6 +288,7 @@
 #define LCC_RXEN            0x40
 #define LCC_TXEN            0x20
 #define LCC_UNIT            0x10
+#define LCC_HDX             0x08
 #define LCC_PRE(n)          ((n) & 7)
 
 #define LCP_INSEL(p)        (((p) & 7) << 5)
@@ -284,6 +296,9 @@
 #define LCP_FILT_OFF        0x00
 #define LCP_FILT_2          0x04
 #define LCP_FILT_3          0x08
+#define LCP_MSEL(p)         (((p) & 7) << 5)
+#define LCP_MON             0x10
+#define LCP_ABRT            0x08
 #define LCP_OEM_DDR         0x00
 #define LCP_OEM_ON          0x01
 #define LCP_OEM_BUSY        0x02
@@ -317,6 +332,7 @@
 #define LCH_LSBF            0x10
 #define LCH_SRC             0x08
 #define LCH_CMP             0x04
+#define LCH_CSKIP           0x04
 #define LCH_MEN             0x02
 #define LCH_SS              0x01
 
@@ -325,6 +341,7 @@
 #define LCR_LOW2            0x08
 #define LCR_IDLE            0x04
 #define LCR_EOP             0x02
+#define LCR_EOPJ            0x01
 #define LCR_REF_NONE        0x00
 #define LCR_REF_EDGE        0x01
 #define LCR_REF_BOTHL       0x02

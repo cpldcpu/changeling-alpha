@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
 # SPDX-License-Identifier: Apache-2.0
-"""Behavioural model of the timer, unbuffered PWM and 1-bit/step CRC-16 + fixed Ethernet CRC-32 unit (alpha-lite).
+"""Behavioural model of the timer, unbuffered PWM and 2-bit/step CRC-16 + fixed Ethernet CRC-32 unit (alpha-lite).
 step() advances one clock cycle; the inputs of the cycle are passed in, the outputs seen in the
 cycle (read data, event pulses, PWM outputs) are returned."""
 
@@ -76,12 +76,14 @@ class Timers:
         ppm = (1 << ((s.pwmc >> 4) & 7)) - 1
         pstep = ptick and pany and (s.ppsc & ppm) == ppm
         pwrap = s.pcnt >= s.pwmtop
-        # ---- CRC (1-bit/step)
+        # ---- CRC (2-bit/step)
         sw = csrc == 0
         lstb, lbit = {1: (rxs & 1, rxb & 1), 2: (txs & 1, txb & 1)}.get(csrc, (0, 0))
         v = s.val
         if c_en and (busy if sw else lstb):
             v = s.cstep(v, ((s.sbuf & 1) if right_eff else (s.sbuf >> 7)) if sw else lbit)
+        if c_en and sw and busy:
+            v = s.cstep(v, ((s.sbuf >> 1) & 1) if right_eff else ((s.sbuf >> 6) & 1))
         in_wr = we and addr == 0x2A and c_en and sw
         fbnd = int(bool(c_en and ((s.scnt == 1) if sw else (rxf & 1) if csrc == 1 else 0)))
         # ================= state update
@@ -107,9 +109,9 @@ class Timers:
         if we and pg4 and lo in (6, 7, 8, 9):
             sh = 8 * (lo - 6)
             s.val = (s.val & ~(0xFF << sh) & M32) | (wd << sh)
-        if in_wr: s.sbuf, s.scnt = wd, 8
+        if in_wr: s.sbuf, s.scnt = wd, 4
         elif busy:
-            s.sbuf = (s.sbuf >> 1) if right_eff else ((s.sbuf << 1) & 0xFF)
+            s.sbuf = (s.sbuf >> 2) if right_eff else ((s.sbuf << 2) & 0xFF)
             s.scnt -= 1
         # configuration registers
         if we and pg3:

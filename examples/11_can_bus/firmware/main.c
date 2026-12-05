@@ -8,9 +8,11 @@
  *   uio[1] : CAN_RX (bus sense input)
  *
  * Hardware offloads on Pair 0 + Timer/CRC (60 MHz periph -> PRE=1 -> 30 MHz cell clock):
- *   - Bit timing: B = 120 (4.000 us/bit = 250 kbit/s), sample A = 90 (75%)
+ *   - Bit timing: B = 120 (4.000 us/bit = 250 kbit/s), sample A = 90 (RX) / 120-90=30 (TX monitor)
  *   - Edge resynchronization on LC_R0 (LCT_EDGE_BOTH)
  *   - ISO 11898 5-bit bit-stuffing/destuffing in hardware (LCR_LIM(5) | LCR_RMODE)
+ *   - Double-buffered TX frame LEN & LCX_NOSTUFF for glitch-free multi-bit streaming + EOF
+ *   - TX sample-point bus monitor (LCP_MON | LCP_MSEL) latching ACK_SLOT via LT0STAT.LCS_ARB
  *   - Hardware CRC-15 (poly 0x4599, CRCLEN=14) fed directly by RX/TX line-cell strobes
  */
 
@@ -62,58 +64,49 @@ static uint16_t can_rx_bits(uint8_t n) {
     return v;
 }
 
-static void can_tx_bit(uint8_t b) {
+static void can_tx_chunk(uint8_t val, uint8_t len, uint8_t x) {
     while (!(LT0STAT & LCS_TXE)) {}
-    LT0DATA = b & 1u;
+    LC_REG(LC_T0, LC_SH) = (uint8_t)LCH_LEN(len);
+    LC_REG(LC_T0, LC_X)  = x;
+    LT0DATA = val;
 }
 
 static uint8_t can_tx_frame(uint16_t id, uint8_t dlc, const uint8_t *data) {
     can_crc_init(CRC_EN | CRC_SRC_T0);
-    LC_REG(LC_T0, LC_RUN)  = LCR_LIM(5) | LCR_RMODE | LCR_IDLE;
     LC_REG(LC_T0, LC_CTRL) = LCC_EN | LCC_TXEN | LCC_PRE(1);
 
-    /* SOF(0) + 11-bit ID + RTR(0) + IDE(0) + r0(0) + 4-bit DLC */
-    can_tx_bit(0u);
-    for (int8_t i = 10; i >= 0; i--)
-        can_tx_bit((uint8_t)(id >> (uint8_t)i));
-    can_tx_bit(0u);
-    can_tx_bit(0u);
-    can_tx_bit(0u);
-    for (int8_t i = 3; i >= 0; i--)
-        can_tx_bit((uint8_t)(dlc >> (uint8_t)i));
+    /* SOF(0) + ID[10:8] (4b) + ID[7:0] (8b), split at final payload bit so CRC latches right on TXE. */
+    can_tx_chunk((uint8_t)((id >> 8) & 0x07u), 4u, 0u);
+    can_tx_chunk((uint8_t)id, 8u, 0u);
 
-    for (uint8_t byte_i = 0u; byte_i < dlc; byte_i++) {
-        uint8_t d = data[byte_i];
-        for (int8_t i = 7; i >= 0; i--)
-            can_tx_bit((uint8_t)(d >> (uint8_t)i));
+    if (dlc == 0u) {
+        can_tx_chunk(0u, 6u, 0u);
+        can_tx_chunk(0u, 1u, 0u);
+    } else {
+        can_tx_chunk((uint8_t)(dlc & 0x0Fu), 7u, 0u);
+        for (uint8_t i = 0u; i < (uint8_t)(dlc - 1u); i++)
+            can_tx_chunk(data[i], 8u, 0u);
+        can_tx_chunk((uint8_t)(data[dlc - 1u] >> 1), 7u, 0u);
+        can_tx_chunk((uint8_t)(data[dlc - 1u] & 1u), 1u, 0u);
     }
 
-    /* Wait for last data bit to load into TX shifter so its CRC update latches. */
+    /* Wait for final payload bit to load into TX shifter so its CRC update latches. */
     while (!(LT0STAT & LCS_TXE)) {}
     __asm__ __volatile__("nop");
     uint16_t crc = (uint16_t)CRCVAL0 | ((uint16_t)(CRCVAL1 & 0x7Fu) << 8);
     CRCCTL = 0u;
 
-    for (int8_t i = 14; i >= 0; i--)
-        can_tx_bit((uint8_t)(crc >> (uint8_t)i));
+    can_tx_chunk((uint8_t)(crc >> 8), 7u, 0u);
+    can_tx_chunk((uint8_t)crc, 8u, 0u);
 
-    /* Wait until 15th CRC bit enters shifter, then disable stuffing for CRC_DEL..EOF. */
+    /* Double-buffered LCX_NOSTUFF preserves any trailing CRC stuff bit before switching off stuffing. */
     while (!(LT0STAT & LCS_TXE)) {}
-    LC_REG(LC_T0, LC_RUN) = LCR_IDLE;
+    LT0STAT = LCS_ARB;
+    can_tx_chunk(0x07u, 3u, LCX_NOSTUFF);   /* CRC_DEL(1), ACK_SLOT(1), ACK_DEL(1) */
+    can_tx_chunk(0x7Fu, 7u, LCX_NOSTUFF);   /* 7x EOF(1) */
 
-    can_tx_bit(1u); /* CRC_DEL */
-    can_tx_bit(1u); /* ACK_SLOT (recessive from transmitter) */
-    while (!(LT0STAT & LCS_TXE)) {}
-    LT0DATA = 1u;   /* ACK_DEL queued -> ACK_SLOT is now active on wire */
-
-    /* Sample ACK_SLOT at 75% (3.0 us = 180 ticks @ 60 MHz). */
-    delay_after(180u);
-    wait_for(EV_DLY);
-    uint8_t ack = (PINR & CAN_RX_MASK) ? 0u : 1u;
-
-    for (uint8_t i = 0u; i < 7u; i++)
-        can_tx_bit(1u); /* 7x EOF */
     while (LT0STAT & LCS_BUSY) {}
+    uint8_t ack = (LT0STAT & LCS_ARB) ? 1u : 0u;
     LC_REG(LC_T0, LC_CTRL) = 0u;
     return ack;
 }
@@ -177,12 +170,12 @@ int main(void) {
     };
     static const uint8_t cfg_t0[LC_NREG] = {
         0u,
-        LCP_OEM_ON,
+        (uint8_t)(LCP_MSEL(CAN_RX_PIN) | LCP_MON | LCP_OEM_ON),
         LCO_OUTSEL(CAN_TX_PIN) | LCO_OUTEN,
         0u, 0u,
-        0u, 120u, 0u,
+        30u, 120u, 0u,      /* A=30 -> sample at 120-30=90 ticks (75%) */
         0u, LUT_ENC_NRZ,
-        LCH_LEN(1),
+        LCH_LEN(8),
         0u,
         LCR_LIM(5) | LCR_RMODE | LCR_IDLE,
         0u, 0u

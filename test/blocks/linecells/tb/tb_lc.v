@@ -21,13 +21,13 @@ module tb_lc;
     rlc_rx rx (.clk(clk), .rst_n(rst_n), .ptick(1'b1), .pins_r(pins_r), .pins_f(pins_f),
         .cfg_we(cfg_we & ~sel_t), .cfg_a(cfg_a), .cfg_wdata(cfg_wdata), .cfg_rdata(cfg_rdata),
         .stat(stat), .stat_we(stat_we), .stat_wdata(stat_wdata), .rdata(rdata), .data_re(data_re),
-        .nb_mid(tx_mid), .rx_strobe(rx_strobe), .rx_bit(rx_bit), .evt(evt), .ref_evt(ref_evt),
+        .nb_mid(tx_mid), .nb_txact(1'b0), .rx_strobe(rx_strobe), .rx_bit(rx_bit), .evt(evt), .ref_evt(ref_evt),
         .dbg_smp(dbg_smp), .dbg_acc(dbg_acc));
     wire [7:0] tstat, tcfg_rdata; wire tevt;
     rlc_tx tx (.clk(clk), .rst_n(rst_n), .ptick(1'b1), .pins_r(pins_r),
         .cfg_we(cfg_we & sel_t), .cfg_a(cfg_a), .cfg_wdata(cfg_wdata), .cfg_rdata(tcfg_rdata),
-        .stat(tstat), .data_we(data_we), .data_wdata(data_wdata),
-        .nb_strobe(rx_strobe), .nb_bit(rx_bit), .tx_mid(tx_mid), .tx_strobe(tx_strobe), .tx_bit(tx_bit),
+        .stat(tstat), .stat_we(1'b0), .stat_wdata(8'h00), .data_we(data_we), .data_wdata(data_wdata),
+        .nb_strobe(rx_strobe), .nb_bit(rx_bit), .tx_mid(tx_mid), .tx_act(), .tx_strobe(tx_strobe), .tx_bit(tx_bit),
         .o_true(o_true), .o_second(o_second), .o_claim_t(o_claim_t), .o_claim_n(o_claim_n), .o_tsel(o_tsel),
         .o_nsel(o_nsel), .o_drive(o_drive), .o_ddr(o_ddr), .evt(tevt));
 

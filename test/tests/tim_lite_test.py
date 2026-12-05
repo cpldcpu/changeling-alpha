@@ -37,7 +37,7 @@ class Seq:
         s.wr(0x140, 0xC0 | (src << 3), **k)
     def setref(s, v, **k):
         for i in range(2): s.wr(0x14A + i, (v >> (8 * i)) & 255, **k)
-    def feed(s, data, gap=8, **k):
+    def feed(s, data, gap=4, **k):
         for b in data: s.wr(0x2A, b, **k); s.idle(gap, **k)
 
 def run_rtl(seq, name):
@@ -121,14 +121,16 @@ def directed():
     chk(s.rd(0x2A) == 0xC0, 'CRC-15 of CAN: residual 0 in the low 15 bits')
     s.wr(0x147, 0x80)
     chk(s.crcval() >> 15 == 1 and s.rd(0x2A) == 0xC0, 'CRC-15: bit 15 above width is ignored by EQ')
-    # ---- busy flag and timing of CRCIN (1 bit/step -> 8 cycles busy)
+    # ---- busy flag and timing of CRCIN (2 bits/step -> 4 cycles busy)
     s.wr(0x140, 0); s.crcset(0xA001, 0, 15, 1); s.wr(0x2A, 0xA5)
-    b = [s.rd(0x140) & 2 for _ in range(9)]
-    chk(b == [2] * 8 + [0], 'BUSY for eight cycles: %r' % b)
-    chk(s.crcval() == crc_ref(b'\xA5', 16, 0xA001, 0, True), 'value after eight cycles')
+    b = [s.rd(0x140) & 2 for _ in range(5)]
+    chk(b == [2] * 4 + [0], 'BUSY for four cycles: %r' % b)
+    chk(s.crcval() == crc_ref(b'\xA5', 16, 0xA001, 0, True), 'value after four cycles')
     # ---- disabling the unit stops the steps of a byte in progress
-    s.wr(0x140, 0); s.crcset(0xA001, 0, 15, 1); s.wr(0x2A, 0xFF); s.wr(0x140, 0x40); s.idle(9)
-    chk(s.crcval() == 0xA001, 'steps stop after 1 bit when EN is cleared')
+    s.wr(0x140, 0); s.crcset(0xA001, 0, 15, 1); s.wr(0x2A, 0xFF); s.wr(0x140, 0x40); s.idle(6)
+    v = 0
+    for _ in range(2): v = (v >> 1) ^ (0xA001 if (v ^ 1) & 1 else 0)
+    chk(s.crcval() == v, 'steps stop after 2 bits when EN is cleared')
     s.wr(0x140, 0)
     # ---- fixed Ethernet CRC-32 mode (CRCLEN[4]=1: 0xEDB88320, residual 0xDEBB20E3)
     s.crcset32(); s.feed(msg)

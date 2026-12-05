@@ -59,7 +59,7 @@ extern const uint8_t *ep0_in_ptr;
 extern uint8_t ep1_in_len;
 extern const uint8_t *ep1_in_ptr;
 extern uint8_t ep1_out_ok;
-extern uint8_t ep1_out_crc;
+extern uint8_t ep1_out_pid;        /* Expected EP1 OUT DATA PID: USB_PID_DATA0 / DATA1 (toggle ^= 0x88) */
 extern uint8_t usb_dlen;
 extern uint8_t usb_data[68];
 
@@ -77,8 +77,6 @@ static inline uint8_t usb_fs_frame_pkt(uint8_t *dst, uint8_t pid, const uint8_t 
 static inline void usb_fs_hw_init(void) {
     static const uint8_t cfg_r0[LC_NREG] = LC_USB_FS_RX(USB_FS_DP_PIN, USB_FS_DM_PIN);
     static const uint8_t cfg_t0[LC_NREG] = LC_USB_FS_TX(USB_FS_DP_PIN, USB_FS_DM_PIN);
-    PORT    = (uint8_t)(1u << USB_FS_DP_PIN);  /* Active J (D+=1, D-=0) when LC_T0.EN=0 */
-    DDR     = (uint8_t)((1u << USB_FS_DP_PIN) | (1u << USB_FS_DM_PIN));
     lc_setup(LC_R0, cfg_r0);
     lc_setup(LC_T0, cfg_t0);
     LT0DATA = 0x80u;

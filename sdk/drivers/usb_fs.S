@@ -10,14 +10,14 @@
 
     .section .bss
     .global usb_addr, ep0_in_len, ep0_in_ptr, ep1_in_len, ep1_in_ptr
-    .global ep1_out_ok, ep1_out_crc, usb_dlen, usb_data
+    .global ep1_out_ok, ep1_out_pid, usb_dlen, usb_data
 usb_addr:     .space 1
 ep0_in_len:   .space 1
 ep0_in_ptr:   .space 2
 ep1_in_len:   .space 1
 ep1_in_ptr:   .space 2
 ep1_out_ok:   .space 1
-ep1_out_crc:  .space 1
+ep1_out_pid:  .space 1
 usb_dlen:     .space 1
 usb_data:     .space 68
 
@@ -39,26 +39,22 @@ usb_data:     .space 68
     ldi     r16, 0x1F
     st      Z+, r16
     st      Z+, r17
-    ldi     r30, lo8(REG_CRCREF1)
+    ldi     r30, lo8(REG_CRCREF0)
+    ldi     r16, 0x06
+    st      Z+, r16
     st      Z, r17
     ret
 
-; Wait LT0 BUSY == 0, pulse active J (~0.8 bit) via PORT/DDR, enable RX0 at ~1.6 bit, preload SYNC.
+; Wait LT0 BUSY == 0 (LCR_EOPJ drives 2b SE0 + 1b Active-J), clear TXEN, preload SYNC (LCC_HDX re-arms RX0).
 .Ltx_rearm_fast:
     ldi     r16, LCS_EOP
     out     LR0STAT, r16
     ldi     r30, lo8(REG_LC_T0)
     ldi     r31, hi8(REG_LC_T0)
-    ldi     r26, lo8(REG_LC_R0)
-    ldi     r27, hi8(REG_LC_R0)
     ldi     r24, LCC_EN
-    ldi     r16, LCC_EN | LCC_RXEN | LCC_UNIT
 1:  sbic    LT0STAT, LCS_BUSY_BIT
     rjmp    1b
-    st      Z, r17                  ; LC_T0.EN = 0 -> PORT/DDR drives active J on bus
-    nop
-    st      Z, r24                  ; LC_T0.EN = 1 (TXEN=0, OEM_BUSY Hi-Z)
-    st      X, r16                  ; Re-enable RX0 (~1.6 bit times after SE0 ends)
+    st      Z, r24                  ; LC_T0.TXEN = 0 (keep EN=1, OEM_BUSY Hi-Z)
     ldi     r16, 0x80
     out     LT0DATA, r16            ; Preload 0x80 SYNC byte
     ret
@@ -110,14 +106,7 @@ usb_fs_poll:
 
 ; ---------------- SETUP / OUT token pipelined path ----------------
 .Ltok_setup:
-    ldi     r24, 0x1D
-    rjmp    1f
 .Ltok_out:
-    ldi     r24, 0x05
-1:  ldi     r30, lo8(REG_CRCREF0)
-    ldi     r31, hi8(REG_CRCREF0)
-    st      Z, r24
-
     ; Wait Byte 1 (ADDR | EP0)
 2:  in      r23, LR0STAT
     sbrc    r23, LCS_RXF_BIT
@@ -133,12 +122,12 @@ usb_fs_poll:
     rjmp    .Ldrop_to_eop
 4:
 
-    ; Decode endpoint and select CRC16 seed / response PID / event code (r21) while Byte 2 shifts in
+    ; Decode endpoint and select expected DATA PID / response PID / event code (r21) while Byte 2 shifts in
     cpi     r21, USB_PID_SETUP
     brne    .Lout_ep_chk
     sbrc    r20, 7
     rjmp    .Ldrop_to_eop
-    ldi     r22, 0x97               ; DATA0
+    ldi     r22, USB_PID_DATA0
     ldi     r21, USB_EVT_EP0_SETUP
     ldi     r19, USB_PID_ACK
     rjmp    .Ldat_wait_b2
@@ -146,7 +135,7 @@ usb_fs_poll:
 .Lout_ep_chk:
     sbrc    r20, 7
     rjmp    .Lout_ep1
-    ldi     r22, 0x1F               ; EP0 OUT status stage = DATA1
+    ldi     r22, USB_PID_DATA1      ; EP0 OUT status stage = DATA1
     ldi     r21, USB_EVT_EP0_OUT
     ldi     r19, USB_PID_ACK
     rjmp    .Ldat_wait_b2
@@ -155,12 +144,11 @@ usb_fs_poll:
     lds     r16, ep1_out_ok
     cpi     r16, 0
     breq    .Lout_ep1_nak
-    lds     r22, ep1_out_crc
+    lds     r22, ep1_out_pid
     ldi     r21, USB_EVT_EP1_OUT
     ldi     r19, USB_PID_ACK
     rjmp    .Ldat_wait_b2
 .Lout_ep1_nak:
-    ldi     r22, 0x97
     ldi     r19, USB_PID_NAK
 
 .Ldat_wait_b2:
@@ -188,8 +176,8 @@ usb_fs_poll:
     ldi     r16, 0xA0
     st      Z+, r16
     ldi     r30, lo8(REG_CRCVAL0)
-    st      Z+, r22
-    ldi     r16, 0xFE
+    ldi     r16, 0xFF
+    st      Z+, r16
     st      Z+, r16
     ldi     r30, lo8(REG_CRCREF0)
     ldi     r16, 0x01
@@ -220,11 +208,13 @@ usb_fs_poll:
     in      r16, CRCST
     sbrs    r16, 7
     rjmp    .Ldrop_eop_done
+    lds     r16, usb_data           ; Verify expected DATA0/DATA1 PID (LCH_CSKIP skipped PID in CRC)
+    cp      r16, r22
+    breq    .Ldat_send_hs
+    rjmp    .Ldrop_eop_done
 
 .Ldat_send_hs:
-    st      Z, r25                  ; Start SYNC TX immediately
-    ldi     r30, lo8(REG_LC_R0)
-    st      Z, r17                  ; Disable LC_R0 while transmitting
+    st      Z, r25                  ; Start SYNC TX immediately (LCC_HDX blanks LC_R0)
 
 1:  sbis    LT0STAT, LCS_TXE_BIT
     rjmp    1b
@@ -246,10 +236,10 @@ usb_fs_poll:
     rjmp    .Lret
 
 .Lrx_dat_byte:
-    in      r22, LR0DATA
+    in      r16, LR0DATA
     cp      r26, r24
     brcc    .Lrx_dat_loop
-    st      X+, r22
+    st      X+, r16
     rjmp    .Lrx_dat_loop
 
 .Lrx_dat_nak:
@@ -262,11 +252,6 @@ usb_fs_poll:
 
 ; ---------------- IN token pipelined path ----------------
 .Ltok_in:
-    ldi     r30, lo8(REG_CRCREF0)
-    ldi     r31, hi8(REG_CRCREF0)
-    ldi     r24, 0x15
-    st      Z, r24
-
     ; Wait Byte 1 (ADDR | EP0)
 1:  in      r23, LR0STAT
     sbrc    r23, LCS_RXF_BIT
@@ -310,9 +295,7 @@ usb_fs_poll:
     ldi     r25, LCC_EN | LCC_TXEN
 2:  sbis    LR0STAT, LCS_EOP_BIT
     rjmp    2b
-    st      X, r25                  ; Start SYNC TX immediately
-    ldi     r26, lo8(REG_LC_R0)
-    st      X, r17                  ; Disable LC_R0 while transmitting
+    st      X, r25                  ; Start SYNC TX immediately (LCC_HDX blanks LC_R0)
 
     cpi     r22, 0
     breq    .Lin_send_nak
@@ -419,9 +402,6 @@ usb_fs_copy_crc16:
     breq    2f
 1:  ld      r16, Z+
     st      X+, r16
-#ifdef CHANGELING_ALPHA_LITE
-    nop
-#endif
     out     CRCIN, r16
     dec     r20
     brne    1b

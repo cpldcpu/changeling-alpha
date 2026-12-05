@@ -37,6 +37,7 @@ Setup and hold slack values are post-extraction (`OpenROAD.RCX` + multi-corner `
 | `bd28312` (`46837111607`) | Target `60 MHz` with `CLKCDIV=1` half-rate core + `timing.sdc` (`1` SRAM / `24` / `42` FFs) | **Pass:** all 4 CI workflows green |
 | `8d8cac5`..`27ae35a` | Added fixed Ethernet CRC-32 to `rtimers.v`; fixed `Metal3` clock-OR congestion (`sg13cmos5l_or2_2`), `Metal4` macro `ROUTING_OBSTRUCTIONS`, `IRDropReport` false positive, while CI bumped `ttihp27a` to LibreLane `3.1.0.dev8` + PDK `e73adb40` | Reached 0 DRC/LVS/setup; failed `nom_fast_1p32V_m40C` hold (`-0.0508 ns` on `was_ldf1 -> SRAM A_BM[16]`) |
 | `5c7da0c` | Raised `GRT_RESIZER_HOLD_SLACK_MARGIN` to `0.35` (verified locally & CI on `3.1.0.dev8` + PDK `e73adb40`) | **Pass:** 0 DRC/LVS, stdcell util `56.94%`, setup slow `+4.45 ns` / typ `+5.69 ns` / fast `+5.41 ns`, hold fast `+0.102 ns` / typ `+0.287 ns` / slow `+0.579 ns`, all 7 CI checks green |
+| `alpha_lite_lc2` | Line Cell extensions (`HDX`, `CSKIP`, RX `SS`, `EOPJ`, double-buffered `LEN`/`NOSTUFF`, `MON`/`ABRT`/`ARB`), `rlc_lite` SPI/SWD/JTAG master (`LL_SPI`/`LL_LEN`/2-byte RX queue), and 2-bit/step `CRCIN` | **Pass:** 0 lint/DRC/LVS/antenna (`6` diodes), stdcell util `60.27%` (`16,486` cells, `1,605` FFs, `260,962 um^2`), setup slow `+3.124 ns` / typ `+5.400 ns` / fast `+5.213 ns`, hold fast `+0.092 ns` / typ `+0.266 ns` / slow `+0.538 ns`, GL sim `6/6 PASS` |
 
 ### Earlier `integration` Baseline (`8x4`, three `1024x16` SRAMs + `rpe_clk_analog`)
 
@@ -53,7 +54,7 @@ Setup and hold slack values are post-extraction (`OpenROAD.RCX` + multi-corner `
 2. **Core divider 1 (`CLKCDIV = 0`):** Core paths are not covered by 60 MHz STA above `30 MHz` core clock; nothing in hardware prevents setting divider 1.
 3. **Max ring frequency:** `rpe_clk_analog` reaches `70.5 MHz` typical (`81.7 MHz` fast corner) at `OSCTRIM = 255`, above the `60 MHz` digital timing target; nothing in hardware caps `OSCTRIM`.
 4. **Slow clock sleep / relax accuracy:** There is no slow-clock sleep mode in digital logic. Relaxation oscillator spans `83.6..115.4 kHz` across extracted PVT corners (`97.60 ± 5.62 kHz` 40-seed MC in [`analog/results/clk_macro_mc.csv`](../analog/results/clk_macro_mc.csv)) and requires per-chip calibration against an external reference for accurate timing.
-5. **Unimplemented line-cell extensions:** Specification sections C1–C6 (and planned verification extensions in [`test/report/verification_plan.md`](../test/report/verification_plan.md)) remain deferred.
+5. **Unimplemented line-cell extensions:** Specification sections C1–C6 (and planned verification extensions in [`test/report/verification_plan.md`](../test/report/verification_plan.md)) remain deferred. Dual-core `alpha` Yosys synthesis with the same Line Cell extensions (`alpha_lc2_syn`) measures `19,997` cells (`2,203` FFs, `+122` FFs) and `291,755 um^2`.
 
 ## 5. Local Hardening & Gate-Level Verification Flow
 

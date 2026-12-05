@@ -37,7 +37,7 @@ SECTIONS
     *crt0.o(.text .text.*)
     *usb_fs.o(.text .text.*)
     *main_c0.o(.text .text.*)
-    *swd_engine.o(.text.rx_get .text.tx_put .text.swd_dly .text.swd_pulse_clk .text.swd_tx_bit .text.swd_rx_bit .text.swd_trn_cycle)
+    *swd_engine.o(.text.rx_get .text.tx_put .text.swd_dly .text.swd_xfer_bits)
     KEEP(*(.fini*))
     . = ALIGN(2);
   } > text0

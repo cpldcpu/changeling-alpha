@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
 // SPDX-License-Identifier: Apache-2.0
-// rtimers - 16-bit timer (OCRA + ICR), unbuffered 3-ch 8-bit PWM, 1-bit/step CRC-16 + fixed Ethernet CRC-32 unit (alpha-lite).
+// rtimers - 16-bit timer (OCRA + ICR), unbuffered 3-ch 8-bit PWM, 2-bit/step CRC-16 + fixed Ethernet CRC-32 unit (alpha-lite).
 //
 // Registers:  fast tier  0x26 TCNTL  0x27 TCNTH  0x28 ICRL  0x29 ICRH  0x2A CRCIN (write)
 //             page       0x130 TCR  0x131 TCAP  0x132/133 OCRA
@@ -106,7 +106,7 @@ module rtimers (
     assign pwm_en  = pen;
     assign pwm_out = {pen[2] & (pcnt < pwm2), pen[1] & (pcnt < pwm1), pen[0] & (pcnt < pwm0)};
 
-    // ---------------------------------------------------------------- 1-bit/step CRC-16 + fixed Ethernet CRC-32 unit
+    // ---------------------------------------------------------------- 2-bit/step CRC-16 + fixed Ethernet CRC-32 unit
     wire        c_en  = crcctl[7], right = crcctl[6];
     wire [2:0]  csrc  = crcctl[5:3];
     rlc_reg #(8'hF8) u_cctl (clk, rst_n, io_we & pg4 & (lo == 4'h0), io_wdata, crcctl);
@@ -121,8 +121,8 @@ module rtimers (
     wire        right_eff = right | eth32;
     reg  [31:0] val;
     reg  [7:0]  sbuf;
-    reg  [3:0]  scnt;
-    wire        busy = (scnt != 4'd0);
+    reg  [2:0]  scnt;
+    wire        busy = (scnt != 3'd0);
 
     function [15:0] cstep(input [15:0] v, input b, input r, input [3:0] len, input [15:0] p);
         reg fb;
@@ -142,15 +142,21 @@ module rtimers (
     end
     wire        sw    = (csrc == 3'd0);
     wire        e1    = c_en & (sw ? busy : lstb);
+    wire        e2    = c_en & sw & busy;
     wire        b1    = sw ? (right_eff ? sbuf[0] : sbuf[7]) : lbit;
-    wire        fb32  = val[0] ^ b1;
-    wire [31:0] v1_32 = {1'b0, val[31:1]} ^ (fb32 ? 32'hEDB88320 : 32'd0);
+    wire        b2    = right_eff ? sbuf[1] : sbuf[6];
+    wire        fb32_1 = val[0] ^ b1;
+    wire [31:0] v1_32 = {1'b0, val[31:1]} ^ (fb32_1 ? 32'hEDB88320 : 32'd0);
     wire [31:0] v1_16 = {val[31:16], cstep(val[15:0], b1, right, crclen[3:0], poly)};
     wire [31:0] v1    = e1 ? (eth32 ? v1_32 : v1_16) : val;
+    wire        fb32_2 = v1[0] ^ b2;
+    wire [31:0] v2_32 = {1'b0, v1[31:1]} ^ (fb32_2 ? 32'hEDB88320 : 32'd0);
+    wire [31:0] v2_16 = {v1[31:16], cstep(v1[15:0], b2, right, crclen[3:0], poly)};
+    wire [31:0] v2    = e2 ? (eth32 ? v2_32 : v2_16) : v1;
     wire        in_wr = io_we & a_crcin & c_en & sw;
     wire [15:0] cmask = right ? 16'hFFFF : ~(16'hFFFE << crclen[3:0]);
     wire        eq    = eth32 ? (val == 32'hDEBB20E3) : (((val[15:0] ^ cref) & cmask) == 16'd0);
-    wire        fbnd  = c_en & (sw ? (scnt == 4'd1) : (csrc == 3'd1) ? rx_frame : 1'b0);
+    wire        fbnd  = c_en & (sw ? (scnt == 3'd1) : (csrc == 3'd1) ? rx_frame : 1'b0);
     reg         fbnd_q, eqf;
 
     always @(posedge clk or negedge rst_n) begin
@@ -158,7 +164,7 @@ module rtimers (
         else begin
             fbnd_q <= fbnd;
             if (fbnd_q) eqf <= eq;
-            val <= v1;
+            val <= v2;
             if (io_we & pg4) case (lo)
                 4'h6: val[7:0]   <= io_wdata;
                 4'h7: val[15:8]  <= io_wdata;
@@ -166,8 +172,8 @@ module rtimers (
                 4'h9: val[31:24] <= io_wdata;
                 default: ;
             endcase
-            if (in_wr)     begin sbuf <= io_wdata; scnt <= 4'd8; end
-            else if (busy) begin sbuf <= right_eff ? {1'b0, sbuf[7:1]} : {sbuf[6:0], 1'b0}; scnt <= scnt - 4'd1; end
+            if (in_wr)     begin sbuf <= io_wdata; scnt <= 3'd4; end
+            else if (busy) begin sbuf <= right_eff ? {2'b00, sbuf[7:2]} : {sbuf[5:0], 2'b00}; scnt <= scnt - 3'd1; end
         end
     end
 

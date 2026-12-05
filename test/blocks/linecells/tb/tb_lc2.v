@@ -16,21 +16,21 @@ module tb_lc2;
     always @(posedge clk) begin p1 <= pins ^ glitch; p2 <= p1; p3 <= p2; end   // output register, synchroniser
     always @(negedge clk) pf <= p2;
 
-    reg        rcfg_we [0:1]; reg tcfg_we [0:1]; reg stat_we [0:1]; reg data_re [0:1]; reg data_we [0:1];
+    reg        rcfg_we [0:1]; reg tcfg_we [0:1]; reg stat_we [0:1]; reg tstat_we [0:1]; reg data_re [0:1]; reg data_we [0:1];
     reg  [3:0] cfg_a; reg [7:0] wd;
     wire [7:0] rstat [0:1]; wire [7:0] tstat [0:1]; wire [7:0] rdata [0:1];
-    wire [1:0] rxs, rxb, mid, o_t, o_n, o_ct, o_cn, o_dr, revt, tevt, smp;
+    wire [1:0] rxs, rxb, rxc, mid, txact, o_t, o_n, o_ct, o_cn, o_dr, revt, tevt, smp;
     wire [2:0] tsel [0:1]; wire [2:0] nsel [0:1];
     genvar g;
     generate for (g = 0; g < 2; g = g + 1) begin : p
         rlc_rx r (.clk(clk), .rst_n(rst_n), .ptick(pt), .pins_r(p3), .pins_f(pf),
             .cfg_we(rcfg_we[g]), .cfg_a(cfg_a), .cfg_wdata(wd), .cfg_rdata(),
             .stat(rstat[g]), .stat_we(stat_we[g]), .stat_wdata(wd), .rdata(rdata[g]), .data_re(data_re[g]),
-            .nb_mid(mid[g]), .rx_strobe(rxs[g]), .rx_bit(rxb[g]), .evt(revt[g]), .ref_evt(), .dbg_smp(smp[g]), .dbg_acc());
+            .nb_mid(mid[g]), .nb_txact(txact[g]), .rx_strobe(rxs[g]), .crc_strobe(rxc[g]), .rx_frame(), .rx_bit(rxb[g]), .evt(revt[g]), .ref_evt(), .dbg_smp(smp[g]), .dbg_acc());
         rlc_tx t (.clk(clk), .rst_n(rst_n), .ptick(pt), .pins_r(p3),
             .cfg_we(tcfg_we[g]), .cfg_a(cfg_a), .cfg_wdata(wd), .cfg_rdata(),
-            .stat(tstat[g]), .data_we(data_we[g]), .data_wdata(wd),
-            .nb_strobe(rxs[g]), .nb_bit(rxb[g]), .tx_mid(mid[g]), .tx_strobe(), .tx_bit(),
+            .stat(tstat[g]), .stat_we(tstat_we[g]), .stat_wdata(wd), .data_we(data_we[g]), .data_wdata(wd),
+            .nb_strobe(rxs[g]), .nb_bit(rxb[g]), .tx_mid(mid[g]), .tx_act(txact[g]), .tx_strobe(), .tx_bit(),
             .o_true(o_t[g]), .o_second(o_n[g]), .o_claim_t(o_ct[g]), .o_claim_n(o_cn[g]), .o_tsel(tsel[g]),
             .o_nsel(nsel[g]), .o_drive(o_dr[g]), .o_ddr(), .evt(tevt[g]));
     end endgenerate
@@ -107,7 +107,14 @@ module tb_lc2;
         for (j = 0; j < nf; j = j + 1) begin ext[2] = 1; repeat (6) @(negedge clk); ext[2] = 0; repeat (6) @(negedge clk); end
     end endtask
     task alloff; integer j; begin
-        for (j = 0; j < 2; j = j + 1) begin cw(0, j, 4'd0, 8'h00); cw(1, j, 4'd0, 8'h00); end
+        for (j = 0; j < 2; j = j + 1) begin
+            cw(0, j, 4'd0, 8'h00); cw(1, j, 4'd0, 8'h00);
+            cw(0, j, 4'd15, 8'h00); cw(1, j, 4'd15, 8'h00);
+            cw(0, j, 4'd10, 8'h00); cw(1, j, 4'd10, 8'h00);
+            cw(0, j, 4'd12, 8'h00); cw(1, j, 4'd12, 8'h00);
+            cw(1, j, 4'd1, 8'h00);
+        end
+        tstat_we[0] = 0; tstat_we[1] = 0; stat_we[0] = 0; stat_we[1] = 0;
         ext_en = 0; ext = 8'hFF; glitch = 0; repeat (20) @(negedge clk);
     end endtask
 
@@ -296,6 +303,138 @@ module tb_lc2;
         $display("C8 directed: %0d errors", errors - e0);
         alloff;
 
+        // ------------------------------------------------------------ Extensions directed tests
+        // 1. LCR_EOPJ {1,1}: USB 2b SE0 + 1b Active-J recovery + HDX auto-rearm on Pair 0
+        e0 = errors;
+        begin : ext_eopj_hdx
+            integer cyc, se0_c, j_c, n_csk;
+            reg [7:0] pkt;
+            // RX: pin 0 data, pin 1 second, HDX=1, BLEN=1, MEN=1 MATCH=0x80 CSKIP=1, NRZI LSBF LEN=7 LIM=6
+            cfg(0, 0, {8'hC8, 8'h00, 8'h00, 8'h21, 8'hC0, 8'd2, 8'd4, 8'd0, 8'hC3, 8'h00, 8'hF6, 8'h80, 8'hC0, 8'h00, 8'h00});
+            // TX: OEM=BUSY(2), OUTSEL=0 NSEL=1, B=4, NRZI ENC=A5, LEN=7 LSBF, LIM=6 EOP=1 EOPJ=1
+            cfg(1, 0, {8'hA0, 8'h02, 8'h13, 8'h00, 8'h00, 8'd1, 8'd4, 8'd1, 8'h00, 8'hA5, 8'hF0, 8'h00, 8'hC3, 8'h00, 8'h00});
+            ext_en = 8'h03; ext = 8'b00000010; repeat (12) @(negedge clk); ext_en = 8'h00; // idle K=0/J=1 on pins 0/1
+            // Actually drive USB-FS style J: D+(pin1)=1, D-(pin0)=0 -> ext = 8'b00000010
+            send(0, 8'h80); send(0, 8'hC3);
+            se0_c = 0; j_c = 0;
+            for (cyc = 0; cyc < 140; cyc = cyc + 1) begin
+                @(negedge clk);
+                if (o_dr[0] && o_t[0] == 1'b0 && o_n[0] == 1'b0) se0_c = se0_c + 1;
+                if (o_dr[0] && o_t[0] == 1'b0 && o_n[0] == 1'b1 && se0_c >= 7) j_c = j_c + 1;
+            end
+            check(se0_c == 8, "EOPJ{1,1}: 2 bit times (8 cycles) of SE0");
+            check(j_c == 4,   "EOPJ{1,1}: 1 bit time (4 cycles) of Active-J recovery");
+            check(!o_dr[0] && !tstat[0][5], "EOPJ{1,1}: Hi-Z and not BUSY after Active-J");
+            check(!rstat[0][7] && !rstat[0][5], "HDX: TX did not self-receive or trigger spurious EOP");
+
+            // Now send external USB packet (SYNC=0x80, PID=0xC3, DATA=0x5A) into auto-rearmed RX and verify CSKIP skips PID
+            ext_en = 8'h03; ext[1:0] = 2'b10; repeat (8) @(negedge clk);
+            n_csk = 0;
+            for (cyc = 0; cyc < 24; cyc = cyc + 1) begin
+                pkt = (cyc < 8) ? 8'h80 : (cyc < 16) ? 8'hC3 : 8'h5A;
+                if (pkt[(cyc & 7)] == 1'b0) ext[1:0] = ~ext[1:0];
+                repeat (4) begin @(negedge clk); if (rxc[0]) n_csk = n_csk + 1; end
+            end
+            ext[1:0] = 2'b00; repeat (8) begin @(negedge clk); if (rxc[0]) n_csk = n_csk + 1; end
+            ext[1:0] = 2'b10; repeat (8) begin @(negedge clk); if (rxc[0]) n_csk = n_csk + 1; end
+            recv(0, 8'hC3, "HDX+CSKIP: received PID byte");
+            recv(0, 8'h5A, "HDX+CSKIP: received DATA byte");
+            check(n_csk == 8, "CSKIP: CRC strobe fired only on 8 DATA bits (skipped SYNC + PID)");
+            alloff;
+
+            // 2. LCR_EOPJ {0,1}: 10BASE-T TP_IDL (3 full bit periods of o_true=~IDLE after Manchester byte)
+            // TX: TWOPH=1, B=3, ENC=C3 (Manch), LEN=7, LSBF=1, IDLE=0, EOP=0 EOPJ=1
+            cfg(1, 0, {8'hA0, 8'h01, 8'h10, 8'h00, 8'h04, 8'd1, 8'd3, 8'd1, 8'h00, 8'hC3, 8'hF0, 8'h00, 8'h01, 8'h00, 8'h00});
+            send(0, 8'hAA);
+            // Wait past 8 bits * 6 cyc = 48 cyc to enter TP_IDL, then count high cycles on o_true
+            repeat (48) @(negedge clk);
+            j_c = 0;
+            for (cyc = 0; cyc < 30; cyc = cyc + 1) begin
+                @(negedge clk);
+                if (tstat[0][5] && o_t[0] == 1'b1) j_c = j_c + 1;
+            end
+            check(j_c == 18, "EOPJ{0,1}: TP_IDL held high for 3 full bits (18 cycles) before returning idle");
+            check(!tstat[0][5] && o_t[0] == 1'b0, "EOPJ{0,1}: idle low after TP_IDL");
+            alloff;
+
+            // 3. RX LCH_SS (PS/2 style 11-bit external-clock frame: Start(0)+8b+OddPar+Stop(1))
+            // pin 2 data, pin 3 clock (CSEL=3 -> LCCLK=0x70, LCX=0x01 -> PAR=ODD)
+            cw(0, 0, 4'd15, 8'h01);
+            cfg(0, 0, {8'hC0, 8'h40, 8'h00, 8'h70, 8'h81, 8'd1, 8'd1, 8'd0, 8'hF0, 8'h00, 8'hF1, 8'h00, 8'h00, 8'h00, 8'h00});
+            ext_en = 8'h0C; ext[3:2] = 2'b11; repeat (12) @(negedge clk);
+            // Send 0x33 (0011_0011 -> 4 ones -> odd parity = 1)
+            begin : ps2_send
+                integer bi; reg [10:0] frm;
+                frm = {1'b1, 1'b1, 8'h33, 1'b0}; // Stop(1), Par(1), Data(0x33 LSB first), Start(0)
+                for (bi = 0; bi < 11; bi = bi + 1) begin
+                    ext[2] = frm[bi]; repeat (4) @(negedge clk);
+                    ext[3] = 1'b0;    repeat (6) @(negedge clk);
+                    ext[3] = 1'b1;    repeat (6) @(negedge clk);
+                end
+                recv(0, 8'h33, "LCH_SS RX valid 11-bit frame");
+                check(!rstat[0][6], "LCH_SS RX valid parity+stop clears FERR");
+                // Send 0x33 with bad parity (0) -> expect FERR=1
+                frm = {1'b1, 1'b0, 8'h33, 1'b0};
+                for (bi = 0; bi < 11; bi = bi + 1) begin
+                    ext[2] = frm[bi]; repeat (4) @(negedge clk);
+                    ext[3] = 1'b0;    repeat (6) @(negedge clk);
+                    ext[3] = 1'b1;    repeat (6) @(negedge clk);
+                end
+                recv(0, 8'h33, "LCH_SS RX bad parity still delivers data");
+                check(rstat[0][6], "LCH_SS RX bad parity sets FERR");
+                wd = 8'h40; stat_we[0] = 1; @(negedge clk); stat_we[0] = 0; repeat (2) @(negedge clk);
+                // Send 0x33 with bad stop bit (0) -> expect FERR=1
+                frm = {1'b0, 1'b1, 8'h33, 1'b0};
+                for (bi = 0; bi < 11; bi = bi + 1) begin
+                    ext[2] = frm[bi]; repeat (4) @(negedge clk);
+                    ext[3] = 1'b0;    repeat (6) @(negedge clk);
+                    ext[3] = 1'b1;    repeat (6) @(negedge clk);
+                end
+                recv(0, 8'h33, "LCH_SS RX bad stop delivers data");
+                check(rstat[0][6], "LCH_SS RX bad stop sets FERR");
+            end
+            alloff;
+
+            // 4. Double-buffered LEN + NOSTUFF + LCP_MON / LCP_ABRT / LCS_ARB on TX0
+            // MSEL=1 (pin 1 bus sense), OUTSEL=0 (pin 0 TX), MON=1, ABRT=1 -> LC_PIN=0x39
+            cfg(1, 0, {8'hA0, 8'h39, 8'h10, 8'h00, 8'h00, 8'd3, 8'd8, 8'd0, 8'h00, 8'hF0, 8'hE0, 8'h00, 8'h04, 8'h00, 8'h00});
+            ext_en = 8'h02; ext[1] = 1'b1; repeat (8) @(negedge clk);
+            send(0, 8'hFF); send(0, 8'h55);
+            // Force bus sense pin 1 low -> dominant collision at sample point (A=3) aborts TX and sets ARB
+            ext[1] = 1'b0;
+            repeat (24) @(negedge clk);
+            check(tstat[0][4], "LCP_MON+ABRT: LCS_ARB set on dominant collision");
+            check(!tstat[0][5] && tstat[0][6], "LCP_MON+ABRT: TX aborted (BUSY=0, TXE=1)");
+            wd = 8'h10; tstat_we[0] = 1; @(negedge clk); tstat_we[0] = 0; repeat (2) @(negedge clk);
+            check(!tstat[0][4], "LCS_ARB cleared by W1C");
+            ext_en = 8'h02; ext[1] = 1'b1;
+
+            // Test MON=1, ABRT=0 + double-buffered LEN & NOSTUFF (frame 1: 5b=00000 stuffed LIM=5 RMODE=1; frame 2: 2b=11 NOSTUFF=1)
+            cw(1, 0, 4'd15, 8'h00);
+            cfg(1, 0, {8'hA0, 8'h31, 8'h10, 8'h00, 8'h00, 8'd2, 8'd4, 8'd0, 8'h00, 8'hF0, 8'h80, 8'h00, 8'hB4, 8'h00, 8'h00});
+            repeat (4) @(negedge clk);
+            j_c = 0;
+            fork
+                begin
+                    send(0, 8'h00);                      // 5 bits of '0' (LEN=4 -> 5 bits), trailing stuff bit '1' follows
+                    cw(1, 0, 4'd10, 8'h20);              // LEN=1 (2 bits)
+                    cw(1, 0, 4'd15, 8'h08);              // NOSTUFF=1
+                    send(0, 8'h03);                      // 2 bits of '1' unstuffed -> 8 wire bits = 32 cycles total
+                end
+                begin
+                    for (cyc = 0; cyc < 45; cyc = cyc + 1) begin
+                        @(negedge clk);
+                        if (tstat[0][5]) j_c = j_c + 1;
+                    end
+                end
+            join
+            check(j_c == 32, "Double-buffered LEN+NOSTUFF: 5 stuffed (00000+1) + 2 unstuffed (11) = 8 wire bits (32 cycles)");
+            check(!tstat[0][5] && !tstat[0][4], "MON ABRT=0: clean TX finishes full sequence with no false ARB");
+        end
+        $display("Extensions directed: %0d errors", errors - e0);
+        alloff;
+
+        tstat_we[0] = 0; tstat_we[1] = 0;
         if (errors == 0) $display("PASS: all directed line cell tests"); else $display("%0d errors", errors);
         $finish;
     end

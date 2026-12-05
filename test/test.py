@@ -6,7 +6,7 @@
 import os
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge
+from cocotb.triggers import ClockCycles, Edge, RisingEdge
 
 CLK_PS = 16666          # 60 MHz (must be divisible by 2 for cocotb Clock)
 SPI_HALF = 6            # half period of the host link clock in clock cycles
@@ -321,7 +321,7 @@ async def test_internal_osc_and_relax(dut):
 
 @cocotb.test()
 async def test_crc16_and_pwm(dut):
-    """Verify 1-bit/step CRC-16 unit (USB CRC-16 residual) and unbuffered 3-channel PWM output."""
+    """Verify 2-bit/step CRC-16 unit (USB CRC-16 residual) and unbuffered 3-channel PWM output."""
     cocotb.start_soon(Clock(dut.clk, CLK_PS, unit="ps").start())
     host = Host(dut)
     dut.ena.value = 1
@@ -376,3 +376,99 @@ async def test_crc16_and_pwm(dut):
     assert sum(samples) == 6, f"PWM0 high count {sum(samples)} != 6 over 20 cycles: {samples}"
     assert sum(samples[:10]) == 3 and sum(samples[10:]) == 3, f"PWM0 duty mismatch per period: {samples}"
     dut._log.info(f"CRC-16 (val={crc[1]:02x}{crc[0]:02x}), CRC-32, and PWM verified")
+
+
+@cocotb.test()
+async def test_rlc_lite_spi(dut):
+    """Test rlc_lite synchronous SPI master (LL_SPI/LL_LEN), partial bit length, OEM_DDR, and 2-byte RX queue."""
+    cocotb.start_soon(Clock(dut.clk, CLK_PS, unit="ps").start())
+    host = Host(dut)
+    dut.ena.value = 1
+    dut.ui_in.value = host.ui
+    dut.uio_in.value = 0xFF
+    dut.rst_n.value = 0
+    await ClockCycles(dut.clk, 10)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 20)
+
+    cid = await host.chip_id()
+    is_lite = (cid == (0xCA, 0x02))
+    if not is_lite:
+        dut._log.info("Skipping test_rlc_lite_spi on full alpha")
+        return
+
+    await host.control(0x01)                     # release peripheral reset while core remains halted
+    await ClockCycles(dut.clk, 10)
+
+    # Configure rlc_lite on Pair 1: SCK=pin 2, TX=pin 3, RX=pin 4, LLB=4 (7.5 MHz), MSB-first
+    await host.write(0x3F61, [0x68])             # LLPIN: OUTSEL=3, INSEL=4
+    await host.write(0x3F62, [4])                # LLB=4 half-bit
+    await host.write(0x3F66, [0x50])             # LLSPI: CLKSEL=2, SPIEN=1, CPOL=0, CPHA=0, OEM_DDR=0
+    await host.write(0x3F67, [0])                # LLLEN=0 (8 bits)
+    await host.write(0x3F60, [0xC0])             # LLCTRL: TXEN=1, RXEN=1, LSBF=0, IDLE=0
+    await ClockCycles(dut.clk, 4)
+    assert bit(dut.uio_oe, 2) == 1 and bit(dut.uio_oe, 3) == 1
+
+    # 1. Queue 2 back-to-back bytes (0xA5, 0x3C) while driving pin 4 (MISO) synchronously on falling edges of uio_out[2]
+    slave_bits = [(0x5A >> (7 - i)) & 1 for i in range(8)] + [(0xC3 >> (7 - i)) & 1 for i in range(8)]
+    tx_seen = []
+
+    async def spi_slave():
+        nonlocal tx_seen
+        dut.uio_in.value = (int(dut.uio_in.value) & ~0x10) | (slave_bits[0] << 4)
+        for idx, miso in enumerate(slave_bits):
+            dut.uio_in.value = (int(dut.uio_in.value) & ~0x10) | (miso << 4)
+            while bit(dut.uio_out, 2) == 0:
+                await Edge(dut.uio_out)
+            tx_seen.append(bit(dut.uio_out, 3))
+            while bit(dut.uio_out, 2) == 1:
+                await Edge(dut.uio_out)
+
+    global SPI_HALF
+    orig_half = SPI_HALF
+    SPI_HALF = 2
+    slv = cocotb.start_soon(spi_slave())
+    await host.write(0x0013, [0xA5])
+    await host.write(0x0013, [0x3C])
+    await slv
+    await ClockCycles(dut.clk, 20)
+    SPI_HALF = orig_half
+
+    expected_tx = [(0xA5 >> (7 - i)) & 1 for i in range(8)] + [(0x3C >> (7 - i)) & 1 for i in range(8)]
+    assert tx_seen == expected_tx, f"SPI TX bits mismatch: {tx_seen} != {expected_tx}"
+    rs = (await host.read(0x0010, 1))[0]
+    assert (rs & 0x84) == 0x80, f"LR1STAT={rs:#04x}: expected RXF=1, OVR=0 (2-byte queue)"
+    b0 = (await host.read(0x0011, 1))[0]
+    b1 = (await host.read(0x0011, 1))[0]
+    assert (b0, b1) == (0x5A, 0xC3), f"SPI 2-byte RX queue mismatch: ({b0:#x}, {b1:#x})"
+
+    # 2. Partial length (3 bits, LSB-first) + OEM_DDR tristate check
+    await host.write(0x3F66, [0x52])             # SPIEN=1, OEM_DDR=1
+    await host.write(0x3F67, [3])                # LLLEN=3 bits
+    await host.write(0x3F60, [0xD0])             # TXEN=1, RXEN=1, LSBF=1
+    await ClockCycles(dut.clk, 4)
+    assert bit(dut.uio_oe, 2) == 1 and bit(dut.uio_oe, 3) == 0, "OEM_DDR=1 did not tristate TX pin when DDR[3]=0"
+    # Drive DDR[3]=1 and run a 3-bit transfer (TX=0b101, RX=0b110)
+    await host.write(0x0001, [0x08])             # DDR bit 3 = 1
+    slave3 = [0, 1, 1]                           # LSB-first 0b110 -> 0x06
+    tx3 = []
+
+    async def spi_slave3():
+        for miso in slave3:
+            dut.uio_in.value = (int(dut.uio_in.value) & ~0x10) | (miso << 4)
+            while bit(dut.uio_out, 2) == 0:
+                await Edge(dut.uio_out)
+            tx3.append(bit(dut.uio_out, 3))
+            while bit(dut.uio_out, 2) == 1:
+                await Edge(dut.uio_out)
+
+    SPI_HALF = 2
+    slv3 = cocotb.start_soon(spi_slave3())
+    await host.write(0x0013, [0x05])             # LSB-first 0b101 -> bits 1, 0, 1
+    await slv3
+    await ClockCycles(dut.clk, 16)
+    SPI_HALF = orig_half
+    assert tx3 == [1, 0, 1], f"SPI 3-bit TX mismatch: {tx3}"
+    r3 = (await host.read(0x0011, 1))[0]
+    assert r3 == 0x06, f"SPI 3-bit RX mismatch: {r3:#04x} != 0x06"
+    dut._log.info("rlc_lite SPI master + 2-byte RX queue + partial len + OEM_DDR verified")
