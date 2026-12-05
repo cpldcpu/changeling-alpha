@@ -1,7 +1,7 @@
 fw1 (one core: UART through line cells, time base, pin change interrupt, flags): EXIT 0 (core 0) cycles 1578
 fw2 (two cores: UART between the cores, shared memory, flags, lock):            EXIT 0 (core 0) cycles 2953
 fw3 (10BASE-T frame at 6 clock cycles per bit, both-edge sampling):              EXIT 0 (core 0) cycles 2409
-fw6 (timer compare and capture, PWM, CRC from software and from line cells):    PWM cycles 3001 high 751 1501 3001 EXIT 0 (core 0) cycles 14158 
+fw6 (timer compare and capture, PWM, CRC from software and from line cells):    PWM cycles 3001 high 751 1501 3001 EXIT 0 (core 0) cycles 18923 
 fw7 (clocking: dividers, measurement against a reference pin, window, outputs):   EXIT 0 (core 0) cycles 11976 
 fw8 (program protection: write enables, limit, lock):                            EXIT 0 (core 0) cycles 163 
 fw15 (4 KB data memory, both CRC units from software):                       EXIT 0 (core 0) cycles 49580 
@@ -13,7 +13,7 @@ the same with the core clock enabled every second cycle (reset value):          
 -- cores at half the clock rate (+cdiv=2), peripherals at the full rate
 fw1: EXIT 0 (core 0) cycles 2216 
 fw2: EXIT 0 (core 0) cycles 4156 
-fw6: PWM cycles 3003 high 753 1503 3003 EXIT 0 (core 0) cycles 20890 
+fw6: PWM cycles 3003 high 753 1503 3003 EXIT 0 (core 0) cycles 28644 
 fw3 (expected to fail with 110: one core cannot serve both directions):  EXIT 110 (core 0) cycles 3058 
 fw5 (10BASE-T, one core sends, the other receives):                      EXIT 0 (core 0) cycles 4912 
 fw4 (10BASE-T receive from a generator, 6 clock cycles per bit):         EXIT 0 (core 0) cycles 4660 
@@ -29,12 +29,12 @@ fwsens, short enumeration, divider 2 and 4:                              SENSOR:
 fwusb, HID class requests (GET/SET_REPORT with OUT data stage, GET_CONFIGURATION, GET_IDLE, protocol) and endpoint 0 robustness, short enumeration: USB PASS 
 fwsens, the same checks (GET_REPORT returns the report of core 1): SENSOR: events 19, reports 16 (2 with error bit), dropped 2, I2C reads 16 SENSOR: SCL period 1460 to 25330 ns inside a transfer (shortest: 684.9 kHz) USB PASS 
 PASS: synchroniser order
-clocking block, two unrelated clocks: shortest high phase 8333 ps, shortest low phase 8333 ps, 451902 clock cycles PASS 
+clocking block, two unrelated clocks: shortest high phase 8333 ps, shortest low phase 8333 ps, 495064 clock cycles PASS 
 fw10 (WS2812 controller, LED with forwarding, second LED):           EXIT 0 (core 0) cycles 4406 
 fw11 (SPI master and slave, modes 0 and 1), core divider 1 and 2:    EXIT 0 (core 0) cycles 3364  EXIT 0 (core 0) cycles 4640 
 fw12 (I2C firmware master, slave with line cells), divider 1 and 2:  EXIT 0 (core 0) cycles 20845  EXIT 0 (core 0) cycles 22964 
-fw13 (USB low-speed host and device), divider 1 and 3:               EXIT 0 (core 0) cycles 17008  EXIT 0 (core 0) cycles 24328 
-fw13 with a wrong CRC5 in the IN token: the device must not answer:  EXIT 0 (core 0) cycles 12574 
+fw13 (USB low-speed host and device), divider 1 and 3:               EXIT 0 (core 0) cycles 17007  EXIT 0 (core 0) cycles 24325 
+fw13 with a wrong CRC5 in the IN token: the device must not answer:  EXIT 0 (core 0) cycles 12573 
 fw14 (10BASE-T frame check with the CRC unit), good frame, then a wrong bit: EXIT 0 (core 0) cycles 3760  EXIT 0 (core 0) cycles 2696 
 fw9 (switch to the oscillator, trim loop, clock output), strap low:  PINS clock output 1002 debug 0, period of the clock output 133.5 ns, value written 163 EXIT 0 (core 0) cycles 28905 
 fw9, strap high, host link at 1 MHz:                                 PINS clock output 1002 debug 0, period of the clock output 133.5 ns, value written 163 EXIT 0 (core 0) cycles 28542 

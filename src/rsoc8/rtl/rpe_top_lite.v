@@ -68,7 +68,7 @@ module rpe_core (
     wire [16:1] irq, ack;
     wire        halt_req, brk_clr, brk_flag, core_en, core_wait, core_cen;
     wire [1:0]  inj_cmd;
-    wire        bus_hold, idle, h_acc, h_we, h_quiet, inj_busy, inj_fail;
+    wire        bus_hold, idle, sleep_ok, h_acc, h_we, h_quiet, inj_busy, inj_fail;
     wire [10:0] pc;
     wire [15:0] h_addr, inj_word;
     wire [7:0]  h_wdata, h_rdata;
@@ -83,7 +83,7 @@ module rpe_core (
         .evt(evt), .irq(irq), .irq_ack(ack),
         .halt_req(halt_req), .brk_clr(brk_clr), .brk_flag(brk_flag),
         .core_en(core_en), .core_wait(core_wait), .core_cen(core_cen),
-        .bus_hold(bus_hold), .dbg_pc(pc), .idle(idle),
+        .bus_hold(bus_hold), .dbg_pc(pc), .idle(idle), .sleep_ok(sleep_ok),
         .h_acc(h_acc), .h_we(h_we), .h_addr(h_addr), .h_wdata(h_wdata),
         .h_rdata(h_rdata), .h_quiet(h_quiet), .io_host(io_host),
         .inj_cmd(inj_cmd), .inj_word(inj_word), .inj_busy(inj_busy), .inj_fail(inj_fail));
@@ -104,7 +104,7 @@ module rpe_core (
         .pm_addr(pm_addr), .pm_we(pm_we), .pm_host(pm_host), .pm_we_ok(pm_we_ok));
 
     // ---------------------------------------------------------------- pins and line cells
-    wire [7:0] pins_sync, uio_out_p, uio_oe_p;
+    wire [7:0] pins_sync, pc_mask, pc_prev, uio_out_p, uio_oe_p;
     wire       ref_evt, acc_evt, smp_evt, rxs, rxb, rxf, txs, txb;
     wire [3:0] lc_evt;
     wire       pc_evt, capt_evt, oca_evt, ocb_evt, ovf_evt, trim_evt, cko_en, cko, dbg_en, dbg;
@@ -116,7 +116,7 @@ module rpe_core (
         .uio_in(uio_in), .uio_out(uio_out_p), .uio_oe(uio_oe_p), .in_pins(in_pins), .out_pins(out_pins),
         .ovr_en({pwm_en, 2'd0, dbg_en, cko_en, miso_oe}), .ovr_val({pwm_out, 2'd0, dbg, cko, miso}),
         .lc_evt(lc_evt), .pc_evt(pc_evt), .ref_evt(ref_evt), .acc_evt(acc_evt), .smp_evt(smp_evt),
-        .rx_strobe(rxs), .rx_frame(rxf), .rx_bit(rxb), .tx_strobe(txs), .tx_bit(txb), .pins_sync(pins_sync));
+        .rx_strobe(rxs), .rx_frame(rxf), .rx_bit(rxb), .tx_strobe(txs), .tx_bit(txb), .pc_mask(pc_mask), .pc_prev(pc_prev), .pins_sync(pins_sync));
     assign uio_out = ow_oe ? {1'b0, uio_out_p[6:0]} : uio_out_p;
     assign uio_oe  = ow_oe ? {1'b1, uio_oe_p[6:0]}  : uio_oe_p;
 
@@ -142,7 +142,8 @@ module rpe_core (
         .io_rdata(rd_clk), .io_unlock(io_unlock), .io_prot(prot_ck), .cke(cke), .ptick(ptick),
         .ref_host(in_pins[0]), .ref_pin(in_pins[4]), .ref_evt({1'b0, ref_evt}), .trim_evt(trim_evt),
         .smp_evt({1'b0, smp_evt}), .acc_evt({1'b0, acc_evt}), .tx_strobe({1'b0, txs}), .core_cen({1'b0, core_cen}), .bus_hold(bus_hold),
-        .cko_en(cko_en), .cko(cko), .dbg_en(dbg_en), .dbg(dbg));
+        .cko_en(cko_en), .cko(cko), .dbg_en(dbg_en), .dbg(dbg),
+        .sleep_ok(sleep_ok), .pins(uio_in), .pc_prev(pc_prev), .pc_mask(pc_mask), .cs_n(in_pins[1]));
 endmodule
 
 module rpe_chip (

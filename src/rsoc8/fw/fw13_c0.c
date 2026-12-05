@@ -29,7 +29,7 @@ int main(void)
     /* The CRC unit takes every bit behind the sync pattern, the packet identifier included.
        Tokens: CRC5; the routine selects the reference value by the kind of token.
        Data: CRC-16; the start value 0xFE97 becomes 0xFFFF after the eight bits of DATA0. */
-    CRCCTL = 0; CRCPOLY2 = 0; CRCPOLY3 = 0; CRCVAL2 = 0; CRCVAL3 = 0; CRCREF2 = 0; CRCREF3 = 0;
+    CRCCTL = 0;
     usb_crc_token_mode();
 
     t0 = usb_rx_token(tok[0], 0, 0);                        /* SETUP token: no answer */

@@ -13,6 +13,11 @@
 //             0x121 OSCTRIM  0x122 CLKCDIV (protected)  0x123 CLKPDIV  0x124 TRINT  MEAS INT[6:0]
 //             0x125/126 TRCNT (read only)  0x127/128 TRTGT  0x129 TRWIN  0x12A CLKOUT  EN - - - - DIV[2:0]
 //             0x152 DBGSEL   EN - - - SEL[3:0]
+//             0x12B LPCTL (protected)  STOP LFRUN WKOW WKHOST - LFPS[2:0]   0x12C/12D LFCMP   0x12E LPSTAT  - - - - - - - LF
+// Stop mode (rules K13-K16): with LPCTL.STOP set and all cores waiting (sleep_ok) the system clock is gated off behind
+// the source switch. Everything that can end the stop runs on the source clock in front of the gate: pin change on the pins
+// of PCMSK, the low-frequency timer (a counter on the relaxation oscillator), the host link (CS low, optionally the
+// one-wire pin). STOP is cleared by hardware at the first pin change or timer wake.
 
 // ------------------------------------------------------------------ sources, gates, reset
 module rclk_src (
@@ -26,7 +31,17 @@ module rclk_src (
     output           tgl_ext,        // external clock divided by 64, for the presence check
     output           tgl_osc,
     output           open_osc,       // gate of the oscillator is open (oscillator clock domain)
-    output reg [7:0] osc_trim        // trim inputs of the oscillator macro, change on its rising edge
+    output reg [7:0] osc_trim,       // trim inputs of the oscillator macro, change on its rising edge
+    // stop mode
+    input            stop_cond,      // STOP set and the cores wait (system clock domain)
+    input      [7:0] pins,           // bidirectional pins, asynchronous
+    input      [7:0] pc_prev, pc_mask,   // last stage of the pin synchroniser, PCMSK
+    input            cs_n,           // host link chip select, asynchronous
+    input            wk_host, wk_ow, // host link CS and the one-wire pin (low) keep the clock running
+    input            tgl_lf,         // toggles at each wake of the low-frequency timer (slow clock domain)
+    input            lf_clr,         // firmware clears the wake flag of the low-frequency timer
+    output           wake_pin,       // a pin of PCMSK differs from the synchroniser of the system clock
+    output reg       lf_flag         // low-frequency timer has woken the chip, until cleared
 );
     // reset release per source clock
     reg [1:0] re, ro, rs;
@@ -44,18 +59,38 @@ module rclk_src (
         if (!ro[1]) begin o1 <= 1'b0; o2 <= 1'b0; end else begin o1 <= sel & ~eg; o2 <= o1; end
     always @(negedge clk_osc or negedge ro[1])
         if (!ro[1]) og <= 1'b0; else og <= o2;
-    wire gext, gosc;
+    wire gext, gosc, clk_pre;
     rlc_cg g_e (.clk(clk_ext), .en(e2), .gclk(gext));
     rlc_cg g_o (.clk(clk_osc), .en(o2), .gclk(gosc));
 `ifdef IHP_CELLS
 `ifdef IHP_SG13G2
-    sg13g2_or2_2 u_clk_or (.A(gext), .B(gosc), .X(clk));
+    sg13g2_or2_2 u_clk_or (.A(gext), .B(gosc), .X(clk_pre));
 `else
-    sg13cmos5l_or2_2 u_clk_or (.A(gext), .B(gosc), .X(clk));
+    sg13cmos5l_or2_2 u_clk_or (.A(gext), .B(gosc), .X(clk_pre));
 `endif
 `else
-    assign clk = gext | gosc;
+    assign clk_pre = gext | gosc;
 `endif
+    // ---- stop mode: the always-on part runs on the selected source clock in front of the gate (K13-K16)
+    reg [1:0] ra;                                    // reset release on clk_pre
+    always @(posedge clk_pre or negedge rst_n) if (!rst_n) ra <= 2'b00; else ra <= {ra[0], 1'b1};
+    reg [7:0] pa1, pa2;                              // pins
+    reg [1:0] csa;                                   // CS_N
+    reg [3:0] hold;                                  // host link: clocks after CS_N goes high
+    reg [2:0] lfa;                                   // toggle of the low-frequency timer
+    always @(posedge clk_pre or negedge ra[1])
+        if (!ra[1]) begin pa1 <= 8'h00; pa2 <= 8'h00; csa <= 2'b11; hold <= 4'd0; lfa <= 3'd0; lf_flag <= 1'b0; end
+        else begin
+            pa1 <= pins; pa2 <= pa1; csa <= {csa[0], cs_n};
+            hold <= csa[1] ? {hold[2:0], 1'b0} : 4'b1111;
+            lfa <= {lfa[1:0], tgl_lf};
+            if (lfa[2] ^ lfa[1]) lf_flag <= 1'b1;
+            else if (lf_clr)     lf_flag <= 1'b0;
+        end
+    assign wake_pin = |((pa2 ^ pc_prev) & pc_mask);
+    wire wake_host  = (wk_host & (~csa[1] | (|hold))) | (wk_ow & ~pa2[7]);
+    wire run        = ~stop_cond | wake_pin | lf_flag | wake_host;
+    rlc_cg g_sys (.clk(clk_pre), .en(run), .gclk(clk));
     assign open_osc = og;
 
     always @(posedge clk or negedge rst_n) if (!rst_n) rs <= 2'b00; else rs <= {rs[0], 1'b1};
@@ -69,6 +104,37 @@ module rclk_src (
     assign tgl_osc = do_[5];
 
     always @(posedge clk_osc or negedge ro[1]) if (!ro[1]) osc_trim <= 8'h80; else osc_trim <= trim_sys;
+endmodule
+
+// ------------------------------------------------------------------ low-frequency timer (slow clock domain)
+// Counts periods of the relaxation oscillator, prescaled by 2^ps, until cnt = cmp: then tgl toggles and the count starts again.
+// run, ps and cmp are written by firmware; ps and cmp must not change while run is set.
+module rclk_lf (
+    input            clk_slow,
+    input            rst_n,
+    input            run,
+    input      [2:0] ps,
+    input     [15:0] cmp,
+    output reg       tgl
+);
+    // The counters are held in reset while run is low, also when the oscillator is off and clk_slow does not run.
+    // The reset is released on clk_slow, two periods after run has gone high.
+    reg [1:0]  rl, rr;
+    always @(posedge clk_slow or negedge rst_n) if (!rst_n) rl <= 2'b00; else rl <= {rl[0], 1'b1};
+    wire rr_rst_n = rl[1] & run;
+    always @(posedge clk_slow or negedge rr_rst_n) if (!rr_rst_n) rr <= 2'b00; else rr <= {rr[0], 1'b1};
+    reg [6:0]  pc;
+    reg [15:0] cnt;
+    wire [6:0] pm   = (7'd1 << ps) - 7'd1;
+    wire       hit  = ((pc & pm) == pm) & (cnt == cmp);
+    always @(posedge clk_slow or negedge rr[1])
+        if (!rr[1]) begin pc <= 7'd0; cnt <= 16'd0; end
+        else begin
+            pc <= pc + 7'd1;
+            if ((pc & pm) == pm) cnt <= hit ? 16'd0 : cnt + 16'd1;
+        end
+    always @(posedge clk_slow or negedge rl[1])
+        if (!rl[1]) tgl <= 1'b0; else if (rr[1] & hit) tgl <= ~tgl;
 endmodule
 
 // ------------------------------------------------------------------ registers and counters
@@ -104,7 +170,15 @@ module rclk_ctl (
     input      [1:0] smp_evt, acc_evt, tx_strobe, core_cen,   // signals for the debug pin
     input            bus_hold,
     output           cko_en, cko,    // clock output takes over its pin
-    output           dbg_en, dbg
+    output           dbg_en, dbg,
+
+    // stop mode
+    input            sleep_ok,       // cores wait and no wait is ending
+    input            wake_pin, lf_flag,
+    output           stop_cond,      // to the clock gate
+    output           wk_host, wk_ow, lf_run, lf_clr,
+    output     [2:0] lf_ps,
+    output    [15:0] lf_cmp
 );
     // ---------------------------------------------------------------- registers
     wire pg  = (io_addr[8:4] == 5'h12);
@@ -112,7 +186,7 @@ module rclk_ctl (
     wire a_stat = (io_addr == 9'h00F), a_dbg = (io_addr == 9'h152);
     wire a_ctl = pg & (lo == 4'h0), a_trim = pg & (lo == 4'h1), a_cdiv = pg & (lo == 4'h2), a_pdiv = pg & (lo == 4'h3);
     wire a_int = pg & (lo == 4'h4), a_cntl = pg & (lo == 4'h5), a_cnth = pg & (lo == 4'h6);
-    assign io_prot = a_ctl | a_cdiv;
+    assign io_prot = a_ctl | a_cdiv | a_lpc;
     wire ok = io_unlock | io_host;
 
     reg        booted, r_src, r_oscen, sel_q, r_relaxen;
@@ -130,6 +204,19 @@ module rclk_ctl (
     rlc_reg          u_win  (clk, rst_n, io_we & pg & (lo == 4'h9), io_wdata, r_win);
     rlc_reg #(8'h87) u_cko  (clk, rst_n, io_we & pg & (lo == 4'hA), io_wdata, r_cko);
     rlc_reg #(8'h8F) u_dbg  (clk, rst_n, io_we & a_dbg, io_wdata, r_dbg);
+    // ---- stop mode registers (K13-K16): LPCTL STOP LFRUN WKOW WKHOST - LFPS[2:0]; LFCMP; LPSTAT LF
+    wire a_lpc = pg & (lo == 4'hB), a_lcl = pg & (lo == 4'hC), a_lch = pg & (lo == 4'hD), a_lps = pg & (lo == 4'hE);
+    wire [7:0] r_lcl, r_lch;
+    rlc_reg          u_lcl  (clk, rst_n, io_we & a_lcl, io_wdata, r_lcl);
+    rlc_reg          u_lch  (clk, rst_n, io_we & a_lch, io_wdata, r_lch);
+    reg        lp_stop, lp_run, lp_wkow, lp_wkhost, lf_q;
+    reg  [2:0] lp_ps;
+    wire       lp_wr = io_we & a_lpc & ok;
+    assign stop_cond = lp_stop & sleep_ok;
+    assign wk_host = lp_wkhost; assign wk_ow = lp_wkow;
+    assign lf_run = lp_run; assign lf_ps = lp_ps; assign lf_cmp = {r_lch, r_lcl};
+    assign lf_clr = io_we & a_lps & io_wdata[0];
+    wire       lf_evt = lf_flag & ~lf_q;
     wire       loop = r_ctl[0], trimd = r_ctl[1];
     wire [1:0] refsel = r_ctl[3:2];
     wire       refcell = r_ctl[4];
@@ -145,7 +232,7 @@ module rclk_ctl (
     // ---------------------------------------------------------------- source request (K3, K4)
     assign sel      = booted ? sel_q : strap;
     assign osc_en   = booted ? (r_oscen | r_src | sel_q | act) : strap;      // enabled while requested, selected or active (K1)
-    assign relax_en = r_relaxen;
+    assign relax_en = r_relaxen | lp_run;
     assign trim_sys = r_trim;
 
     // ---------------------------------------------------------------- trim counter (K6-K9)
@@ -172,7 +259,7 @@ module rclk_ctl (
     wire [16:0] diff     = {1'b0, trcnt} - {1'b0, tgt};
     wire [15:0] adiff    = diff[16] ? (~diff[15:0] + 16'd1) : diff[15:0];
     wire        valid    = (r_win == 8'd0) | (adiff < wspan);
-    assign trim_evt = done_q & valid;
+    assign trim_evt = (done_q & valid) | lf_evt;
     wire        up = done_q & valid & loop &  diff[16] & (r_trim != 8'hFF);
     wire        dn = done_q & valid & loop & ~diff[16] & (adiff != 16'd0) & (r_trim != 8'h00);
 
@@ -209,7 +296,12 @@ module rclk_ctl (
             sh <= 3'd0; sp <= 3'd0; ss <= 3'd0; st <= 2'd0; cnt <= 16'd0; trcnt <= 16'd0; per <= 7'd0;
             mdone <= 1'b0; mvalid <= 1'b0; done_q <= 1'b0;
             cc <= 8'd0; pc <= 8'd0; cke <= 1'b1; ptick <= 1'b1; oc <= 8'd0; cko_q <= 1'b0; dbg_q <= 1'b0;
+            lp_stop <= 1'b0; lp_run <= 1'b0; lp_wkow <= 1'b0; lp_wkhost <= 1'b1; lp_ps <= 3'd0; lf_q <= 1'b0;
         end else begin
+            // ---- stop mode: STOP is one-shot, cleared by the first wake by a pin or the timer
+            lf_q <= lf_flag;
+            if (lp_wr) begin lp_stop <= io_wdata[7]; lp_run <= io_wdata[6]; lp_wkow <= io_wdata[5]; lp_wkhost <= io_wdata[4]; lp_ps <= io_wdata[2:0]; end
+            if (wake_pin | lf_flag) lp_stop <= 1'b0;
             // ---- start: the strap gives the first source
             if (!booted) begin booted <= 1'b1; r_src <= strap; r_oscen <= strap; sel_q <= strap; end
             else if ((r_src != sel_q) & (r_src ? pres_o : pres_e)) sel_q <= r_src;
@@ -267,6 +359,10 @@ module rclk_ctl (
             4'h8: io_rdata = tgth;
             4'h9: io_rdata = r_win;
             4'hA: io_rdata = r_cko;
+            4'hB: io_rdata = {lp_stop, lp_run, lp_wkow, lp_wkhost, 1'b0, lp_ps};
+            4'hC: io_rdata = r_lcl;
+            4'hD: io_rdata = r_lch;
+            4'hE: io_rdata = {7'd0, lf_flag};
             default: ;
         endcase
     end
@@ -290,15 +386,26 @@ module rclock (
     output           trim_evt,
     input      [1:0] smp_evt, acc_evt, tx_strobe, core_cen,
     input            bus_hold,
-    output           cko_en, cko, dbg_en, dbg
+    output           cko_en, cko, dbg_en, dbg,
+    // stop mode
+    input            sleep_ok,
+    input      [7:0] pins,
+    input      [7:0] pc_prev, pc_mask,
+    input            cs_n
 );
     wire sel, tgl_ext, tgl_osc, open_osc; wire [7:0] trim_sys;
+    wire stop_cond, wake_pin, lf_flag, wk_host, wk_ow, lf_run, lf_clr, tgl_lf; wire [2:0] lf_ps; wire [15:0] lf_cmp;
     rclk_src src (.clk_ext(clk_ext), .clk_osc(clk_osc), .rst_n(rst_n), .sel(sel), .trim_sys(trim_sys), .clk(clk),
-        .rst_sys_n(rst_sys_n), .tgl_ext(tgl_ext), .tgl_osc(tgl_osc), .open_osc(open_osc), .osc_trim(osc_trim));
+        .rst_sys_n(rst_sys_n), .tgl_ext(tgl_ext), .tgl_osc(tgl_osc), .open_osc(open_osc), .osc_trim(osc_trim),
+        .stop_cond(stop_cond), .pins(pins), .pc_prev(pc_prev), .pc_mask(pc_mask), .cs_n(cs_n), .wk_host(wk_host), .wk_ow(wk_ow),
+        .tgl_lf(tgl_lf), .lf_clr(lf_clr), .wake_pin(wake_pin), .lf_flag(lf_flag));
+    rclk_lf lft (.clk_slow(clk_slow), .rst_n(rst_n), .run(lf_run), .ps(lf_ps), .cmp(lf_cmp), .tgl(tgl_lf));
     rclk_ctl ctl (.clk(clk), .rst_n(rst_sys_n), .strap(strap), .io_addr(io_addr), .io_host(io_host), .io_re(io_re),
         .io_we(io_we), .io_wdata(io_wdata), .io_rdata(io_rdata), .io_unlock(io_unlock), .io_prot(io_prot),
         .tgl_ext(tgl_ext), .tgl_osc(tgl_osc), .open_osc(open_osc), .sel(sel), .osc_en(osc_en), .relax_en(relax_en), .trim_sys(trim_sys),
         .cke(cke), .ptick(ptick), .clk_slow(clk_slow), .ref_host(ref_host), .ref_pin(ref_pin), .ref_evt(ref_evt), .trim_evt(trim_evt),
         .smp_evt(smp_evt), .acc_evt(acc_evt), .tx_strobe(tx_strobe), .core_cen(core_cen), .bus_hold(bus_hold),
-        .cko_en(cko_en), .cko(cko), .dbg_en(dbg_en), .dbg(dbg));
+        .cko_en(cko_en), .cko(cko), .dbg_en(dbg_en), .dbg(dbg),
+        .sleep_ok(sleep_ok), .wake_pin(wake_pin), .lf_flag(lf_flag), .stop_cond(stop_cond), .wk_host(wk_host), .wk_ow(wk_ow),
+        .lf_run(lf_run), .lf_clr(lf_clr), .lf_ps(lf_ps), .lf_cmp(lf_cmp));
 endmodule

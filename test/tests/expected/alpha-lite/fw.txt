@@ -1,5 +1,5 @@
 fw1 (UART through line cells, time base, pin change interrupt, flags):      EXIT 0 (core 0) cycles 1596
-fw6 (timer compare and capture, PWM, CRC from software and from line cells): PWM cycles 3001 high 751 1501 3001 EXIT 0 (core 0) cycles 12211 
+fw6 (timer compare and capture, PWM, CRC from software and from line cells): PWM cycles 3001 high 751 1501 3001 EXIT 0 (core 0) cycles 19585 
 fw7 (clocking: dividers, measurement against a reference pin, window, outputs): EXIT 0 (core 0) cycles 11983 
 fw8 (program protection: write enables, limit, lock):                         EXIT 0 (core 0) cycles 121 
 fw1 loaded through the host link:                                             HOST load ok HOST read in reset ok EXIT 0 (core 0) cycles 1596 
@@ -8,13 +8,13 @@ the same with the core clock enabled every third cycle:                         
 the same with the core clock enabled every second cycle (reset value):           HOST PASS EXIT 0 (core 0) cycles 45439 
 -- core at half the clock rate (+cdiv=2), peripherals at the full rate
 fw1: EXIT 0 (core 0) cycles 2252 
-fw6: PWM cycles 3003 high 753 1503 3003 EXIT 0 (core 0) cycles 17006 
+fw6: PWM cycles 3003 high 753 1503 3003 EXIT 0 (core 0) cycles 29978 
 directed: 1689 cycles, 0 errors
 random: seeds 0..99, 0 mismatching
 fwusb (USB HID device, enumeration by the host model), divider 1 and 3:  USB PASS USB PASS 
 fwusb, HID class requests (GET/SET_REPORT with OUT data stage, GET_CONFIGURATION, GET_IDLE, protocol) and endpoint 0 robustness, short enumeration: USB PASS 
 PASS: synchroniser order
-clocking block, two unrelated clocks: shortest high phase 8333 ps, shortest low phase 8333 ps, 451902 clock cycles PASS 
+clocking block, two unrelated clocks: shortest high phase 8333 ps, shortest low phase 8333 ps, 495064 clock cycles PASS 
 fw14 (10BASE-T frame check with the CRC unit), good frame, then a wrong bit: EXIT 0 (core 0) cycles 3784  EXIT 0 (core 0) cycles 2696 
 fw9 (switch to the oscillator, trim loop, clock output), strap low:  PINS clock output 1002 debug 0, period of the clock output 133.5 ns, value written 163 EXIT 0 (core 0) cycles 28903 
 fw9, strap high, host link at 1 MHz:                                 PINS clock output 1002 debug 0, period of the clock output 133.5 ns, value written 163 EXIT 0 (core 0) cycles 28542 

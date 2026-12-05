@@ -70,6 +70,7 @@ module rdual #(
     output [10:0]       dbg_pc0,
     output [9:0]        dbg_pc1,
     output              idle,           // no core can advance
+    output              sleep_ok,       // idle, and no wait is ending (event or interrupt present): the system clock may stop
 
     // host access (host link): memories and register bus while no core can advance
     input               rst_sys_n,      // reset of the host access logic; not the core reset
@@ -352,6 +353,7 @@ module rdual #(
     assign core_wait = wt;
     assign core_cen  = cen;
     assign idle      = ~(|(en & ~wt & ~brkf & ~halt_req));
+    assign sleep_ok  = idle & ~wake0 & ~wake1;
 
     rcore8d #(.PC_W(11), .CODE_ID(0), .DM_AW(12), .NIRQ(NIRQ), .HAS_H(HAS_H), .SP_RESET(16'h083F)) core0 (
         .clk(clk), .rst_n(rst_n), .cen(cen[0]), .start(start[0]),

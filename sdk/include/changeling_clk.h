@@ -101,5 +101,37 @@ static inline void clk_trim_usb_fs_sof(uint16_t target, uint16_t lock_err, uint8
     clk_set_ctl(CKC_REF_CELL | CKC_LOOP | CKC_OSCEN | CKC_SRC);
 }
 
+/* ---- Stop mode (low power) ----
+ * With LPC_STOP set and all cores waiting the system clock is gated off. What ends the stop:
+ *   - the low-frequency timer: (periods) periods of the ~98.6 kHz relaxation oscillator, prescaled by 2^ps, sets EV_TRIM and LPS_LF
+ *   - a change on a pin of PCMSK (EV_PC)
+ *   - the host link (CS_N low); the stop continues when the access is over
+ * wait_for() must name the events that are expected, otherwise the core waits for ever (and sleeps ever deeper). Writing
+ * LPC_STOP while a wake is pending does not stop the clock. LPC_STOP is cleared by the timer or pin wake; lp_clear() clears
+ * the timer flag, which otherwise ends every later stop at once. Timer and prescaler are set with the timer off.
+ */
+static uint8_t lp_ctl;                /* set by lp_init() or lp_timer() */
+
+/* Stop on pin changes and the host link only (no timer). Call it before lp_stop() if lp_timer() is not used. */
+static inline void lp_init(void) {
+    lp_ctl = LPC_WKHOST;
+}
+
+static inline void lp_timer(uint16_t periods, uint8_t ps) {
+    prot_write(REG_LPCTL, LPC_WKHOST);
+    LFCMP = (uint16_t)(periods - 1u);
+    lp_ctl = (uint8_t)(LPC_LFRUN | LPC_WKHOST | LPC_PS(ps));
+    prot_write(REG_LPCTL, lp_ctl);
+}
+
+static inline void lp_clear(void) {
+    LPSTAT = LPS_LF;
+}
+
+static inline void lp_stop(uint16_t events) {
+    prot_write(REG_LPCTL, (uint8_t)(lp_ctl | LPC_STOP));
+    wait_for(events);
+}
+
 #endif /* !__ASSEMBLER__ */
 #endif /* CHANGELING_CLK_H */

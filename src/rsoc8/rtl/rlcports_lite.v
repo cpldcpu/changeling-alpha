@@ -42,6 +42,8 @@ module rlcports (
     output           rx_bit,
     output           tx_strobe,      // transmitted data bits of cell 0 (for CRC)
     output           tx_bit,
+    output     [7:0] pc_mask,        // PCMSK
+    output     [7:0] pc_prev,        // last stage of the pin synchroniser (the pin change event compares it with the stage before)
     output     [7:0] pins_sync       // synchronised levels of the bidirectional pins
 );
     // ---------------------------------------------------------------- synchronisers (rule A1)
@@ -74,6 +76,8 @@ module rlcports (
         end
     end
     assign pc_evt = |((p2 ^ pprev) & r_pcmsk);
+    assign pc_mask = r_pcmsk;
+    assign pc_prev = pprev;
 
     // ---------------------------------------------------------------- line cells (Pair 0 full + Pair 1 lite)
     wire f_r0 = fast & (io_addr[5:1] == 5'b00100);      // 0x08..0x09

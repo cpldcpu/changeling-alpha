@@ -9,6 +9,14 @@
  *   USB_FS_DP_PIN    D+ uio pin index (default 0)
  *   USB_FS_DM_PIN    D- uio pin index (default 1)
  *   USB_RET_ON_NAK   1 = return USB_EVT_NAK from usb_fs_poll() on NAK (default 0)
+ *   USB_FS_EP1_OUT_PTR 1 = EP1 OUT packets ([PID, data, CRC16], up to 68 bytes) are stored at ep1_out_ptr
+ *                    instead of usb_data, usb_dlen counts them (default 0). Lets the application receive
+ *                    straight into a large buffer: point ep1_out_ptr at the byte before the next data byte
+ *                    and restore that byte (the PID overwrites it) after usb_fs_poll() returns.
+ *   USB_FS_IN_CRC    1 = IN packets are built while they are sent (default 0): epX_in_ptr points at the data
+ *                    itself (RAM or flash), epX_in_len = data bytes + 1 (0 = NAK, 1 = ZLP), epX_in_pid is
+ *                    the DATA0/DATA1 PID, and the driver appends the CRC16 from the CRC unit. Nothing has
+ *                    to be copied before an IN, so the device answers the next token in time.
  */
 
 #ifndef CHANGELING_USB_FS_H
@@ -26,6 +34,14 @@
 
 #ifndef USB_RET_ON_NAK
 #define USB_RET_ON_NAK  0
+#endif
+
+#ifndef USB_FS_EP1_OUT_PTR
+#define USB_FS_EP1_OUT_PTR 0
+#endif
+
+#ifndef USB_FS_IN_CRC
+#define USB_FS_IN_CRC   0
 #endif
 
 /* Sentinel written to ep0_in_len to return USB_PID_STALL on the next EP0 IN */
@@ -62,6 +78,13 @@ extern uint8_t ep1_out_ok;
 extern uint8_t ep1_out_pid;        /* Expected EP1 OUT DATA PID: USB_PID_DATA0 / DATA1 (toggle ^= 0x88) */
 extern uint8_t usb_dlen;
 extern uint8_t usb_data[68];
+#if USB_FS_EP1_OUT_PTR
+extern uint8_t *ep1_out_ptr;
+#endif
+#if USB_FS_IN_CRC
+extern uint8_t ep0_in_pid;
+extern uint8_t ep1_in_pid;
+#endif
 
 uint8_t usb_fs_poll(void);
 void usb_fs_copy_crc16(uint8_t *dst, const uint8_t *src, uint8_t len);

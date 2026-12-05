@@ -3,6 +3,7 @@
  *
  * eth_10baset.S -- Cycle-exact 10BASE-T byte loops + idle NLP generator for Changeling-alpha (60 MHz).
  * Uses only caller-saved registers (r20..r27, r30..r31) and assumes r17 == 0 (crt0 __zero_reg__).
+ * Line cell pair and CRC unit: ETH_PAIR, ETH_CRC_UNIT (eth_10baset.h).
  */
 
 #include <eth_10baset.h>
@@ -27,10 +28,10 @@ eth_frm:
 eth_tx_bytes:
         mov     r30, r24
         mov     r31, r25
-1:      sbis    LT0STAT, LCS_TXE_BIT
+1:      sbis    ETH_IO_LTSTAT, LCS_TXE_BIT
         rjmp    1b
         ld      r20, Z+
-        out     LT0DATA, r20
+        out     ETH_IO_LTDATA, r20
         subi    r22, 1
         sbci    r23, 0
         brne    1b
@@ -42,7 +43,7 @@ eth_crc_feed:
         mov     r30, r24
         mov     r31, r25
 1:      ld      r20, Z+
-        out     CRCIN, r20
+        out     ETH_IO_CRCIN, r20
         subi    r22, 1
         sbci    r23, 0
         brne    1b
@@ -73,16 +74,25 @@ eth_csum_add:
         adc     r25, r17
         ret
 
-/* uint16_t eth_rx_frame(void) -- polls LR0STAT, stores up to ETH_BUF_SZ bytes at eth_frm+8,
- * emits a ~100 ns NLP on LC_T0 when EV_OCA fires while completely idle (0 bytes received). */
+/* uint16_t eth_rx_frame(void) -- eth_rx_into(eth_frm + 8, ETH_BUF_SZ).
+ * uint16_t eth_rx_into(uint8_t *buf, uint16_t max) -- polls the RX cell and returns the number of bytes of
+ * the next frame (FCS included), of which the first max are stored at buf. Emits a ~100 ns NLP on the TX
+ * cell when EV_OCA fires while completely idle (0 bytes received). With ETH_RX_ABORT_SW >= 0 it returns 0
+ * while idle and software event SWn is set. */
         .global eth_rx_frame
 eth_rx_frame:
-        ldi     r26, lo8(eth_frm + 8)
-        ldi     r27, hi8(eth_frm + 8)
+        ldi     r24, lo8(eth_frm + 8)
+        ldi     r25, hi8(eth_frm + 8)
+        ldi     r22, lo8(ETH_BUF_SZ)
+        ldi     r23, hi8(ETH_BUF_SZ)
+        .global eth_rx_into
+eth_rx_into:
+        mov     r26, r24
+        mov     r27, r25
         ldi     r24, 0
         ldi     r25, 0
 .Lrx_poll:
-        in      r20, LR0STAT
+        in      r20, ETH_IO_LRSTAT
         sbrc    r20, LCS_RXF_BIT
         rjmp    .Lrx_byte
         sbrs    r20, 4                  /* LCS_IDLE */
@@ -91,34 +101,35 @@ eth_rx_frame:
         or      r21, r25
         brne    .Lrx_done
         ldi     r20, LCS_IDLE
-        out     LR0STAT, r20
+        out     ETH_IO_LRSTAT, r20
 .Lrx_check_nlp:
-#if ETH_NLP_OCR > 0
         mov     r21, r24
         or      r21, r25
         brne    .Lrx_poll               /* Never inject NLP while receiving a frame */
+#if ETH_RX_ABORT_SW >= 0
+        sbic    IFRH, 4 + ETH_RX_ABORT_SW
+        ret                             /* idle and SWn set: return 0 */
+#endif
+#if ETH_NLP_OCR > 0
         sbis    IFRL, 2                 /* EV_OCA */
         rjmp    .Lrx_poll
         sbi     IFRL, 2                 /* W1C EV_OCA */
-        ldi     r26, lo8(REG_LC_T0 + LC_RUN)
-        ldi     r27, hi8(REG_LC_T0 + LC_RUN)
+        ldi     r30, lo8(ETH_REG_LC_T + LC_RUN)
+        ldi     r31, hi8(ETH_REG_LC_T + LC_RUN)
         ldi     r20, (LCR_IDLE | LCR_EOPJ)
         ldi     r21, LCR_EOPJ
-        st      X, r20
+        st      Z, r20
         .rept   ETH_NLP_NOPS
         nop
         .endr
-        st      X, r21                  /* Clear LCR_IDLE, keep LCR_EOPJ (~6 sys cyc = 100 ns) */
-        ldi     r26, lo8(eth_frm + 8)
-        ldi     r27, hi8(eth_frm + 8)
+        st      Z, r21                  /* Clear LCR_IDLE, keep LCR_EOPJ (~6 sys cyc = 100 ns) */
 #endif
         rjmp    .Lrx_poll
 .Lrx_done:
         ret
 .Lrx_byte:
-        in      r21, LR0DATA
-        cpi     r24, lo8(ETH_BUF_SZ)
-        ldi     r23, hi8(ETH_BUF_SZ)
+        in      r21, ETH_IO_LRDATA
+        cp      r24, r22
         cpc     r25, r23
         brsh    .Lrx_skip_store
         st      X+, r21
@@ -127,48 +138,58 @@ eth_rx_frame:
         sbci    r25, -1
         rjmp    .Lrx_poll
 
-/* void eth_tx_frame(uint16_t m, uint16_t t_idle) -- append FCS, wait IFG, TX, hold idle, reset NLP */
+/* void eth_tx_frame(uint16_t m, uint16_t t_idle) -- eth_tx_from(eth_frm, m, t_idle).
+ * void eth_tx_from(uint8_t *frm, uint16_t m, uint16_t t_idle) -- frm[0..7] = preamble + SFD, frame body
+ * (m bytes) at frm + 8: append FCS, wait IFG after t_idle, TX, wait until sent, reset NLP timer. */
         .global eth_tx_frame
 eth_tx_frame:
+        mov     r20, r22
+        mov     r21, r23
+        mov     r22, r24
+        mov     r23, r25
+        ldi     r24, lo8(eth_frm)
+        ldi     r25, hi8(eth_frm)
+        .global eth_tx_from
+eth_tx_from:
         push    r18
         push    r19
         push    r28
         push    r29
-        mov     r18, r24
-        mov     r19, r25
-        mov     r28, r22
-        mov     r29, r23
+        mov     r18, r22
+        mov     r19, r23
+        mov     r28, r20
+        mov     r29, r21
+        subi    r24, lo8(-8)            /* r24:r25 = frame body (kept by eth_crc_feed) */
+        sbci    r25, hi8(-8)
 
-        ldi     r30, lo8(REG_CRCCTL)
-        ldi     r31, hi8(REG_CRCCTL)
+        ldi     r30, lo8(ETH_REG_CRCCTL)
+        ldi     r31, hi8(ETH_REG_CRCCTL)
         ldi     r20, (CRC_EN | CRC_RIGHT | CRC_SRC_SW)
         st      Z, r20
-        ldi     r30, lo8(REG_CRCVAL0)
-        ldi     r31, hi8(REG_CRCVAL0)
+        ldi     r30, lo8(ETH_REG_CRCVAL0)
+        ldi     r31, hi8(ETH_REG_CRCVAL0)
         ldi     r20, 0xFF
         st      Z+, r20
         st      Z+, r20
         st      Z+, r20
         st      Z, r20
 
-        ldi     r24, lo8(eth_frm + 8)
-        ldi     r25, hi8(eth_frm + 8)
         mov     r22, r18
         mov     r23, r19
         rcall   eth_crc_feed
 
-        ldi     r30, lo8(REG_CRCCTL)
-        ldi     r31, hi8(REG_CRCCTL)
+        ldi     r30, lo8(ETH_REG_CRCCTL)
+        ldi     r31, hi8(ETH_REG_CRCCTL)
 1:      ld      r20, Z
         andi    r20, CRC_BUSY
         brne    1b
 
-        ldi     r26, lo8(eth_frm + 8)
-        ldi     r27, hi8(eth_frm + 8)
+        mov     r26, r24
+        mov     r27, r25
         add     r26, r18
         adc     r27, r19
-        ldi     r30, lo8(REG_CRCVAL0)
-        ldi     r31, hi8(REG_CRCVAL0)
+        ldi     r30, lo8(ETH_REG_CRCVAL0)
+        ldi     r31, hi8(ETH_REG_CRCVAL0)
         ldi     r21, 4
 2:      ld      r20, Z+
         com     r20
@@ -185,15 +206,15 @@ eth_tx_frame:
         cpc     r21, r22
         brlo    3b
 
-        ldi     r24, lo8(eth_frm)
-        ldi     r25, hi8(eth_frm)
+        subi    r24, 8
+        sbci    r25, 0
         mov     r22, r18
         mov     r23, r19
         subi    r22, lo8(-12)
         sbci    r23, hi8(-12)
         rcall   eth_tx_bytes
 
-4:      sbic    LT0STAT, LCS_BUSY_BIT
+4:      sbic    ETH_IO_LTSTAT, LCS_BUSY_BIT
         rjmp    4b
 
 #if ETH_NLP_OCR > 0

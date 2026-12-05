@@ -3,7 +3,8 @@
 /* Firmware test 14, one core: frame check of a 10BASE-T frame with the CRC unit.
    The testbench sends a frame with its check sequence and the idle pulse behind it on pin 1
    (+eth=60000 +ethfcs). The CRC unit takes the bits of receive cell 0 behind the start-of-frame
-   delimiter and compares with the residual. Built with -DBAD it expects a frame with an error. */
+   delimiter; in the Ethernet CRC-32 mode (length 16..31) it compares with the residual 0xDEBB20E3 by itself.
+   Built with -DBAD it expects a frame with an error. */
 #include "rpe.h"
 #define EXIT(c) do { _IO8(0x1F) = (c); for (;;) ; } while (0)
 #define NPAY 24
@@ -11,8 +12,7 @@ static uint8_t rxb[NPAY + 6];
 int main(void)
 {
     uint8_t i, nr = 0, st, cs;
-    crc_setup(CRC_RIGHT | CRC_SRC_R0, 31, 0xEDB88320, 0xFFFFFFFF);
-    CRCREF0 = 0xE3; CRCREF1 = 0x20; CRCREF2 = 0xBB; CRCREF3 = 0xDE;
+    crc_setup(CRC_RIGHT | CRC_SRC_R0, 31, 0, 0xFFFFFFFF);  /* polynomial not used in the Ethernet mode */
     LC_REG(LC_R0, LC_PIN) = LCP_INSEL(1);
     LC_REG(LC_R0, LC_TIM) = LCT_EDGE_BOTH | LCT_ACC_WAIT | LCT_STOP_SAMPLE;
     LC_REG(LC_R0, LC_A_REG) = 9;

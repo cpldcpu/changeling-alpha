@@ -27,7 +27,16 @@ module tb_clk;
         .io_wdata(io_wdata), .io_rdata(io_rdata), .io_unlock(io_unlock), .io_prot(io_prot), .cke(cke), .ptick(ptick),
         .ref_host(ref_host), .ref_pin(ref_pin), .ref_evt(ref_evt), .trim_evt(trim_evt),
         .smp_evt(2'b00), .acc_evt(2'b00), .tx_strobe(2'b00), .core_cen(2'b00), .bus_hold(1'b0),
-        .cko_en(cko_en), .cko(cko), .dbg_en(dbg_en), .dbg(dbg));
+        .cko_en(cko_en), .cko(cko), .dbg_en(dbg_en), .dbg(dbg),
+        .sleep_ok(sleep_ok), .pins(pins), .pc_prev(pc_prev), .pc_mask(pc_mask), .cs_n(cs_n));
+    // stop mode: inputs of the block; the pin synchroniser of rlcports (three stages on the system clock) is modelled here
+    reg sleep_ok = 0, cs_n = 1; reg [7:0] pins = 0, pc_mask = 0, ps1 = 0, ps2 = 0, pc_prev = 0;
+    always @(posedge clk or negedge rst_n) if (!rst_n) begin ps1 <= 0; ps2 <= 0; pc_prev <= 0; end else begin ps1 <= pins; ps2 <= ps1; pc_prev <= ps2; end
+    integer n_gap = 0; real last_gap = 0, t_last2 = 0;
+    always @(posedge clk) begin
+        if (t_last2 > 0 && $realtime - t_last2 > 1000000.0) begin n_gap = n_gap + 1; last_gap = $realtime - t_last2; end
+        t_last2 = $realtime;
+    end
 
     // ---------------------------------------------------------------- monitors
     integer errors = 0, n_clk = 0, n_cke = 0, n_pt = 0, n_tev = 0, n_cko = 0, n_short = 0;
@@ -222,6 +231,53 @@ module tb_clk;
         if (relax_en !== 0) fail("RELAXEN cleared, relaxation oscillator still enabled");
         wr(9'h120, 8'h00, 1); cycles(3000);
         expect_rd(9'h00F, 8'h01, 8'h00, "back on the external clock");
+        // ---- 16. stop mode (K13-K16): the system clock is gated off while the cores wait; timer, pin and host link wake it
+        expect_rd(9'h12B, 8'hFF, 8'h10, "LPCTL after reset: WKHOST");
+        wr(9'h12B, 8'h00, 0); expect_rd(9'h12B, 8'hFF, 8'h10, "LPCTL needs the unlock");
+        sleep_ok = 0; n_gap = 0;
+        wr(9'h12B, 8'h90, 1); cycles(300); if (n_gap != 0) fail("STOP without sleep_ok stops the clock");
+        wr(9'h12B, 8'h10, 1);
+        // 16a. timer: wake after 4 periods of the relaxation oscillator, STOP is one-shot
+        wr(9'h12C, 8'd3, 0); wr(9'h12D, 8'd0, 0); expect_rd(9'h12C, 8'hFF, 8'd3, "LFCMP reads back");
+        wr(9'h12B, 8'h50, 1); cycles(3); if (relax_en !== 1) fail("LFRUN does not enable the relaxation oscillator");
+        cycles(30000); rd(9'h12E); if (rdv[0] !== 1'b1) fail("timer did not set the wake flag");
+        wr(9'h12E, 8'h01, 0); expect_rd(9'h12E, 8'hFF, 8'h00, "wake flag cleared by a write of 1");
+        wr(9'h12B, 8'h10, 1); cycles(3000);             // timer off: the counter starts again
+        t0 = n_tev; sleep_ok = 1; n_gap = 0; wr(9'h12B, 8'hD0, 1);
+        #1000000; n0 = n_clk; #30000000; if (n_clk != n0) fail("clock still running during stop");
+        #120000000; if (n_gap != 1) fail("timer wake: no restart of the clock");
+        if (last_gap < 45000000.0 || last_gap > 80000000.0) begin fail("sleep time with the timer"); $display("  gap %0f ps", last_gap); end
+        expect_rd(9'h12B, 8'hFF, 8'h50, "STOP cleared by the timer wake"); expect_rd(9'h12E, 8'h01, 8'h01, "wake flag after the timer wake");
+        if (n_tev - t0 != 1) fail("one event for the timer wake");
+        // flag still set: STOP is cleared at once and the clock does not stop
+        n_gap = 0; wr(9'h12B, 8'hD0, 1); cycles(400); if (n_gap != 0) fail("stop with the wake flag set");
+        expect_rd(9'h12B, 8'h80, 8'h00, "STOP cleared with the wake flag set");
+        wr(9'h12E, 8'h01, 0); wr(9'h12B, 8'h10, 1); cycles(3000);
+        // 16b. pin change on a pin of PCMSK; other pins do not wake
+        pc_mask = 8'h10; n_gap = 0; wr(9'h12B, 8'h90, 1); #1000000;
+        pins = 8'h01; #20000000; if (n_gap != 0) fail("pin outside PCMSK wakes the chip");
+        n0 = n_clk; #20000000; if (n_clk != n0) fail("clock running during stop (pin test)");
+        pins = 8'h11; #200000; if (n_gap != 1) fail("pin change did not wake the chip");
+        if (last_gap < 30000000.0) fail("wake gap of the pin test");
+        cycles(10); expect_rd(9'h12B, 8'h80, 8'h00, "STOP cleared by the pin wake");
+        if (pc_prev !== pins) fail("pin synchroniser did not catch up");
+        wr(9'h12B, 8'h90, 1); #5000000; n0 = n_clk; #5000000; if (n_clk != n0) fail("stop after the pin wake");
+        pins = 8'h01; #200000; if (n_gap != 2) fail("falling edge on the pin did not wake the chip");
+        cycles(10); pc_mask = 8'h00;
+        // 16c. host link: CS_N low keeps the clock running while it is low and for 4 cycles after; STOP stays set
+        n_gap = 0; wr(9'h12B, 8'h90, 1); #5000000; n0 = n_clk; #5000000; if (n_clk != n0) fail("clock running during stop (host test)");
+        cs_n = 0; #200000; n0 = n_clk; #1000000; if (n_clk - n0 < 50) fail("clock does not run with CS_N low");
+        if (n_gap != 1) fail("host wake");
+        cs_n = 1; #1000000; n0 = n_clk; #5000000; if (n_clk != n0) fail("clock does not stop again after the host access");
+        cs_n = 0; #500000; cs_n = 1; #3000000; cs_n = 0; #500000; cs_n = 1; #3000000;
+        if (n_gap != 3) begin fail("second and third host access"); $display("  gaps %0d", n_gap); end
+        cs_n = 0; #500000; expect_rd(9'h12B, 8'h80, 8'h80, "host wake leaves STOP set");
+        // WKHOST = 0: CS_N low does not wake; the pin wakes
+        wr(9'h12B, 8'h00, 1); wr(9'h12B, 8'h80, 1); #1000000; n0 = n_clk; #5000000;
+        if (n_clk != n0) fail("host wake with WKHOST clear");
+        pc_mask = 8'h10; pins = 8'h11; #200000; cycles(10); cs_n = 1; pc_mask = 8'h00;
+        expect_rd(9'h12B, 8'hFF, 8'h00, "STOP cleared, WKHOST clear");
+        wr(9'h12B, 8'h10, 1); sleep_ok = 0; cycles(100);
         // ---- shortest phases of the system clock over the whole run
         $display("shortest high phase %0.0f ps, shortest low phase %0.0f ps, %0d clock cycles", min_hi, min_lo, n_clk);
         if (min_hi < 8300 || min_lo < 8300) fail("short pulse on the system clock");

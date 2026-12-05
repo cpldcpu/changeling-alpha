@@ -341,3 +341,41 @@ once, random accesses to both blocks); `fw/fw15.c` (4 KB data memory, both CRC u
 Toolchain: all firmware, including the C test of the two-core block, is built freestanding with `sdk/crt/crt0.S`
 and the new SDK library `sdk/lib` (`libchangeling.a`: `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, `strcmp`,
 `strncmp`, `strcpy`); `avr-libc` is no longer needed.
+
+## Example: USB to 10BASE-T bridge (December 2026)
+
+- `examples/12_usb_eth_bridge` (`alpha` only): USB 2.0 Full-Speed CDC-ECM network adapter (driver `cdc_ether` on
+  Linux, MTU 1500) bridged to a PHY-less 10BASE-T port. Core 0: USB on Pair 0 and CRC unit 0. Core 1: 10BASE-T on
+  Pair 1 and CRC unit 1, link pulses from Timer 0. One 1514-byte frame buffer per direction in the 4 KB data memory.
+- `sdk/drivers/eth_10baset`: `ETH_PAIR`, `ETH_CRC_UNIT` (Pair 1, CRC unit 1), `eth_rx_into()`/`eth_tx_from()` on
+  application buffers, `ETH_RX_ABORT_SW` (a software event ends an idle receive). The default build is the same
+  as before except that `eth_init()` no longer writes the polynomial and residual of the old 32-bit CRC unit.
+- `sdk/drivers/usb_fs`: `USB_FS_EP1_OUT_PTR` (EP1 OUT packets straight into an application buffer) and
+  `USB_FS_IN_CRC` (IN data sent straight from RAM or flash, CRC16 appended while sending). Both off by default.
+  Fix: the NAK to an OUT data packet started 0.6 bit times after the SE0 of the host's EOP, during the host's J bit
+  (60 MHz core); it now waits like the ACK path.
+- Pin-level testbench `sim/tb_usb_eth_bridge.v`: enumeration, frames in both directions (padding, ZLP, pad byte,
+  1514 bytes, address/multicast filter, bad FCS), both directions at once. Examples 03, 04, 05, 08 and 09 pass
+  with the changed drivers.
+
+## Stop mode and five examples (December 2026)
+
+- **Stop mode (`rclock.v`, both variants).** The system clock is gated off behind the source switch (library clock gate,
+  `rlc_cg`) while `LPCTL.STOP` is set and all cores wait. New outputs `sleep_ok` of `rdual`/`rsingle` (idle and no wait
+  ending: `idle` alone lags an event by one cycle) and `pc_mask`, `pc_prev` of `rlcports`/`rlcports_lite`.
+  Always-on logic on the source clock in front of the gate: pin wake (a difference between the pins and the last stage of
+  the pin synchroniser on a pin of `PCMSK`), host link wake (`CS_N` low plus 4 cycles; `WKOW` for the one-wire pin), the toggle
+  of the low-frequency timer. New module `rclk_lf`: counter on the relaxation oscillator (prescaler `2^LFPS`, 16-bit
+  `LFCMP`), up to 85 s; its counters are in reset while `LFRUN` is 0 (the oscillator may be off).
+  New registers `LPCTL` (`0x3F2B`, protected), `LFCMPL/H` (`0x3F2C/2D`), `LPSTAT` (`0x3F2E`). `STOP` clears itself at a
+  pin or timer wake. The timer wake also sets the event flag `TRIM`. The relaxation oscillator is still not a source of the
+  system clock. Rules K13-K16 in the specification, section Stop mode in the datasheets.
+  Tests: `tb_clk.v` section 16 (clock gated while stopped, wake by timer/pin/host link, one-shot, no short pulse at the gate),
+  `clkctl.py` model extended, examples 15 and 16 (pin-level, both variants). `timing.sdc`: `clk_slow` is a clock now (the
+  false path through it is gone). FPGA patch updated. Not re-hardened.
+- **`sdk/drivers/i2c_cell.h`:** I2C master with the bytes shifted by a line cell of pair 1 (`rlc_lite` on alpha-lite, `LC_T1`/`LC_R1`
+  on alpha), START/STOP in firmware. `lp_init/lp_timer/lp_clear/lp_stop` in `changeling_clk.h`.
+- **Examples:** `13_i2c_slave` (I2C target on pair 0, 100/400 kHz), `14_i2c_master` (bus scan, EEPROM with acknowledge polling),
+  `15_i2c_temp_alert` (TMP102-type sensor, ALERT wakes the stopped chip), `16_low_power` (timer and button wake, 60 clock
+  cycles per wake), `17_ws2812_led` (WS2812 LED emulation: colour to PWM, forwarding with re-timed pulses). All pass in
+  RTL simulation on both variants.

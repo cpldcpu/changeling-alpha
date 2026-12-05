@@ -51,6 +51,10 @@ Address & Name & Access & Reset & Function \\
 \texttt{0x3F28} & \texttt{TRTGTH} & R/W & \texttt{0x00} & Target count, high byte \\
 \texttt{0x3F29} & \texttt{TRWIN} & R/W & \texttt{0x00} & Window for a valid measurement, in units of 64 counts \\
 \texttt{0x3F2A} & \texttt{CLKOUT} & R/W & \texttt{0x00} & Clock output enable and divider \\
+\texttt{0x3F2B} & \texttt{LPCTL} & R/W, protected & \texttt{0x10} & Stop mode: stop request, low-frequency timer, wake sources \\
+\texttt{0x3F2C} & \texttt{LFCMPL} & R/W & \texttt{0x00} & Low-frequency timer compare value, low byte \\
+\texttt{0x3F2D} & \texttt{LFCMPH} & R/W & \texttt{0x00} & Low-frequency timer compare value, high byte \\
+\texttt{0x3F2E} & \texttt{LPSTAT} & R/W1C & \texttt{0x00} & Wake flag of the low-frequency timer \\
 \midrule
 \texttt{0x3F30} & \texttt{TCR} & R/W & \texttt{0x00} & Run, restart at compare A, prescaler \\
 \texttt{0x3F31} & \texttt{TCAP} & R/W & \texttt{0x00} & Capture source and edge \\

@@ -109,12 +109,11 @@ static void handle(uint16_t n, uint16_t t_idle)
     }
 }
 
-/* Settings of the CRC unit (CRC-32, right shift, residual reference), transmit cell 0 (pin 0, Manchester, B = 3,
+/* Settings of the CRC unit (Ethernet CRC-32: length 31, fixed polynomial and residual), transmit cell 0 (pin 0, Manchester, B = 3,
    TWOPH) and receive cell 0 (pin 1, both clock edges, A = 9, B = 24, delimiter 0xD5). Pairs of offset and value
    in the configuration page; the cell control registers come last. */
 static const uint8_t cfg[] = {
-    0x40, 0x00, 0x41, 31, 0x42, 0x20, 0x43, 0x83, 0x44, 0xB8, 0x45, 0xED,
-    0x4A, 0xE3, 0x4B, 0x20, 0x4C, 0xBB, 0x4D, 0xDE,
+    0x40, 0x00, 0x41, 31,
     LC_T0 + LC_PIN, LCP_OEM_ON, LC_T0 + LC_OUT, LCO_OUTSEL(0) | LCO_OUTEN | (TDM ? LCO_NSEL(2) | LCO_NEN : 0), LC_T0 + LC_TIM, LCT_TWOPH,
     LC_T0 + LC_B_REG, 3, LC_T0 + LC_ENC, LUT_ENC_MANCH, LC_T0 + LC_SH, 0xE0 | 0x10, LC_T0 + LC_CTRL, LCC_EN | LCC_TXEN,
     LC_R0 + LC_PIN, LCP_INSEL(1), LC_R0 + LC_TIM, LCT_EDGE_BOTH | LCT_ACC_WAIT | LCT_STOP_SAMPLE,

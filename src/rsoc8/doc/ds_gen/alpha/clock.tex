@@ -123,3 +123,38 @@ Bits & Field & Description \\
 \bottomrule
 \end{tabularx}\par}
 \end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LPCTL}{0x3F2B}{R/W, protected}{\texttt{0x10}}
+\vspace{2pt}
+{\centering\footnotesize\setlength{\tabcolsep}{2pt}%
+\begin{tabular}{@{}|>{\centering\arraybackslash}p{12mm}|*{8}{>{\centering\arraybackslash}p{16.9mm}|}@{}}
+\hline
+\rowcolor{fillD}\textbf{Bit} & \textbf{7} & \textbf{6} & \textbf{5} & \textbf{4} & \textbf{3} & \textbf{2} & \textbf{1} & \textbf{0} \\ \hline
+\textbf{Field} & \texttt{STOP} & \texttt{LFRUN} & \texttt{WKOW} & \texttt{WKHOST} & \textcolor{black!45}{--} & \multicolumn{3}{c|}{\texttt{LFPS}} \\ \hline
+\end{tabular}\par}
+\vspace{2pt}
+{\small\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+Bits & Field & Description \\
+\midrule
+\texttt{7} & \reg{STOP} & Stop request. While it is set and every core waits (no event or interrupt that ends a wait is present), the system clock is gated off. Cleared by hardware at the first wake by a pin change or the timer. Writing 1 while a wake is pending does not stop the clock \\
+\texttt{6} & \reg{LFRUN} & Low-frequency timer runs (enables the relaxation oscillator). A 0 resets the timer \\
+\texttt{5} & \reg{WKOW} & A low level on \texttt{uio[7]} (one-wire host link) keeps the clock running \\
+\texttt{4} & \reg{WKHOST} & \texttt{CS\_N} low keeps the clock running, and for 4 clock cycles after it goes high (reset 1) \\
+\texttt{2:0} & \reg{LFPS} & Timer prescaler: $2^{\mathtt{LFPS}}$ periods of the relaxation oscillator per tick (1 to 128). \reg{LFPS} and \reg{LFCMP} must not change while \reg{LFRUN} = 1 \\
+\bottomrule
+\end{tabularx}\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LFCMPL, LFCMPH}{0x3F2C, 0x3F2D}{R/W}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent 16-bit compare value of the low-frequency timer: it wakes the chip after $(\mathtt{LFCMP}+1)\cdot 2^{\mathtt{LFPS}}$ periods of the relaxation oscillator (10.1\,\textmu s typical, up to 85\,s), and again after the same time\par}
+\end{minipage}\par
+
+\par\vspace{5pt}\noindent\begin{minipage}{\linewidth}
+\reghead{LPSTAT}{0x3F2E}{R/W1C}{\texttt{0x00}}
+\vspace{2pt}
+{\small\noindent Bit 0 \reg{LF}: the low-frequency timer has woken the chip (also sets the event flag \reg{TRIM}). While it is set the clock does not stop; write 1 to clear\par}
+\end{minipage}\par

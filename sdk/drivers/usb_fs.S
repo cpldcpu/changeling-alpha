@@ -20,6 +20,15 @@ ep1_out_ok:   .space 1
 ep1_out_pid:  .space 1
 usb_dlen:     .space 1
 usb_data:     .space 68
+#if USB_FS_EP1_OUT_PTR
+    .global ep1_out_ptr
+ep1_out_ptr:  .space 2
+#endif
+#if USB_FS_IN_CRC
+    .global ep0_in_pid, ep1_in_pid
+ep0_in_pid:   .space 1
+ep1_in_pid:   .space 1
+#endif
 
     .text
     .global usb_fs_poll
@@ -198,7 +207,15 @@ usb_fs_poll:
     breq    .Lrx_dat_nak
     ldi     r26, lo8(usb_data)
     ldi     r27, hi8(usb_data)
+#if USB_FS_EP1_OUT_PTR
+    cpi     r21, USB_EVT_EP1_OUT    ; EP1 OUT: store [PID, data, CRC16] at ep1_out_ptr instead
+    brne    1f
+    lds     r26, ep1_out_ptr
+    lds     r27, ep1_out_ptr + 1
+1:  ldi     r24, 68                 ; bytes that may still be stored
+#else
     ldi     r24, lo8(usb_data + 68)
+#endif
 .Lrx_dat_loop:
     in      r23, LR0STAT
     sbrc    r23, LCS_RXF_BIT
@@ -208,7 +225,16 @@ usb_fs_poll:
     in      r16, CRCST
     sbrs    r16, 7
     rjmp    .Ldrop_eop_done
+#if USB_FS_EP1_OUT_PTR
+    ldi     r16, 68
+    sub     r16, r24
+    sts     usb_dlen, r16
+    sub     r26, r16                ; X = first byte stored (PID)
+    sbc     r27, r17
+    ld      r16, X
+#else
     lds     r16, usb_data           ; Verify expected DATA0/DATA1 PID (LCH_CSKIP skipped PID in CRC)
+#endif
     cp      r16, r22
     breq    .Ldat_send_hs
     rjmp    .Ldrop_eop_done
@@ -220,8 +246,10 @@ usb_fs_poll:
     rjmp    1b
     out     LT0DATA, r19            ; Send ACK or NAK
 
+#if !USB_FS_EP1_OUT_PTR
     subi    r26, lo8(usb_data)
     sts     usb_dlen, r26
+#endif
     rcall   .Ltx_rearm_fast
 
     cpi     r19, USB_PID_NAK
@@ -237,8 +265,14 @@ usb_fs_poll:
 
 .Lrx_dat_byte:
     in      r16, LR0DATA
+#if USB_FS_EP1_OUT_PTR
+    cpi     r24, 0
+    breq    .Lrx_dat_loop
+    dec     r24
+#else
     cp      r26, r24
     brcc    .Lrx_dat_loop
+#endif
     st      X+, r16
     rjmp    .Lrx_dat_loop
 
@@ -248,6 +282,9 @@ usb_fs_poll:
     in      r22, LR0DATA
     sbrs    r23, LCS_EOP_BIT
     rjmp    .Lrx_dat_nak
+    ldi     r16, 3                  ; wait like the ACK path (CRC + PID checks): at least 2 bit times after
+1:  dec     r16                     ; the SE0 of the host's EOP, which the host follows with 1 bit of J
+    brne    1b
     rjmp    .Ldat_send_hs
 
 ; ---------------- IN token pipelined path ----------------
@@ -273,11 +310,17 @@ usb_fs_poll:
     lds     r22, ep0_in_len
     lds     r30, ep0_in_ptr
     lds     r31, ep0_in_ptr + 1
+#if USB_FS_IN_CRC
+    lds     r21, ep0_in_pid
+#endif
     rjmp    .Lin_wait_b2
 .Lin_prep_ep1:
     lds     r22, ep1_in_len
     lds     r30, ep1_in_ptr
     lds     r31, ep1_in_ptr + 1
+#if USB_FS_IN_CRC
+    lds     r21, ep1_in_pid
+#endif
 
 .Lin_wait_b2:
     in      r23, LR0STAT
@@ -328,6 +371,50 @@ usb_fs_poll:
 #endif
 
 .Lin_stream_data:
+#if USB_FS_IN_CRC
+    ; Send PID r21, then r22 - 1 data bytes from Z through the CRC unit, then the CRC16 it computed
+1:  sbis    LT0STAT, LCS_TXE_BIT
+    rjmp    1b
+    out     LT0DATA, r21
+    ldi     r26, lo8(REG_CRCCTL)    ; data CRC16 from software while SYNC + PID shift out
+    ldi     r27, hi8(REG_CRCCTL)
+    ldi     r16, CRC_EN | CRC_RIGHT | CRC_SRC_SW
+    st      X+, r16
+    ldi     r16, 15
+    st      X+, r16
+    ldi     r16, 0x01
+    st      X+, r16
+    ldi     r16, 0xA0
+    st      X, r16
+    ldi     r26, lo8(REG_CRCVAL0)
+    ldi     r16, 0xFF
+    st      X+, r16
+    st      X, r16
+    dec     r22
+    breq    3f
+2:  sbis    LT0STAT, LCS_TXE_BIT
+    rjmp    2b
+    ld      r19, Z+
+    out     LT0DATA, r19
+    out     CRCIN, r19
+    dec     r22
+    brne    2b
+3:  ldi     r26, lo8(REG_CRCCTL)
+4:  ld      r16, X
+    sbrc    r16, 1                  ; CRC_BUSY
+    rjmp    4b
+    ldi     r26, lo8(REG_CRCVAL0)
+    ld      r19, X+
+    com     r19
+5:  sbis    LT0STAT, LCS_TXE_BIT
+    rjmp    5b
+    out     LT0DATA, r19
+    ld      r19, X
+    com     r19
+6:  sbis    LT0STAT, LCS_TXE_BIT
+    rjmp    6b
+    out     LT0DATA, r19
+#else
     ; Stream r22 bytes (PID + up to 64 B data + 2 B CRC16) at 8 core cyc/byte (wire = 20 cyc/byte)
 1:  sbis    LT0STAT, LCS_TXE_BIT
     rjmp    1b
@@ -335,6 +422,7 @@ usb_fs_poll:
     out     LT0DATA, r19
     dec     r22
     brne    1b
+#endif
 
     rcall   .Ltx_rearm_fast
 

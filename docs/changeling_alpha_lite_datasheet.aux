@@ -1,0 +1,177 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Features}{2}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Description}{3}{section.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Block diagram.}}{3}{figure.caption.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Variants}{4}{section.3}\protected@file@percent }
+\newlabel{sec:variants}{{3}{4}{Variants}{section.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Differences between the variants.}}{4}{table.caption.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Pins}{5}{section.4}\protected@file@percent }
+\newlabel{sec:pins}{{4}{5}{Pins}{section.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Pins of the competition chip (names of the Tiny Tapeout template in the first column). Positions on the package or board: \textcolor {black!50}{\textit  {TBD}}.}}{5}{table.caption.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Electrical characteristics}{6}{section.5}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Electrical characteristics. The core supply of 1.2\,V is the nominal value of the technology. The limit of the host clock follows from the design: the host link pins are sampled with the system clock. The corners of the oscillator values are typical (1.20\,V, 25\,$^\circ $C), slow (1.08\,V, 125\,$^\circ $C) and fast (1.32\,V, $-40\,^\circ $C); minimum and maximum are the lowest and highest of the three. They are not measured.}}{6}{table.caption.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Electrical characteristics. The core supply of 1.2\,V is the nominal value of the technology; STA and oscillator PEX corners span typical (1.20\,V, 25\,$^\circ $C), slow (1.08\,V, 125\,$^\circ $C) and fast (1.32\,V, $-40\,^\circ $C). Forty-seed post-layout Monte Carlo mismatch simulation yields $43.68\pm 3.73$\,MHz at \texttt  {OSCTRIM} = 128 ($58.92\pm 4.71$\,MHz at 201) and $97.60\pm 5.62$\,kHz on the relaxation oscillator. Minimum and maximum are the lowest and highest of the three corners and are not measured on silicon. The host clock limit follows from sampling with the system clock.}}{6}{table.caption.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}Memory}{7}{section.6}\protected@file@percent }
+\newlabel{sec:mem}{{6}{7}{Memory}{section.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Memory map}{7}{subsection.6.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Data address space. Other addresses are reserved; a store to \texttt  {0x1000} to \texttt  {0x3EFF} also reaches the SRAM, because the data memory decodes only address bits 11 to 0.}}{7}{table.caption.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Code and data memory}{7}{subsection.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}Program protection}{7}{subsection.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Clocking and reset}{8}{section.7}\protected@file@percent }
+\newlabel{sec:clk}{{7}{8}{Clocking and reset}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Reset}{8}{subsection.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Clock sources and switching}{8}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}Dividers}{8}{subsection.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.4}Trimming the oscillator}{8}{subsection.7.4}\protected@file@percent }
+\newlabel{sec:trim}{{7.4}{8}{Trimming the oscillator}{subsection.7.4}{}}
+\@writefile{lol}{\contentsline {lstlisting}{../src/rsoc8/doc/examples/ex\textunderscore clock.c}{8}{lstlisting.-1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.5}Stop mode}{9}{subsection.7.5}\protected@file@percent }
+\newlabel{sec:stop}{{7.5}{9}{Stop mode}{subsection.7.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8}CPU core}{12}{section.8}\protected@file@percent }
+\newlabel{sec:core}{{8}{12}{CPU core}{section.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Overview}{12}{subsection.8.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Programming model of the core.}}{12}{table.caption.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Core control.}{12}{paragraph*.7}\protected@file@percent }
+\gdef \LT@i {\LT@entry 
+    {1}{47.88394pt}\LT@entry 
+    {1}{50.87457pt}\LT@entry 
+    {1}{177.93675pt}\LT@entry 
+    {4}{47.45538pt}\LT@entry 
+    {4}{101.77483pt}\LT@entry 
+    {1}{32.0061pt}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Instruction set}{13}{subsection.8.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Instruction set. Rd, Rr: registers r16 to r31, coded as register number minus 16. K: 8-bit constant. Cycles: clock cycles in which the core is enabled; ``1 / 2'': not taken or not skipped / taken or skipped.}}{13}{table.7}\protected@file@percent }
+\newlabel{tab:instr}{{7}{13}{Instruction set. Rd, Rr: registers r16 to r31, coded as register number minus 16. K: 8-bit constant. Cycles: clock cycles in which the core is enabled; ``1 / 2'': not taken or not skipped / taken or skipped}{table.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{Flags.}{14}{paragraph*.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Branch conditions.}{14}{paragraph*.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Instruction timing}{15}{subsection.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}Data addressing}{15}{subsection.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.5}Interrupts}{15}{subsection.8.5}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Interrupt vectors. The five flags of vectors 1 to 5 are cleared by the entry; the others are cleared by their source or by firmware.}}{15}{table.caption.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.6}Waiting, SLEEP and BREAK}{15}{subsection.8.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.7}Protected registers}{15}{subsection.8.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.8}Compilers}{15}{subsection.8.8}\protected@file@percent }
+\newlabel{sec:compiler}{{8.8}{15}{Compilers}{subsection.8.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {9}I/O ports}{17}{section.9}\protected@file@percent }
+\newlabel{sec:ports}{{9}{17}{I/O ports}{section.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {10}Events, wait and time base}{18}{section.10}\protected@file@percent }
+\newlabel{sec:events}{{10}{18}{Events, wait and time base}{section.10}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.1}Event flags}{18}{subsection.10.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.2}Waiting for events}{18}{subsection.10.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.3}Time base and wake-up time}{18}{subsection.10.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11}Line cells}{19}{section.11}\protected@file@percent }
+\newlabel{sec:lc}{{11}{19}{Line cells}{section.11}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.1}How a line cell works}{19}{subsection.11.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces A pair of line cells. The receive cell turns the level of a pin into frames that the core reads from \texttt  {LRnDATA}; the transmit cell turns frames written to \texttt  {LTnDATA} into a true and a second output. The three links: every kept bit with its strobe (transmit \texttt  {TRIG} = 2, bit value used with \texttt  {SRC} = 1), the middle of each bit the transmit cell sends (receive \texttt  {TRIG} = 2), and ``transmit active'' for half duplex (\texttt  {HDX}). Dashed: bits, strobes and events for the CRC unit, timer capture, trim counter and debug pin. The transmit cell also reads a clock and a chip-select pin (not drawn).}}{19}{figure.caption.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Time unit and timer values.}{19}{paragraph*.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Receive cell.}{19}{paragraph*.13}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Receive cell. The heavy path is the data: at each sample point the decode table makes a bit from its three inputs, the pin level, the level at the previous sample point and the phase (section~\ref {sec:lut}). The destuffer drops the stuffed bits (\texttt  {LIM}); the remaining kept bits go to the shift register, to the transmit cell of the pair and, after the match pattern, to the CRC unit. After \texttt  {LEN}+1 bits the shift register delivers a frame to the holding register. The upper row decides when the level is sampled. Not drawn: input selection and filter, match pattern, start/stop and parity checks, pin conditions; they are described below.}}{20}{figure.caption.14}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Receive cell taking a UART frame \texttt  {0x53} (\texttt  {TRIG} = 0, \texttt  {STOP} = 2), drawn at the scale of bit times. The accepted falling edge of the start bit loads A = 1.5 bit times, so the first sample point is in the middle of data bit 0; each expiry gives a sample point and loads B = 1 bit time. After the eighth bit the frame moves to the holding register and \texttt  {RXF} is set; the timer then waits for the next edge. Example 1 below shows the same at the level of clock cycles.}}{20}{figure.caption.15}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Transmit cell.}{21}{paragraph*.16}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Transmit cell. A frame written to \texttt  {LTnDATA} waits in the frame buffer until the sequencer is free; the sequencer puts out its bits with start, stop and parity bits, and the CRC unit receives the data bits. The bit stuffer inserts a stuffed bit after \texttt  {LIM} ones (\texttt  {RMODE}: equal bits), and the encode table (or the compare mode) turns each bit into a level, from the bit, the phase within the bit and the output level until then (section~\ref {sec:lut}). The upper row decides when the next bit starts: at the timer expiry (\texttt  {TRIG} = 0), at an edge of the clock pin (\texttt  {TRIG} = 1) or at each strobe from the receive cell of the pair (\texttt  {TRIG} = 2). Not drawn: the bus monitor (\texttt  {MON}).}}{21}{figure.caption.17}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Transmit cell sending a UART frame \texttt  {0x53} (\texttt  {TRIG} = 0, \texttt  {SS} = 1), at the scale of bit times. Writing \texttt  {LTnDATA} clears \texttt  {TXE}. When the frame moves to the sequencer, \texttt  {TXE} is set again (a second frame may be written now and follows without a gap), \texttt  {BUSY} is set and the start bit begins. After the stop bit the pin returns to the idle level and \texttt  {BUSY} is cleared.}}{21}{figure.caption.18}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{The pair as an SPI master.}{22}{paragraph*.19}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Pair as SPI master, mode 0, four bits shown (transmit \texttt  {TRIG} = 0, \texttt  {TWOPH} = 1, \texttt  {NFN} = 1, \texttt  {CPOL} = \texttt  {CPHA} = 0; receive \texttt  {TRIG} = 2), at the scale of timer periods. The true output changes at the start of a bit; the second output is low in the first half and high in the second. The end of the first half is the strobe to the receive cell, which samples MISO there. Example 2 below shows the cycle-exact timing.}}{22}{figure.caption.20}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Additional frame bit.}{22}{paragraph*.21}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Start at the shift edge.}{22}{paragraph*.22}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Bus conditions.}{23}{paragraph*.23}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Chip select, pins and events.}{23}{paragraph*.24}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Fixed delays.}{23}{paragraph*.25}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.2}Line code tables}{23}{subsection.11.2}\protected@file@percent }
+\newlabel{sec:lut}{{11.2}{23}{Line code tables}{subsection.11.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{Decode table (receive cell).}{23}{paragraph*.26}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Encode table (transmit cell).}{23}{paragraph*.27}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Reading the tables.}{23}{paragraph*.29}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Truth tables of the line codes in common use. Each column on the right of a table is one register value, read from bit 7 (bottom) to bit 0 (top). The names are those of \texttt  {changeling\_regs.h} without the prefix \texttt  {LUT\_DEC\_} or \texttt  {LUT\_ENC\_}.}}{24}{table.caption.28}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Making a table for another code.}{24}{paragraph*.30}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.3}Registers of the line cells}{24}{subsection.11.3}\protected@file@percent }
+\newlabel{sec:lcregs}{{11.3}{24}{Registers of the line cells}{subsection.11.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Addresses of the line cells. R0 and T0 form pair 0; the lite cell is described in section~\ref {sec:lite}. In C: \texttt  {LC\_REG(LC\_T0, LC\_ENC)} is register \texttt  {LCENC} of transmit cell 0.}}{24}{table.caption.31}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Status and data.}{24}{paragraph*.32}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Configuration registers.}{25}{paragraph*.33}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.4}Configuration examples}{28}{subsection.11.4}\protected@file@percent }
+\newlabel{sec:lcex}{{11.4}{28}{Configuration examples}{subsection.11.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Protocols with tested configurations. Rates are from RTL simulation with ideal signals; rates on real pins: \textcolor {black!50}{\textit  {TBD}}.}}{28}{table.caption.34}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Example 1: start-stop framing (UART).}{28}{paragraph*.35}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Example 1. \texttt  {TXE} is set again as soon as the frame has moved to the shift register. The first sample is A = 12 cycles after the start edge, the others follow every B = 8 cycles. \texttt  {RXF} is set with the eighth sample; the stop bit is not sampled.}}{29}{figure.caption.36}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Variants of example 1 with \texttt  {LCX}.}{29}{paragraph*.37}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{I2C slave with bus condition flags.}{29}{paragraph*.38}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Example 2: transmission with a bit clock (SPI master, mode 0).}{30}{paragraph*.39}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces Example 2. The level that the receive cell takes is the one at the pin four clock cycles before the rising clock edge. A device that answers on the falling clock edge has to deliver its data within half a bit time minus four clock cycles: zero at B = 4, four cycles at B = 8.}}{30}{figure.caption.40}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Example 3: compare mode (pulse width, as for WS2812).}{30}{paragraph*.41}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces Example 3. Each bit lasts B = 20 cycles; the output is high for A = 12 cycles for a one and for C = 5 cycles for a zero.}}{31}{figure.caption.42}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Example 4: Manchester code (10BASE-T).}{31}{paragraph*.43}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces Example 4, from the end of the preamble. The edges at the bit boundaries arrive while the timer runs and are not accepted. \texttt  {MATCH} is set when the last eight bits equal \texttt  {0xD5}; \texttt  {RXF} is set eight bits later. \texttt  {IDLE} is set when no edge has arrived for B = 24 time units.}}{31}{figure.caption.44}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Example 5: NRZI with bit stuffing and end of packet on two outputs (USB low-speed framing).}{31}{paragraph*.45}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {12}{\ignorespaces Example 5. A zero toggles the outputs, a one keeps them. After six ones the cell inserts a zero (``stuffed''). Then both outputs are low for two bit times, and \texttt  {BUSY} stays set until then. A line at half height is a released pin.}}{32}{figure.caption.46}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Further configurations.}{32}{paragraph*.47}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {12}{\ignorespaces Cell settings of further tested configurations, from the firmware of the design package. T: transmit cell, R: receive cell. USB values are for 60\,MHz (40 cycles per bit); \texttt  {PIN} of USB receive is the pin number in bits 7:5, \texttt  {CLK} holds the pin of the second line in bits 7:5 and \texttt  {BLEN} in bit 0. \texttt  {OUT} of USB transmit holds both output pins with \texttt  {OUTEN} and \texttt  {NEN}. \texttt  {TIM} combines the edge rule, \texttt  {ACC}, \texttt  {STOP}, \texttt  {TWOPH} and \texttt  {TRIG} as in the bit tables of section~\ref {sec:lcregs}.}}{32}{table.caption.48}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{tab:cfgfw}{{12}{32}{Cell settings of further tested configurations, from the firmware of the design package. T: transmit cell, R: receive cell. USB values are for 60\,MHz (40 cycles per bit); \texttt {PIN} of USB receive is the pin number in bits 7:5, \texttt {CLK} holds the pin of the second line in bits 7:5 and \reg {BLEN} in bit 0. \texttt {OUT} of USB transmit holds both output pins with \reg {OUTEN} and \reg {NEN}. \texttt {TIM} combines the edge rule, \reg {ACC}, \reg {STOP}, \reg {TWOPH} and \reg {TRIG} as in the bit tables of section~\ref {sec:lcregs}}{table.caption.48}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.5}Limits of the line cells in this revision}{32}{subsection.11.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.6}Lite cell}{33}{subsection.11.6}\protected@file@percent }
+\newlabel{sec:lite}{{11.6}{33}{Lite cell}{subsection.11.6}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {13}{\ignorespaces Lite cell. One bit timer (\texttt  {LL\_B} time units) times the transmitter and the receiver. The transmitter sends a byte from the one-byte buffer as a UART frame, as pulse-width coded bits (\texttt  {CMP}) or as an SPI frame with the clock on a second pin; in SPI mode the receiver samples at the clock edges of the transmitter. Received bytes wait in a two-byte queue.}}{33}{figure.caption.49}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {14}{\ignorespaces Lite cell receiving a UART byte \texttt  {0x53}, at the scale of bit times. The falling edge starts the bit timer with half a bit time; the first sample checks that the start bit is still low, the next eight samples at intervals of \texttt  {LL\_B} are the data bits, and the last one is the stop bit. A low stop bit sets \texttt  {FERR}; the byte is kept either way and goes into the queue.}}{34}{figure.caption.50}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Timing and pins.}{34}{paragraph*.51}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {13}{\ignorespaces Lite cell settings. The first line is the setting of the simulated test firmware \texttt  {fwu\_echo\_lite.c}; the SWD and JTAG examples use the SPI setting. The SDK functions \texttt  {lc\_lite\_uart\_init}, \texttt  {lc\_lite\_ws2812\_init} and \texttt  {lc\_lite\_spi\_init} write these registers.}}{34}{table.caption.52}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12}16-bit timer}{36}{section.12}\protected@file@percent }
+\newlabel{sec:timer}{{12}{36}{16-bit timer}{section.12}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {13}PWM}{37}{section.13}\protected@file@percent }
+\newlabel{sec:pwm}{{13}{37}{PWM}{section.13}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {14}CRC unit}{38}{section.14}\protected@file@percent }
+\newlabel{sec:crc}{{14}{38}{\iflite CRC unit\else CRC units\fi }{section.14}{}}
+\@writefile{lol}{\contentsline {lstlisting}{../src/rsoc8/doc/examples/ex\textunderscore crc.c}{38}{lstlisting.-4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {15}Host link, mailbox and debug}{40}{section.15}\protected@file@percent }
+\newlabel{sec:host}{{15}{40}{Host link, mailbox and debug}{section.15}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.1}Host link}{40}{subsection.15.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {14}{\ignorespaces Host link commands. Unknown codes are ignored.}}{40}{table.caption.53}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {15}{\ignorespaces Bytes returned by the status command.\ The bit positions are those of core 0 on the two-core variant; the other bits read 0.}}{41}{table.caption.54}\protected@file@percent }
+\newlabel{tab:hstat}{{15}{41}{Bytes returned by the status command.\iflite \ The bit positions are those of core 0 on the two-core variant; the other bits read 0.\fi }{table.caption.54}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.2}Loading and starting a program}{41}{subsection.15.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.3}Debugging}{41}{subsection.15.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.4}Mailbox}{41}{subsection.15.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.5}Debug pin}{41}{subsection.15.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {16}Software}{43}{section.16}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.1}Tool chain}{43}{subsection.16.1}\protected@file@percent }
+\newlabel{sec:tools}{{16.1}{43}{Tool chain}{subsection.16.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.2}Loading a program from the host}{43}{subsection.16.2}\protected@file@percent }
+\newlabel{sec:load}{{16.2}{43}{Loading a program from the host}{subsection.16.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.3}Example: UART echo at 115\,200 baud}{43}{subsection.16.3}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{../src/rsoc8/doc/examples/ex\textunderscore uart\textunderscore echo.c}{43}{lstlisting.-8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.4}Example: SPI master}{44}{subsection.16.4}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{../src/rsoc8/doc/examples/ex\textunderscore spi\textunderscore master.c}{44}{lstlisting.-9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.5}Example: WS2812 controller}{45}{subsection.16.5}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{../src/rsoc8/doc/examples/ex\textunderscore ws2812.c}{45}{lstlisting.-10}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.6}Example: PWM and a periodic timer event}{45}{subsection.16.6}\protected@file@percent }
+\newlabel{sec:expwm}{{16.6}{45}{Example: PWM and a periodic timer event}{subsection.16.6}{}}
+\@writefile{lol}{\contentsline {lstlisting}{../src/rsoc8/doc/examples/ex\textunderscore pwm\textunderscore timer.c}{45}{lstlisting.-11}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.7}Example: I2C master read, started by an interrupt line}{46}{subsection.16.7}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{../src/rsoc8/doc/examples/ex\textunderscore i2c\textunderscore read.c}{46}{lstlisting.-12}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.8}Further firmware}{46}{subsection.16.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {17}Application information}{48}{section.17}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{FPGA prototype.}{48}{paragraph*.55}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {18}Known limitations of this revision}{49}{section.18}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {19}Package and ordering information}{50}{section.19}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {20}Revision history}{51}{section.20}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A}Memory and register map}{52}{appendix.A}\protected@file@percent }
+\newlabel{sec:map}{{A}{52}{Memory and register map}{appendix.A}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.1}Memory map}{52}{subsection.A.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {16}{\ignorespaces Data address space of the core and of the host link.}}{52}{table.caption.57}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.2}Fast I/O registers}{52}{subsection.A.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {17}{\ignorespaces Fast I/O tier. Addresses \texttt  {0x00} to \texttt  {0x1F} are bit-addressable. Addresses not listed are reserved. 35 of 64 are used.}}{52}{table.caption.58}\protected@file@percent }
+\gdef \LT@ii {\LT@entry 
+    {4}{53.24986pt}\LT@entry 
+    {4}{69.74983pt}\LT@entry 
+    {4}{81.88925pt}\LT@entry 
+    {1}{36.0835pt}\LT@entry 
+    {1}{222.63985pt}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.3}Configuration page}{53}{subsection.A.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {18}{\ignorespaces Configuration page, all registers.}}{53}{table.18}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.4}Bit fields of all registers}{54}{subsection.A.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Fast I/O registers.}{54}{paragraph*.59}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Configuration page}{54}{paragraph*.60}\protected@file@percent }
+\gdef \@abspage@last{55}

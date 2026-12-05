@@ -1,0 +1,95 @@
+\contentsline {section}{\numberline {1}Features}{2}{section.1}%
+\contentsline {section}{\numberline {2}Description}{3}{section.2}%
+\contentsline {section}{\numberline {3}Variants}{4}{section.3}%
+\contentsline {section}{\numberline {4}Pins}{5}{section.4}%
+\contentsline {section}{\numberline {5}Electrical characteristics}{6}{section.5}%
+\contentsline {section}{\numberline {6}Memory}{7}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Memory map}{7}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}Code memories}{7}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Data memory}{7}{subsection.6.3}%
+\contentsline {subsection}{\numberline {6.4}Program protection}{7}{subsection.6.4}%
+\contentsline {section}{\numberline {7}Clocking and reset}{8}{section.7}%
+\contentsline {subsection}{\numberline {7.1}Reset}{8}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}Clock sources and switching}{8}{subsection.7.2}%
+\contentsline {subsection}{\numberline {7.3}Dividers}{8}{subsection.7.3}%
+\contentsline {subsection}{\numberline {7.4}Trimming the oscillator}{8}{subsection.7.4}%
+\contentsline {subsection}{\numberline {7.5}Stop mode}{9}{subsection.7.5}%
+\contentsline {section}{\numberline {8}CPU core}{12}{section.8}%
+\contentsline {subsection}{\numberline {8.1}Overview}{12}{subsection.8.1}%
+\contentsline {subsection}{\numberline {8.2}Instruction set}{12}{subsection.8.2}%
+\contentsline {paragraph}{Flags.}{14}{paragraph*.7}%
+\contentsline {paragraph}{Branch conditions.}{14}{paragraph*.8}%
+\contentsline {subsection}{\numberline {8.3}Instruction timing}{14}{subsection.8.3}%
+\contentsline {subsection}{\numberline {8.4}Data addressing}{14}{subsection.8.4}%
+\contentsline {subsection}{\numberline {8.5}Interrupts}{14}{subsection.8.5}%
+\contentsline {subsection}{\numberline {8.6}Waiting, SLEEP and BREAK}{15}{subsection.8.6}%
+\contentsline {subsection}{\numberline {8.7}Protected registers}{15}{subsection.8.7}%
+\contentsline {subsection}{\numberline {8.8}Compilers}{15}{subsection.8.8}%
+\contentsline {section}{\numberline {9}Two cores}{16}{section.9}%
+\contentsline {subsection}{\numberline {9.1}Start and stop}{16}{subsection.9.1}%
+\contentsline {subsection}{\numberline {9.2}Shared bus and arbiter}{16}{subsection.9.2}%
+\contentsline {subsection}{\numberline {9.3}Locks and software flags}{16}{subsection.9.3}%
+\contentsline {section}{\numberline {10}I/O ports}{17}{section.10}%
+\contentsline {section}{\numberline {11}Events, wait and time base}{18}{section.11}%
+\contentsline {subsection}{\numberline {11.1}Event flags}{18}{subsection.11.1}%
+\contentsline {subsection}{\numberline {11.2}Waiting for events}{18}{subsection.11.2}%
+\contentsline {subsection}{\numberline {11.3}Time base and wake-up time}{18}{subsection.11.3}%
+\contentsline {section}{\numberline {12}Line cells}{19}{section.12}%
+\contentsline {subsection}{\numberline {12.1}How a line cell works}{19}{subsection.12.1}%
+\contentsline {paragraph}{Time unit and timer values.}{19}{paragraph*.11}%
+\contentsline {paragraph}{Receive cell.}{19}{paragraph*.12}%
+\contentsline {paragraph}{Transmit cell.}{21}{paragraph*.15}%
+\contentsline {paragraph}{The pair as an SPI master.}{22}{paragraph*.18}%
+\contentsline {paragraph}{Additional frame bit.}{22}{paragraph*.20}%
+\contentsline {paragraph}{Start at the shift edge.}{22}{paragraph*.21}%
+\contentsline {paragraph}{Bus conditions.}{23}{paragraph*.22}%
+\contentsline {paragraph}{Chip select, pins and events.}{23}{paragraph*.23}%
+\contentsline {paragraph}{Fixed delays.}{23}{paragraph*.24}%
+\contentsline {subsection}{\numberline {12.2}Line code tables}{23}{subsection.12.2}%
+\contentsline {paragraph}{Decode table (receive cell).}{23}{paragraph*.25}%
+\contentsline {paragraph}{Encode table (transmit cell).}{23}{paragraph*.26}%
+\contentsline {paragraph}{Reading the tables.}{23}{paragraph*.28}%
+\contentsline {paragraph}{Making a table for another code.}{24}{paragraph*.29}%
+\contentsline {subsection}{\numberline {12.3}Registers of the line cells}{24}{subsection.12.3}%
+\contentsline {paragraph}{Status and data.}{24}{paragraph*.31}%
+\contentsline {paragraph}{Configuration registers.}{25}{paragraph*.32}%
+\contentsline {subsection}{\numberline {12.4}Configuration examples}{28}{subsection.12.4}%
+\contentsline {paragraph}{Example 1: start-stop framing (UART).}{28}{paragraph*.34}%
+\contentsline {paragraph}{Variants of example 1 with \texttt {LCX}.}{29}{paragraph*.36}%
+\contentsline {paragraph}{I2C slave with bus condition flags.}{29}{paragraph*.37}%
+\contentsline {paragraph}{Example 2: transmission with a bit clock (SPI master, mode 0).}{30}{paragraph*.38}%
+\contentsline {paragraph}{Example 3: compare mode (pulse width, as for WS2812).}{30}{paragraph*.40}%
+\contentsline {paragraph}{Example 4: Manchester code (10BASE-T).}{31}{paragraph*.42}%
+\contentsline {paragraph}{Example 5: NRZI with bit stuffing and end of packet on two outputs (USB low-speed framing).}{31}{paragraph*.44}%
+\contentsline {paragraph}{Further configurations.}{32}{paragraph*.46}%
+\contentsline {subsection}{\numberline {12.5}Limits of the line cells in this revision}{32}{subsection.12.5}%
+\contentsline {section}{\numberline {13}16-bit timer}{34}{section.13}%
+\contentsline {section}{\numberline {14}PWM}{35}{section.14}%
+\contentsline {section}{\numberline {15}CRC units}{36}{section.15}%
+\contentsline {section}{\numberline {16}Host link, mailbox and debug}{38}{section.16}%
+\contentsline {subsection}{\numberline {16.1}Host link}{38}{subsection.16.1}%
+\contentsline {subsection}{\numberline {16.2}Loading and starting a program}{40}{subsection.16.2}%
+\contentsline {subsection}{\numberline {16.3}Debugging}{40}{subsection.16.3}%
+\contentsline {subsection}{\numberline {16.4}Mailbox}{40}{subsection.16.4}%
+\contentsline {subsection}{\numberline {16.5}Debug pin}{40}{subsection.16.5}%
+\contentsline {section}{\numberline {17}Software}{41}{section.17}%
+\contentsline {subsection}{\numberline {17.1}Tool chain}{41}{subsection.17.1}%
+\contentsline {subsection}{\numberline {17.2}Loading a program from the host}{41}{subsection.17.2}%
+\contentsline {subsection}{\numberline {17.3}Example: UART echo at 115\,200 baud}{41}{subsection.17.3}%
+\contentsline {subsection}{\numberline {17.4}Example: SPI master}{42}{subsection.17.4}%
+\contentsline {subsection}{\numberline {17.5}Example: WS2812 controller}{43}{subsection.17.5}%
+\contentsline {subsection}{\numberline {17.6}Example: PWM and a periodic timer event}{43}{subsection.17.6}%
+\contentsline {subsection}{\numberline {17.7}Example: two cores with a lock and a software flag}{44}{subsection.17.7}%
+\contentsline {subsection}{\numberline {17.8}Example: I2C master read, started by an interrupt line}{44}{subsection.17.8}%
+\contentsline {subsection}{\numberline {17.9}Further firmware}{45}{subsection.17.9}%
+\contentsline {section}{\numberline {18}Application information}{46}{section.18}%
+\contentsline {section}{\numberline {19}Known limitations of this revision}{47}{section.19}%
+\contentsline {section}{\numberline {20}Package and ordering information}{48}{section.20}%
+\contentsline {section}{\numberline {21}Revision history}{49}{section.21}%
+\contentsline {section}{\numberline {A}Memory and register map}{50}{appendix.A}%
+\contentsline {subsection}{\numberline {A.1}Memory map}{50}{subsection.A.1}%
+\contentsline {subsection}{\numberline {A.2}Fast I/O registers}{51}{subsection.A.2}%
+\contentsline {subsection}{\numberline {A.3}Configuration page}{51}{subsection.A.3}%
+\contentsline {subsection}{\numberline {A.4}Bit fields of all registers}{53}{subsection.A.4}%
+\contentsline {paragraph}{Fast I/O registers.}{54}{paragraph*.53}%
+\contentsline {paragraph}{Configuration page}{54}{paragraph*.54}%

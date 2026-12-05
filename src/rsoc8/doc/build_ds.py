@@ -138,7 +138,11 @@ CFG = {
            ('0x3F27', 'TRTGTL', 'R/W', '\\texttt{0x00}', 'Target count, low byte'),
            ('0x3F28', 'TRTGTH', 'R/W', '\\texttt{0x00}', 'Target count, high byte'),
            ('0x3F29', 'TRWIN', 'R/W', '\\texttt{0x00}', 'Window for a valid measurement, in units of 64 counts'),
-           ('0x3F2A', 'CLKOUT', 'R/W', '\\texttt{0x00}', 'Clock output enable and divider')],
+           ('0x3F2A', 'CLKOUT', 'R/W', '\\texttt{0x00}', 'Clock output enable and divider'),
+           ('0x3F2B', 'LPCTL', 'R/W, protected', '\\texttt{0x10}', 'Stop mode: stop request, low-frequency timer, wake sources'),
+           ('0x3F2C', 'LFCMPL', 'R/W', '\\texttt{0x00}', 'Low-frequency timer compare value, low byte'),
+           ('0x3F2D', 'LFCMPH', 'R/W', '\\texttt{0x00}', 'Low-frequency timer compare value, high byte'),
+           ('0x3F2E', 'LPSTAT', 'R/W1C', '\\texttt{0x00}', 'Wake flag of the low-frequency timer')],
  'timer': [('0x3F30', 'TCR', 'R/W', '\\texttt{0x00}', 'Run, restart at compare A, prescaler'),
            ('0x3F31', 'TCAP', 'R/W', '\\texttt{0x00}', 'Capture source and edge'),
            ('0x3F32', 'OCRAL', 'R/W', '\\texttt{0x00}', 'Compare value A, low byte'), ('0x3F33', 'OCRAH', 'R/W', '\\texttt{0x00}', 'Compare value A, high byte'),
@@ -262,6 +266,19 @@ w('clock', "\n\n".join([
                  ("7", "EN", "Enable the divided source clock output on pin \\reg{CKO}"),
                  ("2:0", "DIV", "Clock output divider: source clock divided by $2^{\\mathtt{DIV}+1}$ (2 to 256)"),
              ]),
+    regblock('LPCTL', '0x3F2B', 'R/W, protected', '\\texttt{0x10}',
+             [("\\textbf{Field}", [(1,"STOP"),(1,"LFRUN"),(1,"WKOW"),(1,"WKHOST"),(1,None),(3,"LFPS")])],
+             [
+                 ("7", "STOP", "Stop request. While it is set and every core waits (no event or interrupt that ends a wait is present), the system clock is gated off. Cleared by hardware at the first wake by a pin change or the timer. Writing 1 while a wake is pending does not stop the clock"),
+                 ("6", "LFRUN", "Low-frequency timer runs (enables the relaxation oscillator). A 0 resets the timer"),
+                 ("5", "WKOW", "A low level on \\texttt{uio[7]} (one-wire host link) keeps the clock running"),
+                 ("4", "WKHOST", "\\texttt{CS\\_N} low keeps the clock running, and for 4 clock cycles after it goes high (reset 1)"),
+                 ("2:0", "LFPS", "Timer prescaler: $2^{\\mathtt{LFPS}}$ periods of the relaxation oscillator per tick (1 to 128). \\reg{LFPS} and \\reg{LFCMP} must not change while \\reg{LFRUN} = 1"),
+             ]),
+    simple_reg('LFCMPL, LFCMPH', '0x3F2C, 0x3F2D', 'R/W', '\\texttt{0x00}',
+               '16-bit compare value of the low-frequency timer: it wakes the chip after $(\\mathtt{LFCMP}+1)\\cdot 2^{\\mathtt{LFPS}}$ periods of the relaxation oscillator (10.1\\,\\textmu s typical, up to 85\\,s), and again after the same time'),
+    simple_reg('LPSTAT', '0x3F2E', 'R/W1C', '\\texttt{0x00}',
+               'Bit 0 \\reg{LF}: the low-frequency timer has woken the chip (also sets the event flag \\reg{TRIM}). While it is set the clock does not stop; write 1 to clear'),
 ]))
 
 w('ports', "\n\n".join([
@@ -292,7 +309,7 @@ w('events', "\n\n".join([
              [("\\textbf{Field}", [(1,"DLY"),(1,"TRIM"),(1,"MBX"),(1,"OVF"),(1,"OCB"),(1,"OCA"),(1,"CAPT"),(1,"PC")])],
              [
                  ("7", "DLY", "Shared time base reached the reading core's wake-up time (per core). Cleared by writing a new wake-up time to \\reg{DLYL/H}"),
-                 ("6", "TRIM", "Trim counter completed a measurement inside the target window. Latched, W1C"),
+                 ("6", "TRIM", "Trim counter completed a measurement inside the target window, or the low-frequency timer has woken the chip. Latched, W1C"),
                  ("5", "MBX", "Host mailbox holds an unread byte from the host. Level, follows \\reg{MBSTAT.RXF}"),
                  ("4", "OVF", "16-bit timer overflow. Latched, W1C"),
                  ("3:2", "OCB, OCA", "16-bit timer compare B and compare A match. Latched, W1C"),
@@ -439,7 +456,7 @@ ft = ft.replace('\\reg{SPL} & R/W & \\texttt{0x00}', '\\reg{SPL} & R/W & \\textt
 ft = ft.replace('\\reg{SPH} & R/W & \\texttt{0x00}', '\\reg{SPH} & R/W & \\texttt{0x08}/\\texttt{0x04}')
 w('app_fast', ft + '\n')
 w('app_bits', "\\paragraph{Fast I/O registers.}\n\n" + bittab(['LOCK', 'IFRL', 'IFRH', 'LRnSTAT', 'LTnSTAT', 'MBSTAT', 'CORECTL', 'CLKSTAT', 'SREG', 'PINB', 'PORTC'])
-  + "\n\\paragraph{Configuration page} (addresses are offsets from \\texttt{0x3F00}).\n\n" + bittab(['CLKCTL', 'OSCTRIM', 'CLKCDIV', 'CLKPDIV', 'TRINT', 'TRCNTL/H', 'TRTGTL/H', 'TRWIN', 'CLKOUT', 'TCR', 'TCAP', 'OCRAL/H', 'OCRBL/H', 'PWMC', 'PWMTOP', 'PWM0..2', 'CRCCTL', 'CRCLEN', 'CRCPOLY0..1', 'CRCVAL0..3', 'CRCREF0..1', 'ARB', 'LCOWN', 'DBGSEL', 'ODE', 'PCMSK', 'PMCR', 'PMLIM', 'HOSTCTL'])
+  + "\n\\paragraph{Configuration page} (addresses are offsets from \\texttt{0x3F00}).\n\n" + bittab(['CLKCTL', 'OSCTRIM', 'CLKCDIV', 'CLKPDIV', 'TRINT', 'TRCNTL/H', 'TRTGTL/H', 'TRWIN', 'CLKOUT', 'LPCTL', 'LFCMPL/H', 'LPSTAT', 'TCR', 'TCAP', 'OCRAL/H', 'OCRBL/H', 'PWMC', 'PWMTOP', 'PWM0..2', 'CRCCTL', 'CRCLEN', 'CRCPOLY0..1', 'CRCVAL0..3', 'CRCREF0..1', 'ARB', 'LCOWN', 'DBGSEL', 'ODE', 'PCMSK', 'PMCR', 'PMLIM', 'HOSTCTL'])
   + "\n\\noindent CRC unit 1 (\\texttt{0x80} to \\texttt{0x8B}, \\reg{CRC1IN}/\\reg{CRC1ST} at \\texttt{0x2B}) has the bit fields of CRC unit 0.\n")
 
 # ---- instruction table

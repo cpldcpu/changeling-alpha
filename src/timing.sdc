@@ -7,12 +7,15 @@ source $::env(SCRIPTS_DIR)/base.sdc
 
 # Custom analog oscillator clocks (rpe_clk_analog):
 # - clk_osc (~60 MHz across trim 0..255) is asynchronous to external clk and muxed glitch-free in rclk_src.
-# - clk_slow (~100 kHz) crosses into the system clock domain through a 3-FF synchronizer in rclk_ctl.
+# - clk_slow (~100 kHz, 84..116 kHz over the corners) clocks the low-frequency timer (rclk_lf) and crosses into the system clock
+#   domain through a 3-FF synchronizer in rclk_ctl and a toggle synchronizer in rclk_src (stop mode). Its register inputs
+#   (compare value, prescaler) are written only while the timer is off; the reset of its counters is the run bit.
 create_clock -name clk_osc -period $::env(CLOCK_PERIOD) [get_pins chip.u.osc.u_analog/clk]
 set_clock_uncertainty $::env(CLOCK_UNCERTAINTY_CONSTRAINT) [get_clocks clk_osc]
 set_clock_transition $::env(CLOCK_TRANSITION_CONSTRAINT) [get_clocks clk_osc]
-set_clock_groups -asynchronous -group [get_clocks clk] -group [get_clocks clk_osc]
-set_false_path -through [get_pins chip.u.osc.u_analog/clk_slow]
+create_clock -name clk_slow -period 11900 [get_pins chip.u.osc.u_analog/clk_slow]
+set_clock_uncertainty $::env(CLOCK_UNCERTAINTY_CONSTRAINT) [get_clocks clk_slow]
+set_clock_groups -asynchronous -group [get_clocks clk] -group [get_clocks clk_osc] -group [get_clocks clk_slow]
 set_false_path -through [get_pins {chip.u.osc.u_analog/en_ring chip.u.osc.u_analog/en_relax chip.u.osc.u_analog/trim0 chip.u.osc.u_analog/trim1 chip.u.osc.u_analog/trim2 chip.u.osc.u_analog/trim3 chip.u.osc.u_analog/trim4 chip.u.osc.u_analog/trim5 chip.u.osc.u_analog/trim6 chip.u.osc.u_analog/trim7}]
 
 # 2. Two clock cycles for the paths that start at a memory or at a core register listed below.

@@ -13,7 +13,7 @@
 Bits & Field & Description \\
 \midrule
 \texttt{7} & \reg{DLY} & Shared time base reached the reading core's wake-up time (per core). Cleared by writing a new wake-up time to \reg{DLYL/H} \\
-\texttt{6} & \reg{TRIM} & Trim counter completed a measurement inside the target window. Latched, W1C \\
+\texttt{6} & \reg{TRIM} & Trim counter completed a measurement inside the target window, or the low-frequency timer has woken the chip. Latched, W1C \\
 \texttt{5} & \reg{MBX} & Host mailbox holds an unread byte from the host. Level, follows \reg{MBSTAT.RXF} \\
 \texttt{4} & \reg{OVF} & 16-bit timer overflow. Latched, W1C \\
 \texttt{3:2} & \reg{OCB, OCA} & 16-bit timer compare B and compare A match. Latched, W1C \\

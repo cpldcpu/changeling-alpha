@@ -227,7 +227,7 @@ int main(void)
 #endif
     LC_REG(LC_T0, LC_CTRL) = LCC_EN; LT0DATA = 0x80;        /* sync byte of the first answer */
     TCAP = TCAP_SRC_REF | TCAP_PIN(0); TCR = TCR_RUN | TCR_PS(USB_TPS);
-    CRCCTL = 0; CRCPOLY2 = 0; CRCPOLY3 = 0; CRCVAL2 = 0; CRCVAL3 = 0; CRCREF2 = 0; CRCREF3 = 0;
+    CRCCTL = 0;
     usb_crc_token_mode();
     for (;;) {
         uint8_t ev = usb_poll(&u);

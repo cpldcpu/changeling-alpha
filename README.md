@@ -45,7 +45,7 @@
 | `src/rsoc8/` | the design: RTL (`rtl/`), firmware, headers and examples (`fw/`), area synthesis script (`syn/`), architecture specification (`doc/`). See [src/rsoc8/README.md](src/rsoc8/README.md) |
 | `src/report/` | [design & die-size estimation report](src/report/rpe_design_report.pdf) (LaTeX source and PDF) |
 | `sdk/` | shared hardware SDK: C/asm-safe headers (`include/`), freestanding `avrtiny` startup (`crt/`), protocol & `mbx_printf` drivers (`drivers/`), GNU Make rules (`mk/`), and SPI/1-wire programmer [`tools/chload.py`](sdk/tools/README.md). See [sdk/README.md](sdk/README.md) |
-| `examples/` | standalone numbered example applications (`00_template/` through `07_rgb_pwm/`: firmware, pin-level SPI & 1-wire simulations, host CLIs, Makefile). See [examples/README.md](examples/README.md) |
+| `examples/` | standalone numbered example applications (`00_template/` through `17_ws2812_led/`: firmware, pin-level SPI & 1-wire simulations, host CLIs, Makefile). See [examples/README.md](examples/README.md) |
 | `src/tt_um_cpldcpu_changeling_alpha.v`, `src/sram_bb.v`, `src/rpe_clk_analog_bb.v`, `src/timing.sdc`, `src/config.json`, `src/pdn_cfg.tcl` | Tiny Tapeout top module, shared SRAM (`1024×32` & `1024×16`) & analog clock blackboxes, active flow configuration |
 | `variants/`, `scripts/select_variant.py` | Saved Tiny Tapeout configuration sets (`info.yaml`, `config.json`, `timing.sdc`, `info.md`) for `alpha-lite` and `alpha`, switched or checked via `python3 scripts/select_variant.py` |
 | `librelane_plugin_sram_pdn.py`, `odb_stripes.py` | power connection of the SRAM macro, from the Tiny Tapeout CMOS5L SRAM example |

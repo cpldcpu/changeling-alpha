@@ -42,9 +42,9 @@ jobs:
       - name: Build examples
         shell: bash
         run: |
-          apps="00_template 01_microwire 02_usb_uart 04_eth_webserver 05_usb_fs_bulk 06_osc_test 07_rgb_pwm 08_usb_swd 09_usb_jtag 10_ps2_host 11_can_bus"
+          apps="00_template 01_microwire 02_usb_uart 04_eth_webserver 05_usb_fs_bulk 06_osc_test 07_rgb_pwm 08_usb_swd 09_usb_jtag 10_ps2_host 11_can_bus 13_i2c_slave 14_i2c_master 15_i2c_temp_alert 16_low_power 17_ws2812_led"
           if [ "${{ matrix.variant }}" = "alpha" ]; then
-            apps="$apps 03_eth_ws2812"
+            apps="$apps 03_eth_ws2812 12_usb_eth_bridge"
           fi
           for d in $apps; do
             make -C "examples/$d" clean hex ARCH=${{ matrix.variant }}

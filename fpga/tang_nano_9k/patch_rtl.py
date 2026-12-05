@@ -25,7 +25,7 @@ PATCHES = {
         if (!rst_n) r <= RST; else if (we) r <= d & MASK;
 """)],
     "rclock.v": [(
-"    assign clk = gext | gosc;\n",
+"    rlc_cg g_sys (.clk(clk_pre), .en(run), .gclk(clk));\n",
 "    assign clk = clk_ext;\n")],
 }
 

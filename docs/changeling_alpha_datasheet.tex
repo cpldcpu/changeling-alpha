@@ -433,7 +433,7 @@ to the first host access, and brown-out behaviour: \tbd.
 a higher frequency, from about 13 to 71\,MHz at the typical corner. At a fixed trim value the frequency changes
 strongly with temperature, so the ring is used with the trim loop (section~\ref{sec:trim}).
 \item \textbf{Internal relaxation oscillator}, about 100\,kHz, enabled with \reg{RELAXEN}. It is a reference for
-the trim loop. It is not a source of the system clock.
+the trim loop and the clock of the wake-up timer of the stop mode (section~\ref{sec:stop}). It is not a source of the system clock.
 \end{itemize}
 
 \textbf{The system clock must not exceed 60\,MHz.} The ring oscillator can: trim values above 201 give
@@ -484,6 +484,34 @@ it is enabled before the first trim.
 
 The example was compiled (252 bytes). The loop with the reference pin and the loop and single measurement
 with the relaxation oscillator are part of a simulated test of the clocking block, with other values.
+
+\subsection{Stop mode}\label{sec:stop}
+
+In stop mode the system clock is gated off behind the source switch. The cores, the memories and the peripherals keep their
+state; nothing in them changes until the clock runs again. Stop mode needs a source clock (the external clock or the ring
+oscillator). It is meant for firmware that waits for a slow event: a timer of seconds, a pin, the host.
+
+\begin{itemize}
+\item \textbf{Entry.} Firmware sets \reg{LPCTL.STOP} (protected) and waits (\texttt{SLEEP} or \reg{WAITH}/\reg{WAITL}). When all
+\iflite cores\else enabled cores\fi\ wait, and no wait is ending, the clock stops. A wake that is already present keeps the
+clock running, so no wake is lost between the write and the wait.
+\item \textbf{Wake by the low-frequency timer.} With \reg{LPCTL.LFRUN} the relaxation oscillator (about 98.6\,kHz,
+4.2\,\textmu A) clocks a counter: it counts $2^{\mathtt{LFPS}}$ periods per tick up to \reg{LFCMP}, wakes the chip, and starts
+again. The shortest wake time is 10\,\textmu s, the longest 85\,s. The wake sets \reg{LPSTAT.LF} (until firmware writes 1) and the
+event flag \reg{TRIM}.
+\item \textbf{Wake by a pin.} A change on a pin of \reg{PCMSK} restarts the clock within about 150\,ns (two source clock cycles
+of the synchroniser, the gate, then the pin-change event of the cores).
+\item \textbf{Wake by the host link.} \reg{CS\_N} low keeps the clock running during the host access and four cycles after
+(\reg{WKHOST}); the one-wire link wakes with \reg{WKOW} (a low level on \texttt{uio[7]} for the start bit; the first start bit is
+shortened by the wake time). The clock stops again after the access.
+\item \textbf{One shot.} \reg{STOP} clears itself at a wake by a pin or the timer. Firmware that waits for an event that the
+stopped part cannot generate (the timer, a line cell) is not stuck after the next wake.
+\end{itemize}
+
+The always-on part is about 30 flip-flops on the source clock and 30 on the clock of the relaxation oscillator. Leakage is not
+reduced and no supply current in stop mode has been measured. The wake time of the relaxation oscillator after \reg{LFRUN} is set
+is \tbd. Its frequency spread (electrical characteristics) applies to the timer: calibrate it against the external clock (trim counter
+with \reg{REFSEL} = 3) if the wake time matters. Examples: \texttt{16\_low\_power}, \texttt{15\_i2c\_temp\_alert}.
 
 \input{\dsgen/clock.tex}
 
@@ -1790,7 +1818,7 @@ still be correct, so both are checked.
 
 \lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_crc.c}
 
-The example was compiled (385 bytes) and not simulated in this form; both uses are part of simulated firmware.
+The example was compiled (353 bytes) and not simulated in this form; both uses are part of simulated firmware.
 
 \input{\dsgen/crc.tex}
 
@@ -2074,10 +2102,12 @@ The application projects in \texttt{examples/} build on top of the shared SDK dr
 \item \texttt{06\_osc\_test}: internal ring and relaxation oscillator bring-up, trim sweep and lock;
 \item \texttt{07\_rgb\_pwm}: interrupt-driven 3-channel RGB PWM with \texttt{sleep()} between timer and pin-change IRQs;
 \item \texttt{08\_usb\_swd}, \texttt{09\_usb\_jtag}: USB full-speed CMSIS-DAP SWD probe and DirtyJTAG probe, SWD/JTAG on the lite cell in SPI mode;
-\item \texttt{10\_ps2\_host}: PS/2 keyboard host; \texttt{11\_can\_bus}: 250\,kbit/s CAN 2.0A node on pair 0.
+\item \texttt{10\_ps2\_host}: PS/2 keyboard host; \texttt{11\_can\_bus}: 250\,kbit/s CAN 2.0A node on pair 0;
+\item \texttt{13\_i2c\_slave}: I2C slave on pair 0 (100 and 400\,kHz); \texttt{14\_i2c\_master}: I2C master with the bytes shifted by the lite cell;
+\item \texttt{15\_i2c\_temp\_alert}: temperature sensor with ALERT, the chip waits with the clock stopped; \texttt{16\_low\_power}: stop mode with the low-frequency timer; \texttt{17\_ws2812\_led}: WS2812 LED emulation with forwarding on pair 0.
 \end{itemize}
 \else
-Eight standalone application projects in \texttt{examples/} build on top of the shared SDK drivers (\texttt{sdk/drivers/}) and include C/ASM firmware, host tools, and pin-level SPI and 1-wire simulations:
+The standalone application projects in \texttt{examples/} build on top of the shared SDK drivers (\texttt{sdk/drivers/}) and include C/ASM firmware, host tools, and pin-level SPI and 1-wire simulations:
 \begin{itemize}
 \item \texttt{00\_template}: starter application with \texttt{mbx\_printf}, \texttt{EV\_MBX}, and freed \texttt{uo\_out[0]} output;
 \item \texttt{01\_microwire}: USB low-speed to WS2812 bridge (Little-Wire compatible);
@@ -2086,7 +2116,10 @@ Eight standalone application projects in \texttt{examples/} build on top of the 
 \item \texttt{04\_eth\_webserver}: dual-core 10BASE-T HTTP/1.0 server with I2C, PWM, and GPIO JSON API;
 \item \texttt{05\_usb\_fs\_bulk}: USB full-speed (12\,Mbit/s) EP0 Control + EP1 64-byte Bulk loopback;
 \item \texttt{06\_osc\_test}: internal ring and relaxation oscillator bring-up, trim sweep, and 60\,MHz lock;
-\item \texttt{07\_rgb\_pwm}: interrupt-driven 3-channel RGB PWM with \texttt{sleep()} between timer and pin-change IRQs.
+\item \texttt{07\_rgb\_pwm}: interrupt-driven 3-channel RGB PWM with \texttt{sleep()} between timer and pin-change IRQs;
+\item \texttt{08\_usb\_swd}, \texttt{09\_usb\_jtag}: USB full-speed CMSIS-DAP SWD probe and DirtyJTAG probe; \texttt{10\_ps2\_host}: PS/2 keyboard host; \texttt{11\_can\_bus}: 250\,kbit/s CAN 2.0A node; \texttt{12\_usb\_eth\_bridge}: USB full-speed CDC-ECM network adapter bridged to 10BASE-T (two cores, 4\,KB data memory);
+\item \texttt{13\_i2c\_slave}: I2C slave on pair 0 (100 and 400\,kHz); \texttt{14\_i2c\_master}: I2C master with the bytes shifted by the full cells of pair 1;
+\item \texttt{15\_i2c\_temp\_alert}: temperature sensor with ALERT, the chip waits with the clock stopped; \texttt{16\_low\_power}: stop mode with the low-frequency timer; \texttt{17\_ws2812\_led}: WS2812 LED emulation with forwarding on pair 0.
 \end{itemize}
 \fi
 The RTL regression suite in \texttt{src/rsoc8/fw/} also contains standalone protocol images for USB low-speed HID (\texttt{fwusb.c}, \texttt{usb\_stack.S}), I2C-to-USB sensor bridging (\texttt{fwsens\_c1.c}), 10BASE-T ARP/ping (\texttt{fweth.c}), SPI/I2C slaves (\texttt{fw16\_spis.c}, \texttt{fw18\_i2cs.c}), and UART mailbox/WS2812 bridges (\texttt{fwu\_mbx.c}, \texttt{fwu\_ws.c}).
@@ -2124,7 +2157,7 @@ cell on the same pin can sample the stop bit.
 \item USB from the internal oscillator needs the frame-time check of the supplied firmware.
 \item The \iflite core runs\else cores run\fi\ at no more than 30\,MHz: core divider 1 is not allowed above a system clock of 30\,MHz.
 \item The ring oscillator can be set faster than the logic allows (above 60\,MHz).
-\item The system clock cannot be taken from the relaxation oscillator; there is no sleep state on the slow clock.
+\item The system clock cannot be taken from the relaxation oscillator. Stop mode stops the system clock; only the wake logic and the low-frequency timer run on the slow clock.
 \item The protocol tests from the internal oscillator were simulated with an oscillator model at 15\,MHz, not at 60\,MHz.
 \item While the legacy internal-oscillator regression used a 15\,MHz placeholder stub, the SDK examples (\texttt{05\_usb\_fs\_bulk}, \texttt{06\_osc\_test}) and 1-wire testbench (\texttt{tb\_host\_1w.v}) simulate 44.5--60\,MHz operation against the behavioural model of \texttt{rpe\_clk\_analog}.
 \iflite

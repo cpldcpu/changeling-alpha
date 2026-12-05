@@ -55,6 +55,7 @@ module rsingle #(
     output              bus_hold,       // core stalled by single-port SRAM refetch
     output [10:0]       dbg_pc,
     output              idle,
+    output              sleep_ok,       // idle, and no wait is ending (event or interrupt present): the system clock may stop
 
     // host access (SPI / 1-wire host link)
     input               h_acc,
@@ -293,6 +294,7 @@ module rsingle #(
     assign core_cen  = cen;
     assign bus_hold  = refetch;
     assign idle      = ~(en & ~wt & ~brkf & ~halt_req);
+    assign sleep_ok  = idle & ~wake;
 
     rcore8d #(.PC_W(11), .CODE_ID(0), .SP_W(12), .DM_AW(12), .NIRQ(NIRQ), .HAS_H(HAS_H), .SP_RESET(16'h083F)) core0 (
         .clk(clk), .rst_n(rst_n), .cen(cen), .start(start),

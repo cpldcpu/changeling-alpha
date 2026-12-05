@@ -128,6 +128,10 @@
 #define OFF_TRTGTH          0x28
 #define OFF_TRWIN           0x29
 #define OFF_CLKOUT          0x2A
+#define OFF_LPCTL           0x2B    /* CCP-protected: stop mode */
+#define OFF_LFCMPL          0x2C
+#define OFF_LFCMPH          0x2D
+#define OFF_LPSTAT          0x2E
 
 #define REG_CLKCTL          (CFG_BASE + OFF_CLKCTL)
 #define REG_OSCTRIM         (CFG_BASE + OFF_OSCTRIM)
@@ -140,6 +144,10 @@
 #define REG_TRTGTH          (CFG_BASE + OFF_TRTGTH)
 #define REG_TRWIN           (CFG_BASE + OFF_TRWIN)
 #define REG_CLKOUT          (CFG_BASE + OFF_CLKOUT)
+#define REG_LPCTL           (CFG_BASE + OFF_LPCTL)
+#define REG_LFCMPL          (CFG_BASE + OFF_LFCMPL)
+#define REG_LFCMPH          (CFG_BASE + OFF_LFCMPH)
+#define REG_LPSTAT          (CFG_BASE + OFF_LPSTAT)
 
 /* 16-bit Timer & PWM */
 #define OFF_TCR             0x30
@@ -170,16 +178,12 @@
 #define REG_CRCLEN          (CFG_BASE + OFF_CRCLEN)
 #define REG_CRCPOLY0        (CFG_BASE + 0x42)
 #define REG_CRCPOLY1        (CFG_BASE + 0x43)
-#define REG_CRCPOLY2        (CFG_BASE + 0x44)
-#define REG_CRCPOLY3        (CFG_BASE + 0x45)
 #define REG_CRCVAL0         (CFG_BASE + 0x46)
 #define REG_CRCVAL1         (CFG_BASE + 0x47)
 #define REG_CRCVAL2         (CFG_BASE + 0x48)
 #define REG_CRCVAL3         (CFG_BASE + 0x49)
 #define REG_CRCREF0         (CFG_BASE + 0x4A)
 #define REG_CRCREF1         (CFG_BASE + 0x4B)
-#define REG_CRCREF2         (CFG_BASE + 0x4C)
-#define REG_CRCREF3         (CFG_BASE + 0x4D)
 
 /* Second CRC unit (alpha only): same layout as the first, configuration block at 0x3F80 */
 #define OFF_CRC1CTL         0x80
@@ -397,6 +401,14 @@
 #define TRINT_MEAS          0x80
 #define CKO_EN              0x80
 #define CLKOUT_EN           0x80
+
+/* Stop mode: LPCTL (protected), LPSTAT */
+#define LPC_STOP            0x80    /* stop the system clock while all cores wait; cleared by a timer or pin wake */
+#define LPC_LFRUN           0x40    /* low-frequency timer on the relaxation oscillator runs */
+#define LPC_WKOW            0x20    /* uio[7] low wakes (one-wire host link) */
+#define LPC_WKHOST          0x10    /* host link CS_N low wakes (reset value 1) */
+#define LPC_PS(n)           ((n) & 7)   /* timer prescaler 2^n */
+#define LPS_LF              0x01    /* wake flag of the timer, write 1 to clear */
 #define DBGSEL_EN           0x80
 
 /* ---------------- Timer, PWM, CRC, System ---------------- */
@@ -420,7 +432,6 @@
 #define CRC_SRC_T0          0x10
 #define CRC_SRC_R1          0x18
 #define CRC_SRC_T1          0x20
-#define CRC_OWNER(n)        0           /* no owner bit any more: each unit can be used by either core */
 #define CRCLEN_ETH32        0x10        /* fixed IEEE 802.3 CRC-32 (any CRCLEN of 16..31) */
 #define CRCST_EQF           0x80
 #define CRCST_EQ            0x40

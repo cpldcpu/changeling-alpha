@@ -50,6 +50,8 @@ module rlcports (
     output     [1:0] rx_bit,
     output     [1:0] tx_strobe,      // transmitted data bits
     output     [1:0] tx_bit,
+    output     [7:0] pc_mask,        // PCMSK
+    output     [7:0] pc_prev,        // last stage of the pin synchroniser (the pin change event compares it with the stage before)
     output     [7:0] pins_sync       // synchronised levels of the bidirectional pins
 );
     // ---------------------------------------------------------------- synchronisers (rule A1)
@@ -86,6 +88,8 @@ module rlcports (
     assign io_prot = a_own;
     assign lc_own  = r_own;
     assign pc_evt  = |((p2 ^ pprev) & r_pcmsk);
+    assign pc_mask = r_pcmsk;
+    assign pc_prev = pprev;
 
     // ---------------------------------------------------------------- line cells and owner check
     // cell index: 0 receive 0, 1 transmit 0, 2 receive 1, 3 transmit 1

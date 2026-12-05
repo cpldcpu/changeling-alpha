@@ -2344,7 +2344,7 @@ the report are in the folder \texttt{analog/} of the repository.
 (\reg{OSCTRIM}). Table~\ref{tab:oscsim} gives the values from the simulation of the extracted layout.
 \item \textbf{Relaxation oscillator.} A dual-slope oscillator with a threshold derived from polysilicon
 resistors and MOS capacitors as integrating capacitors. It is the reference of the trim loop
-(\reg{REFSEL} = 3) and can serve as a slow clock for a sleep state; the digital part has no sleep state yet.
+(\reg{REFSEL} = 3) and clocks the wake-up timer of the stop mode (rules K13 to K16). It is not a source of the system clock.
 \item \textbf{Accuracy without a reference.} In the schematic simulation at a fixed trim value the ring
 frequency rises from 50 to 83\,MHz between $-40$ and 125\,$^\circ$C and falls by 10\,\% between 1.08 and 1.32\,V.
 The ring is therefore used with the trim loop. The relaxation oscillator changes by $\pm 1.5\,\%$ over the supply
@@ -2857,7 +2857,7 @@ Offset & Block & Registers \\
 \midrule
 \texttt{0x00} to \texttt{0x0F} & Receive cell 0 & 14 configuration registers \\
 \texttt{0x10} to \texttt{0x1F} & Transmit cell 0 & 14 configuration registers \\
-\texttt{0x20} to \texttt{0x2A} & Clocking & \reg{CLKCTL}, \reg{OSCTRIM}, \reg{CLKCDIV}, \reg{CLKPDIV}, \reg{TRINT}, \reg{TRCNT} (16), \reg{TRTGT} (16), \reg{TRWIN}, \reg{CLKOUT} \\
+\texttt{0x20} to \texttt{0x2E} & Clocking and stop mode & \reg{CLKCTL}, \reg{OSCTRIM}, \reg{CLKCDIV}, \reg{CLKPDIV}, \reg{TRINT}, \reg{TRCNT} (16), \reg{TRTGT} (16), \reg{TRWIN}, \reg{CLKOUT}, \reg{LPCTL}, \reg{LFCMP} (16), \reg{LPSTAT} \\
 \texttt{0x30} to \texttt{0x35} & 16-bit timer & \reg{TCR}, \reg{TCAP}, \reg{OCRA} (16), \reg{OCRB} (16) \\
 \texttt{0x38} to \texttt{0x3C} & PWM & \reg{PWMC}, \reg{PWMTOP}, \reg{PWM0}, \reg{PWM1}, \reg{PWM2} \\
 \texttt{0x40} to \texttt{0x4B} & CRC unit 0 & \reg{CRCCTL}, \reg{CRCLEN}, \reg{CRCPOLY} (16), \reg{CRCVAL} (32), \reg{CRCREF} (16) \\
@@ -2974,8 +2974,11 @@ Register & Addr. & 7 & 6 & 5 & 4 & 3 & 2 & 1 & 0 \\ \hline
 \texttt{TRTGTL/H} & \texttt{0x27/28} & \multicolumn{8}{c|}{\texttt{target, 16 bits}} \\ \hline
 \texttt{TRWIN} & \texttt{0x29} & \multicolumn{8}{c|}{\texttt{window}} \\ \hline
 \texttt{CLKOUT} & \texttt{0x2A} & \texttt{EN} & \multicolumn{4}{c|}{\textcolor{black!45}{--}} & \multicolumn{3}{c|}{\texttt{DIV}} \\ \hline
+\texttt{LPCTL} & \texttt{0x2B} & \texttt{STOP} & \texttt{LFRUN} & \texttt{WKOW} & \texttt{WKHOST} & \textcolor{black!45}{--} & \multicolumn{3}{c|}{\texttt{LFPS}} \\ \hline
+\texttt{LFCMPL/H} & \texttt{0x2C/2D} & \multicolumn{8}{c|}{\texttt{compare value, 16 bits}} \\ \hline
+\texttt{LPSTAT} & \texttt{0x2E} & \multicolumn{7}{c|}{\textcolor{black!45}{--}} & \texttt{LF} \\ \hline
 \end{tabular}
-\caption{Clocking registers. \reg{CLKCTL} and \reg{CLKCDIV} are protected.}
+\caption{Clocking registers. \reg{CLKCTL}, \reg{CLKCDIV} and \reg{LPCTL} are protected.}
 \end{table}
 
 \begin{table}[H]
@@ -3000,6 +3003,13 @@ Field & Reset & Meaning \\
 \reg{TRTGT} & 0 & Count that corresponds to the nominal frequency \\
 \reg{TRWIN} & 0 & A measurement is valid if it differs from the target by less than 64 times this value. 0 accepts every measurement. With a line cell as reference and a value other than 0, events not later than the target minus the window are not used \\
 \reg{CLKOUT} & 0 & Clock output enable, and divider: source clock divided by $2^{\mathtt{DIV}+1}$ \\
+\reg{STOP} & 0 & Stop request (rule K13). Cleared by hardware at a wake by a pin or the timer \\
+\reg{LFRUN} & 0 & The low-frequency timer runs (rule K14); enables the relaxation oscillator \\
+\reg{WKOW} & 0 & A low level on \texttt{uio[7]} keeps the clock running (rule K15) \\
+\reg{WKHOST} & 1 & \texttt{CS\_N} low keeps the clock running, and for four more cycles (rule K15) \\
+\reg{LFPS} & 0 & Prescaler of the low-frequency timer: $2^{\mathtt{LFPS}}$ periods of the relaxation oscillator per tick \\
+\reg{LFCMP} & 0 & Compare value of the timer: wake after $(\mathtt{LFCMP}+1)\cdot 2^{\mathtt{LFPS}}$ periods, repeated \\
+\reg{LF} & 0 & Wake flag of the timer (\reg{LPSTAT} bit 0); write 1 to clear. Sets the event flag \reg{TRIM} \\
 \bottomrule
 \end{tabularx}
 \caption{Clocking fields. ``Strap'' means the reset value follows the clock source strap pin.}
@@ -3261,6 +3271,24 @@ period when \reg{OSCTRIM} changes. While it runs from the oscillator, the change
 \item \textbf{Clock output.} The source clock divided by $2^{\mathtt{DIV}+1}$, from a free-running counter.
 \item \textbf{Access.} The clocking registers are on the register bus and need the system clock. They are not
 affected by the core reset bit of the host link.
+\item \textbf{Stop mode: clock gate.} A gate (library clock gate) sits behind the or of the two source gates. Its enable is
+$\overline{\mathtt{STOP}\wedge sleep\_ok}\vee wake$. \emph{sleep\_ok} is true when every enabled core waits and no wait is
+ending (no event of the mask and no enabled interrupt present). The enable is built from flip-flops on the system clock and
+the always-on flip-flops of K15, so a core that is about to leave its wait always holds the clock. The registers, the cores,
+the memories and the peripherals are behind the gate; the stop does not change their state.
+\item \textbf{Low-frequency timer.} \reg{LPCTL.LFRUN} enables the relaxation oscillator and releases a counter on its clock:
+a prescaler of $2^{\mathtt{LFPS}}$ periods and a 16-bit count. When the count is \reg{LFCMP} the count restarts and a toggle
+flip-flop changes. \reg{LFRUN} = 0 holds the counters in reset asynchronously (the oscillator may be off), the release is
+synchronised to the slow clock. \reg{LFPS} and \reg{LFCMP} are static while \reg{LFRUN} = 1.
+\item \textbf{Wake.} Always-on flip-flops on the source clock in front of the gate: the toggle of K14 through a synchroniser
+sets a flag, \reg{LPSTAT.LF}, until firmware writes 1; the pins through two stages, compared with the last stage of the pin
+synchroniser of the system clock (a difference on a pin of \reg{PCMSK} is a wake until the system clock has taken it over);
+\texttt{CS\_N} through two stages with four cycles of hold (\reg{WKHOST}); \texttt{uio[7]} low (\reg{WKOW}). While the flag or a
+difference is present the clock runs. The flag also sets the event flag \reg{TRIM} once. A pin wake sets \reg{PC} when the
+system clock runs again, because the synchroniser chain of the pin-change event is only frozen.
+\item \textbf{STOP is one shot.} \reg{STOP} is cleared in the cycle in which a timer or pin wake is seen, so a wait for an event
+that only the stopped part can create does not hang the chip beyond that wake. A write of \reg{STOP} while a wake is present
+is cleared at once. The host link wake does not clear it: the clock stops again after the access.
 \end{enumerate}
 
 \subsection{Implementation and verification of pins, cell array and event flags}\label{sec:perver}
@@ -3366,7 +3394,8 @@ test are independent of the model; the timer and PWM checks are directed expecta
 gating cells, their enable logic, the three reset synchronisers, the presence counters and the trim register
 on the oscillator clock. \texttt{rclk\_ctl} holds the registers, the presence check, the dividers, the trim
 counter with window and loop, the clock output and the debug signal, all on the system clock (rules K1 to
-K12).
+K12), and the stop mode registers. The clock gate, the always-on wake logic and the low-frequency timer
+are in \texttt{rclk\_src} and \texttt{rclk\_lf} (rules K13 to K16).
 
 The testbench runs the block with an external clock of 60\,MHz and a model of the oscillator whose frequency
 follows the trim inputs in steps of 0.5\,\% and starts 15\,\% low. The two clocks are unrelated. A monitor

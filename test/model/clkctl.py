@@ -13,6 +13,7 @@ from collections import Counter
 M16 = 0xFFFF
 CLKCTL, OSCTRIM, CDIV, PDIV, TRINT, TRCNTL, TRCNTH, TGTL, TGTH, TRWIN, CLKOUT = (0x120 + i for i in range(11))
 CLKSTAT, DBGSEL = 0x00F, 0x152
+LPCTL, LFCMPL, LFCMPH, LPSTAT = 0x12B, 0x12C, 0x12D, 0x12E   # stop mode (K13-K16); the block test keeps sleep_ok, wake_pin and lf_flag low
 
 
 class ClkCtl:
@@ -25,6 +26,7 @@ class ClkCtl:
         s.sel = 0                                # selected source (the one that rclk_src is told)
         s.trim = 0x80; s.cdiv = 1; s.pdiv = 0; s.int = 0; s.tgt = 0; s.win_r = 0; s.cko_r = 0; s.dbg_r = 0
         s.cnth_lat = 0
+        s.lpctl = 0x10; s.lfcl = 0; s.lfch = 0      # LPCTL: STOP LFRUN WKOW WKHOST - LFPS (WKHOST is set by reset)
         s.se = [0, 0, 0]; s.so = [0, 0, 0]; s.sa = [0, 0]
         s.wctr = 0; s.seen_e = 0; s.seen_o = 0; s.pres_e = 0; s.pres_o = 0
         s.sh = [0, 0, 0]; s.sp = [0, 0, 0]; s.ss = [0, 0, 0]       # reference synchronisers
@@ -56,19 +58,22 @@ class ClkCtl:
         if addr == TGTH: return s.tgt >> 8
         if addr == TRWIN: return s.win_r
         if addr == CLKOUT: return s.cko_r
+        if addr == LPCTL: return s.lpctl
+        if addr == LFCMPL: return s.lfcl
+        if addr == LFCMPH: return s.lfch
         return 0
 
     def step(s, strap=0, addr=0, re=0, we=0, wd=0, unlock=0, host=0, tgl_ext=0, tgl_osc=0, open_osc=0,
              ref_host=0, ref_pin=0, ref_evt=(0, 0), smp=(0, 0), acc=(0, 0), txs=(0, 0), ccen=(0, 0), hold=0, clk_slow=0):
         c = s.cov
         ok = unlock or host
-        if we: c['write_%03x%s' % (addr, '' if addr not in (CLKCTL, CDIV) else ('_accepted' if ok else '_rejected'))] += 1
+        if we: c['write_%03x%s' % (addr, '' if addr not in (CLKCTL, CDIV, LPCTL) else ('_accepted' if ok else '_rejected'))] += 1
         if re: c['read_%03x' % addr] += 1
         if (s.dbg_r >> 7): c['debug_sel_%d_enabled_cycles' % (s.dbg_r & 15)] += 1
         if s.cko_r >> 7: c['clock_out_div_%d_cycles' % (s.cko_r & 7)] += 1
         if s.cdiv: c['core_div_nonzero_cycles'] += 1
         if s.pdiv: c['periph_div_nonzero_cycles'] += 1
-        prot = int(addr in (CLKCTL, CDIV))
+        prot = int(addr in (CLKCTL, CDIV, LPCTL))
         rd = s.read(addr, strap) if re else 0
         sel_o = s.sel if s.booted else strap
         # K1 (literal): the enable of the oscillator stays active while it is the requested or the active source
@@ -127,6 +132,9 @@ class ClkCtl:
         s.cc = cc_n; s.cke = int(cc_n == 0); s.pc = pc_n; s.ptick = int(pc_n == 0)
         if we and addr == CDIV and ok: s.cdiv = wd
         if we and addr == PDIV: s.pdiv = wd
+        if we and addr == LPCTL and ok: s.lpctl = wd & 0xF7
+        if we and addr == LFCMPL: s.lfcl = wd
+        if we and addr == LFCMPH: s.lfch = wd
         # trim counter
         s.sh = [ref_host] + s.sh[:2]; s.sp = [ref_pin] + s.sp[:2]; s.ss = [clk_slow] + s.ss[:2]
         dq = s.done_q

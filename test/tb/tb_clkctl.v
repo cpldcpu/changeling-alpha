@@ -12,7 +12,8 @@ module tb_clkctl;
         .io_rdata(rd), .io_unlock(unl), .io_prot(prot), .tgl_ext(te), .tgl_osc(to), .open_osc(oo), .sel(sel), .osc_en(osc_en),
         .relax_en(), .trim_sys(trim), .cke(cke), .ptick(ptick), .clk_slow(1'b0), .ref_host(rh), .ref_pin(rp), .ref_evt(rev), .trim_evt(trim_evt),
         .smp_evt(smp), .acc_evt(acc), .tx_strobe(txs), .core_cen(ccen), .bus_hold(hold), .cko_en(cko_en), .cko(cko),
-        .dbg_en(dbg_en), .dbg(dbg));
+        .dbg_en(dbg_en), .dbg(dbg),
+        .sleep_ok(1'b0), .wake_pin(1'b0), .lf_flag(1'b0), .stop_cond(), .wk_host(), .wk_ow(), .lf_run(), .lf_clr(), .lf_ps(), .lf_cmp());
     integer fi, fo; reg [1023:0] fin, fout;
     reg [15:0] a [0:19];
     initial begin
