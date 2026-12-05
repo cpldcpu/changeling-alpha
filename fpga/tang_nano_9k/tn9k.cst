@@ -1,0 +1,84 @@
+// Tang Nano 9K (GW1NR-LV9QN88PC6/I5) pin constraints for Changeling-alpha-lite.
+// Pin numbers from the Sipeed schematic (Tang_Nano_9k_3672) and the Sipeed example repository.
+// J5/J6 = the two 2x24 headers. Only 3.3 V pins are used on the headers (the J6 pins 79..88 are 1.8 V).
+
+IO_LOC "clk27" 52;
+IO_PORT "clk27" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+
+// buttons S1/S2 are on the 1.8 V bank, active low
+IO_LOC "s1_n" 3;
+IO_PORT "s1_n" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+IO_LOC "s2_n" 4;
+IO_PORT "s2_n" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+
+// BL702 USB-UART
+IO_LOC "uart_tx" 17;
+IO_PORT "uart_tx" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_LOC "uart_rx" 18;
+IO_PORT "uart_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// LEDs, active low (bank 3, 1.8 V)
+IO_LOC "led_n[0]" 10;
+IO_LOC "led_n[1]" 11;
+IO_LOC "led_n[2]" 13;
+IO_LOC "led_n[3]" 14;
+IO_LOC "led_n[4]" 15;
+IO_LOC "led_n[5]" 16;
+IO_PORT "led_n[0]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_PORT "led_n[1]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_PORT "led_n[2]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_PORT "led_n[3]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_PORT "led_n[4]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+IO_PORT "led_n[5]" IO_TYPE=LVCMOS18 PULL_MODE=UP DRIVE=8;
+
+// chip inputs ui[7:0]   (J5 pins: ui[1] pull-up = CS_N idle high, ui[3] pull-down = external clock strap)
+IO_LOC "ui[0]" 25;
+IO_LOC "ui[1]" 26;
+IO_LOC "ui[2]" 27;
+IO_LOC "ui[3]" 28;
+IO_LOC "ui[4]" 29;
+IO_LOC "ui[5]" 30;
+IO_LOC "ui[6]" 33;
+IO_LOC "ui[7]" 34;
+IO_PORT "ui[0]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_PORT "ui[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+IO_PORT "ui[2]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_PORT "ui[3]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_PORT "ui[4]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_PORT "ui[5]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_PORT "ui[6]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+IO_PORT "ui[7]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+// chip outputs uo[7:0]   (J5)
+IO_LOC "uo[0]" 40;
+IO_LOC "uo[1]" 35;
+IO_LOC "uo[2]" 41;
+IO_LOC "uo[3]" 42;
+IO_LOC "uo[4]" 51;
+IO_LOC "uo[5]" 53;
+IO_LOC "uo[6]" 54;
+IO_LOC "uo[7]" 55;
+IO_PORT "uo[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_PORT "uo[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_PORT "uo[2]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_PORT "uo[3]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_PORT "uo[4]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_PORT "uo[5]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_PORT "uo[6]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_PORT "uo[7]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+// chip bidirectional uio[6:0]   (uio[7] is the 1-wire host link on the BL702 UART)
+IO_LOC "uio[0]" 56;
+IO_LOC "uio[1]" 57;
+IO_LOC "uio[2]" 63;
+IO_LOC "uio[3]" 48;
+IO_LOC "uio[4]" 49;
+IO_LOC "uio[5]" 31;
+IO_LOC "uio[6]" 32;
+IO_PORT "uio[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_PORT "uio[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_PORT "uio[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_PORT "uio[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_PORT "uio[4]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_PORT "uio[5]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+IO_PORT "uio[6]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;

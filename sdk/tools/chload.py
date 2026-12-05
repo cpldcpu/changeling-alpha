@@ -240,10 +240,12 @@ class OneWireTransport(HostTransport):
         break_ms: float = 10.0,
         timeout: float = 0.5,
         ser_obj=None,
+        break_mode: str = "line",
     ):
         self.baud = baud
         self.echo = echo
         self.break_ms = break_ms
+        self.break_mode = break_mode  # "line": UART break condition, "byte": a 0x00 byte (9 bit times low)
         self._owns_ser = ser_obj is None
         if ser_obj is not None:
             self._ser = ser_obj
@@ -288,9 +290,19 @@ class OneWireTransport(HostTransport):
         self._drain()
         brk_s = max(self.break_ms / 1000.0, 15.0 / self.baud)
         bit_s = 1.0 / self.baud
-        self._ser.break_condition = True
-        time.sleep(brk_s)
-        self._ser.break_condition = False
+        if self.break_mode == "byte":
+            # Some USB-UART bridges (e.g. the BL702 of the Tang Nano 9K) do not drive the line for a break
+            # condition. A 0x00 byte holds the line low for 9 bit times, which the chip also treats as a BREAK
+            # (>= 256 system clocks low); only works when 9 bit times are long enough for the chip's current baud.
+            self._ser.write(b"\x00")
+            if self.echo:
+                self._ser.read(1)  # wait for the echo: USB-UART latency can exceed 12 bit times at high baud rates
+            else:
+                time.sleep(max(12.0 * bit_s, 0.01))
+        else:
+            self._ser.break_condition = True
+            time.sleep(brk_s)
+            self._ser.break_condition = False
         time.sleep(2.5 * bit_s)
         self._drain()
         self._tx([0x55])
@@ -576,6 +588,7 @@ def _make_transport(args: argparse.Namespace) -> HostTransport:
             echo=not args.no_echo,
             break_ms=args.break_ms,
             timeout=args.timeout,
+            break_mode=args.break_mode,
         )
     if args.mode == "spi":
         parts = args.spi_dev.split(",")
@@ -597,6 +610,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--baud", type=int, default=115200, help="Baud rate for 1w mode (default: 115200)")
     p.add_argument("--no-echo", action="store_true", help="Do not drain local TX echo in 1w mode")
     p.add_argument("--break-ms", type=float, default=10.0, help="BREAK duration in ms for 1w sync (default: 10)")
+    p.add_argument("--break-mode", choices=("line", "byte"), default="line",
+                   help="1w sync: UART break condition (default) or a 0x00 byte, for USB-UART bridges that do not send a break")
     p.add_argument("--timeout", type=float, default=0.5, help="Serial RX timeout in s (default: 0.5)")
     p.add_argument("--spi-backend", choices=("spidev", "ftdi"), default="spidev", help="SPI adapter backend")
     p.add_argument("--spi-dev", default="0,0", help="spidev bus,device (default: 0,0)")

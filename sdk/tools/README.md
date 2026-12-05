@@ -22,6 +22,8 @@ USB-UART RX ----------------+        |
 
 If using a true open-drain driver or a bus without local RX echo, pass `--no-echo`.
 
+Some USB-UART bridges (for example the BL702 on the Tang Nano 9K) do not drive the line for a UART break condition, so the sync fails on the first try after a reset or a baud change. Pass `--break-mode byte` to start the sync with a `0x00` byte (9 bit times low) instead; the chip only needs a low of 256 system clocks. A switch from a slow to a fast baud rate may still need a second try, because the `0x00` has to be longer than 9.5 bit times of the baud rate the chip is currently locked to.
+
 ### SPI Mode (`--mode spi`)
 
 Connect directly at target logic voltage (mode 0, MSB first, `SCK <= f_sys / 8`, e.g. `<= 7.5 MHz` at `60 MHz` or `<= 1 MHz` on the untrimmed internal oscillator):
