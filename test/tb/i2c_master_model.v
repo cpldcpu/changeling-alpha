@@ -33,7 +33,7 @@ integer i2cm_lostbit = -1, i2cm_t_go = 0, i2cm_t_chipsda = 0, i2cm_t_mysda = 0, 
 reg i2cm_chip_ch = 0; reg [7:0] i2cm_log [0:63];
 reg [7:0] i2cm_rv; reg i2cm_ra, i2cm_rr;
 wire i2cm_chip_low = uio_oe[4] & ~uio_out[4];
-function [7:0] i2cm_peek(input integer a); reg [15:0] w; begin w = `RAMW[a >> 1]; i2cm_peek = (a & 1) ? w[15:8] : w[7:0]; end endfunction
+function [7:0] i2cm_peek(input integer a); reg [31:0] w; begin w = `RAMW[(a >> 2) & 1023]; i2cm_peek = w >> (8 * (a & 3)); end endfunction
 function [7:0] i2cm_w(input integer i); i2cm_w = 8'h3C + 27 * i; endfunction
 function [7:0] i2cm_r(input integer i); i2cm_r = 8'h69 + 3 * i; endfunction
 // ---------------------------------------------------------------- monitors

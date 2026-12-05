@@ -8,7 +8,7 @@ module tb_tim;
     reg ptick, io_core, io_host, io_re, io_we; reg [8:0] io_addr; reg [7:0] io_wdata, pins;
     reg [1:0] acc, rf, rxs, rxb, txs, txb, rxf;
     wire [7:0] rd; wire capt, oca, ocb, ovf; wire [2:0] pen, pout;
-    rtimers dut (.clk(clk), .rst_n(rst_n), .ptick(ptick), .io_addr(io_addr), .io_core(io_core), .io_host(io_host),
+    rtimers dut (.clk(clk), .rst_n(rst_n), .ptick(ptick), .io_addr(io_addr), .io_core(io_core),
         .io_re(io_re), .io_we(io_we), .io_wdata(io_wdata), .io_rdata(rd), .pins_sync(pins), .acc_evt(acc),
         .ref_evt(rf), .rx_strobe(rxs), .rx_frame(rxf), .rx_bit(rxb), .tx_strobe(txs), .tx_bit(txb),
         .capt_evt(capt), .oca_evt(oca), .ocb_evt(ocb), .ovf_evt(ovf), .pwm_en(pen), .pwm_out(pout));

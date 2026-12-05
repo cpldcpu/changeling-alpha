@@ -35,7 +35,8 @@ Addr. & Name & Access & Reset & Per core & Function \\
 \texttt{0x27} & \reg{TCNTH} & R/W & \texttt{0x00} & & 16-bit timer count, high byte \\
 \texttt{0x28} & \reg{ICRL} & R & \texttt{0x00} & & Capture value, low byte \\
 \texttt{0x29} & \reg{ICRH} & R & \texttt{0x00} & & Capture value, high byte \\
-\texttt{0x2A} & \reg{CRCIN}, \reg{CRCST} & R/W & \texttt{0x00} & & Write: feeds one byte to the CRC unit. Read: status of the CRC unit, bit 7 \reg{EQF}, bit 6 \reg{EQ}, bit 5 \reg{BUSY} \\
+\texttt{0x2A} & \reg{CRCIN}, \reg{CRCST} & R/W & \texttt{0x00} & & Write: feeds one byte to CRC unit 0. Read: status of CRC unit 0, bit 7 \reg{EQF}, bit 6 \reg{EQ}, bit 5 \reg{BUSY} \\
+\texttt{0x2B} & \reg{CRC1IN}, \reg{CRC1ST} & R/W & \texttt{0x00} & & The same for CRC unit 1 \\
 \midrule
 \texttt{0x3C} & \reg{CCP} & W & -- & yes & Signature for protected writes \\
 \texttt{0x3D} & \reg{SPL} & R/W & \texttt{0x3F} & yes & Stack pointer, low byte \\
@@ -43,5 +44,5 @@ Addr. & Name & Access & Reset & Per core & Function \\
 \texttt{0x3F} & \reg{SREG} & R/W & \texttt{0x00} & yes & Status flags \\
 \bottomrule
 \end{tabularx}
-\caption{Fast I/O tier. Addresses \texttt{0x00} to \texttt{0x1F} are bit-addressable. Addresses not listed are reserved. 35 of 64 are used.}
+\caption{Fast I/O tier. Addresses \texttt{0x00} to \texttt{0x1F} are bit-addressable. Addresses not listed are reserved. 36 of 64 are used.}
 \end{table}

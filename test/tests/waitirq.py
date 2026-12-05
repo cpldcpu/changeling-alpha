@@ -32,7 +32,7 @@ here = os.path.dirname(os.path.abspath(__file__)); root = os.path.join(here, "..
 BUILD = os.path.join(root, "build", "wi"); os.makedirs(BUILD, exist_ok=True)
 VVP = os.environ.get("WI_VVP", os.path.join(root, "build", "tb_sys.vvp"))
 
-RTL = "../src/rsoc8/rtl/rcore8d.v ../src/rsoc8/rtl/rdual.v ../src/rsoc8/rtl/rlinecells.v ../src/rsoc8/rtl/rlcports.v ../src/rsoc8/rtl/revents.v ../src/rsoc8/rtl/rtimers.v ../src/rsoc8/rtl/rclock.v ../src/rsoc8/rtl/rhost.v ../src/rsoc8/rtl/rpe_top.v ../src/rsoc8/rtl/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
+RTL = "../src/rsoc8/rtl/rcore8d.v ../src/rsoc8/rtl/rdual.v ../src/rsoc8/rtl/rlinecells.v ../src/rsoc8/rtl/rlcports.v ../src/rsoc8/rtl/revents.v ../src/rsoc8/rtl/rtimers.v ../src/rsoc8/rtl/rclock.v ../src/rsoc8/rtl/rhost.v ../src/rsoc8/rtl/rpe_top.v ../src/rsoc8/rtl/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_1024x32_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
 
 def build(name, text):
     s = os.path.join(BUILD, name + ".S"); open(s, "w").write(text)

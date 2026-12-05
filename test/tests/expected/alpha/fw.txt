@@ -1,9 +1,10 @@
 fw1 (one core: UART through line cells, time base, pin change interrupt, flags): EXIT 0 (core 0) cycles 1578
 fw2 (two cores: UART between the cores, shared memory, flags, lock):            EXIT 0 (core 0) cycles 2953
 fw3 (10BASE-T frame at 6 clock cycles per bit, both-edge sampling):              EXIT 0 (core 0) cycles 2409
-fw6 (timer compare and capture, PWM, CRC from software and from line cells):    PWM cycles 3001 high 751 1501 3001 EXIT 0 (core 0) cycles 14182 
+fw6 (timer compare and capture, PWM, CRC from software and from line cells):    PWM cycles 3001 high 751 1501 3001 EXIT 0 (core 0) cycles 14158 
 fw7 (clocking: dividers, measurement against a reference pin, window, outputs):   EXIT 0 (core 0) cycles 11976 
 fw8 (program protection: write enables, limit, lock):                            EXIT 0 (core 0) cycles 163 
+fw15 (4 KB data memory, both CRC units from software):                       EXIT 0 (core 0) cycles 49580 
 fw1 loaded through the host link:                                                HOST load ok HOST read in reset ok EXIT 0 (core 0) cycles 1578 
 fw2 (two images) loaded through the host link:                                   HOST load ok HOST read in reset ok EXIT 0 (core 0) cycles 2953 
 host link: status, mailbox, halt, memory and register access, step, inject, break: HOST PASS EXIT 0 (core 0) cycles 48497 
@@ -12,7 +13,7 @@ the same with the core clock enabled every second cycle (reset value):          
 -- cores at half the clock rate (+cdiv=2), peripherals at the full rate
 fw1: EXIT 0 (core 0) cycles 2216 
 fw2: EXIT 0 (core 0) cycles 4156 
-fw6: PWM cycles 3003 high 753 1503 3003 EXIT 0 (core 0) cycles 20938 
+fw6: PWM cycles 3003 high 753 1503 3003 EXIT 0 (core 0) cycles 20890 
 fw3 (expected to fail with 110: one core cannot serve both directions):  EXIT 110 (core 0) cycles 3058 
 fw5 (10BASE-T, one core sends, the other receives):                      EXIT 0 (core 0) cycles 4912 
 fw4 (10BASE-T receive from a generator, 6 clock cycles per bit):         EXIT 0 (core 0) cycles 4660 
@@ -20,7 +21,7 @@ fw4 (10BASE-T receive from a generator, 6 clock cycles per bit):         EXIT 0 
 fw4, bit time 28500 ps: EXIT 0 (core 0) cycles 2759 
 fw4, bit time 30000 ps: EXIT 0 (core 0) cycles 2798 
 fw4, bit time 31500 ps: EXIT 0 (core 0) cycles 2836 
-directed: 1821 cycles, 0 errors
+directed: 3210 cycles, 0 errors
 random: seeds 0..99, 0 mismatching
 fwusb (USB HID device, enumeration by the host model), divider 1 and 4:  USB PASS USB PASS 
 fwsens (I2C sensor with interrupt line to USB reports), divider 1:       SENSOR: events 19, reports 16 (2 with error bit), dropped 2, I2C reads 16 SENSOR: SCL period 1460 to 25330 ns inside a transfer (shortest: 684.9 kHz) USB PASS 

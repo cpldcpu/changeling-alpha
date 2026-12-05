@@ -1,0 +1,23 @@
+% SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
+% SPDX-License-Identifier: Apache-2.0
+% Styles of the line cell figures lc_*.tex (one block size and font; heavy main path, accent pair links,
+% dashed arrows to other blocks). Needs tikz with arrows.meta and calc, and the colours of the datasheet.
+\tikzset{
+  % blocks: one size, one font. fillA data path, fillB timing, fillD buffer, fillC other block
+  lcblk/.style={draw=ink,line width=0.5pt,rounded corners=1.5pt,align=center,font=\footnotesize\bfseries,
+              minimum width=22mm,minimum height=11mm,text width=20mm,inner sep=1pt},
+  lccell/.style={lcblk,minimum width=56mm,text width=52mm,minimum height=14mm},
+  % lines: main path heavy, side signals light, pair links accent, dashed = to another block
+  lcmain/.style={-{Stealth[length=2.2mm]},line width=1.1pt},
+  lcside/.style={-{Stealth[length=2mm]},line width=0.5pt},
+  lcpair/.style={-{Stealth[length=2mm]},line width=0.8pt,accent},
+  lcoth/.style={-{Stealth[length=2mm]},line width=0.5pt,dashed},
+  lcbus/.style={line width=1.2pt,accent},
+  lcbusar/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]},line width=0.5pt},
+  % text
+  lcal/.style={font=\footnotesize,inner sep=1.5pt},                 % arrow label
+  lcep/.style={font=\footnotesize,inner sep=1.5pt,align=center},    % labelled endpoint
+  lcreg/.style={font=\footnotesize\ttfamily,text=black!60,inner sep=1pt,anchor=north east}, % register, below left of a block
+  lcbar/.style={font=\footnotesize,text=accent,inner sep=1pt}
+}
+\newcommand{\lcregl}[2]{\node[lcreg] at ($(#1.south)+(-1,-0.8)$) {#2};}

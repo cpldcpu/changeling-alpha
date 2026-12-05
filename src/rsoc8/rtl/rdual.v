@@ -37,7 +37,7 @@ module rdual #(
     input  [15:0]       cm1_rdata,
 
     // data memory, synchronous read
-    output [10:0]       dm_addr,
+    output [11:0]       dm_addr,        // byte address in the 4 KB data memory
     output              dm_re,
     output              dm_we,
     output [7:0]        dm_wdata,
@@ -93,7 +93,7 @@ module rdual #(
     wire [10:0] pa0, pa1;               // code port address
     wire        pr0, pr1, pw0, pw1, ps0, ps1, pd0, pd1;
     wire [7:0]  pwd0, pwd1;
-    wire [10:0] da0, da1;
+    wire [11:0] da0, da1;
     wire        dr0, dr1, dw0, dw1;
     wire [7:0]  dwd0, dwd1;
     wire        rq0, rq1;
@@ -188,7 +188,7 @@ module rdual #(
 
     wire gs = h_io ? h_core : g1;       // core whose registers are addressed
     wire c_we = (g0 & iw0) | (g1 & iw1);                // write by a core
-    assign dm_addr  = h_dm ? h_addr[10:0] : g1 ? da1 : da0;
+    assign dm_addr  = h_dm ? h_addr[11:0] : g1 ? da1 : da0;
     assign dm_re    = (h_dm & ~h_we) | (g0 & dr0) | (g1 & dr1);
     assign dm_we    = (h_dm &  h_we) | (g0 & dw0) | (g1 & dw1);
     assign dm_wdata = h_dm ? h_wdata : g1 ? dwd1 : dwd0;
@@ -353,7 +353,7 @@ module rdual #(
     assign core_cen  = cen;
     assign idle      = ~(|(en & ~wt & ~brkf & ~halt_req));
 
-    rcore8d #(.PC_W(11), .CODE_ID(0), .NIRQ(NIRQ), .HAS_H(HAS_H), .SP_RESET(16'h083F)) core0 (
+    rcore8d #(.PC_W(11), .CODE_ID(0), .DM_AW(12), .NIRQ(NIRQ), .HAS_H(HAS_H), .SP_RESET(16'h083F)) core0 (
         .clk(clk), .rst_n(rst_n), .cen(cen[0]), .start(start[0]),
         .pm_addr(pa0), .pm_re(pr0), .pm_we(pw0), .pm_wsel(ps0), .pm_wdata(pwd0), .pm_dacc(pd0), .pm_rdata(prd0),
         .dm_addr(da0), .dm_re(dr0), .dm_we(dw0), .dm_wdata(dwd0), .dm_rdata(dm_rdata),
@@ -362,7 +362,7 @@ module rdual #(
         .io_unlock(ul0), .io_prot(prot),
         .irq(irq0 & ~{NIRQ{jmask[0]}}), .irq_ack(ak0), .irq_en(ie0), .sleep(sl0), .brk(bk0), .dbg_pc(dbg_pc0), .inj(jmask[0]), .at_start(at[0]));
 
-    rcore8d #(.PC_W(10), .CODE_ID(1), .NIRQ(NIRQ), .HAS_H(HAS_H), .SP_RESET(16'h043F)) core1 (
+    rcore8d #(.PC_W(10), .CODE_ID(1), .DM_AW(12), .NIRQ(NIRQ), .HAS_H(HAS_H), .SP_RESET(16'h043F)) core1 (
         .clk(clk), .rst_n(rst_n), .cen(cen[1]), .start(start[1]),
         .pm_addr(pa1), .pm_re(pr1), .pm_we(pw1), .pm_wsel(ps1), .pm_wdata(pwd1), .pm_dacc(pd1), .pm_rdata(prd1),
         .dm_addr(da1), .dm_re(dr1), .dm_we(dw1), .dm_wdata(dwd1), .dm_rdata(dm_rdata),

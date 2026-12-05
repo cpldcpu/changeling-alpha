@@ -48,6 +48,16 @@ Setup and hold slack values are post-extraction (`OpenROAD.RCX` + multi-corner `
 | `45905736124` | Three `1024x16` SRAMs side-by-side (`cca98f4`) | **Pass** (`2h 37m`): slow `+2.76 ns`, typ `+5.62 ns`, fast `+5.36 ns`, hold `+0.15 ns`, 0 DRC/LVS, `28,251` cells, WL `1.37 m` |
 | `46205821333` | Draft 0.38 RTL: 1-wire auto-baud UART host link + `HOSTCTL` (`35781d2`) | **Pass:** `gds`, `precheck`, `gl_test`, and `viewer` all pass |
 
+### Pending: `alpha` with 4 KB data memory and two CRC units (not hardened yet)
+
+The dual-core RTL now has a 4 KB shared data memory (one `RM_IHPSG13_1P_1024x32_c2_bm_bist`, the macro of `alpha-lite`,
+in place of the third `1024x16`) and two CRC units of the `alpha-lite` type in `rtimers.v`. RTL regressions pass; the
+`8x4` flow has not been run with this RTL. `variants/alpha/config.json` places the macros at `x = 520.40` (`m_code0`),
+`767.68` (`m_data`, `1024x32`) and `1194.80` (`m_code1`), all on the `3.36 + n x 11.24 um` grid with `10.48 um` gaps, and
+takes over two settings that `alpha-lite` needed for the `1024x32` macro: a `Metal4` routing obstruction over it and
+`RUN_IRDROP_REPORT = false` (PSM-0043 false shorts). Yosys with the SG13CMOS5L cells (`syn/syn_top.ys` flow): `rtimers` `31,346 -> 39,634 um^2` (`+26 %`, `+54` flip-flops),
+whole chip logic `233,752 -> 242,984 um^2` (`+3.9 %`, `2,173 -> 2,228` flip-flops); the macro row grows by `180 um`.
+
 ## 4. Open Technical Items & Timing Boundaries
 
 1. **Formal exception scope ([`test/formal/`](../test/formal/)):** Proved for core dividers `2..4` on `rdual.v` + `rcore8d.v` (dual-core `alpha`). Not separately re-run on `rsingle.v`, nor proved on `rhost.v`, `rclock.v`, dividers `> 4`, or SDF-annotated post-layout timing.

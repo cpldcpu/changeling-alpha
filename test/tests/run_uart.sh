@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 RTLDIR=../src/rsoc8/rtl
 FW=../src/rsoc8/fw
-RTL="$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlinecells.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
+RTL="$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlinecells.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_1024x32_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
 iverilog -g2005 -DSIM -DFUNCTIONAL -o build/tb_sys.vvp tb/tb_sys.v $RTL || exit 1
 iverilog -g2005 -DSIM -DFUNCTIONAL -o build/tb_sys_old.vvp tb/tb_sys.v $(echo $RTL | sed "s#$RTLDIR/rhost.v#tb/old/rhost_before_032.v#") || exit 1      # host link before the fix of the mailbox read
 B() { sh $FW/build_u.sh "$@" > /dev/null 2>&1 || echo "BUILD FAILED $2"; }

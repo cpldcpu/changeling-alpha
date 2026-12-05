@@ -5,11 +5,15 @@
 # example: sh fw/build_x.sh fwx_c0 x_echo 0 "-DROLE_ECHO -DTWO"
 set -e
 FW=$(dirname "$0")
+SDK="$FW/../../../sdk"
 mkdir -p build
+sh "$SDK/lib/build.sh" build
 S=$1; O=$2; C=${3:-0}; D=$4
-OFF=0x4000; DATA=""
-[ "$C" = 1 ] && OFF=0x4800 && DATA="-Wl,--section-start=.data=0x800440"
-avr-gcc -mmcu=attiny40 -Os -Wall -I"$FW" $D -Wl,--defsym=__RODATA_PM_OFFSET__=$OFF -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 $DATA -o build/$O.elf "$FW/$S.c" $EXTRA
+OFF=0x4000; DATA=""; CDEF=""
+[ "$C" = 1 ] && OFF=0x4800 && DATA="-Wl,--section-start=.data=0x800440" && CDEF="-DCORE1"
+avr-gcc -mmcu=attiny40 -Os -Wall -ffreestanding -nostdlib -DCRT0_VECTORS $CDEF -I"$SDK/include" -I"$FW" $D \
+    -Wl,--defsym=__RODATA_PM_OFFSET__=$OFF -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 $DATA \
+    -o build/$O.elf "$SDK/crt/crt0.S" "$FW/$S.c" $EXTRA -Lbuild -lchangeling -lgcc
 avr-objcopy -O binary build/$O.elf build/$O.bin
 python3 -c "
 b=open('build/$O.bin','rb').read(); b+=b'\0'*(len(b)%2)

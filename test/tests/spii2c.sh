@@ -8,7 +8,7 @@
 cd "$(dirname "$0")/.."
 mkdir -p build
 RTLDIR=../src/rsoc8/rtl
-RTL=${RTL:-"$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlinecells.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"}
+RTL=${RTL:-"$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlinecells.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_1024x32_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"}
 SIM=${SIM:-build/tb_sys.vvp}
 [ -n "$NOCOMPILE" ] || iverilog -g2005 -DSIM -DFUNCTIONAL -o $SIM tb/tb_sys.v $RTL || exit 1
 PARTS=${*:-"spim spis i2cm i2cs arb fault"}
@@ -249,7 +249,7 @@ fi
 if has fault; then
 echo "== fault insertion in temporary RTL copies (build/rtlf): the SPI slave tests must fail"
 mkdir -p build/rtlf
-RT="$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
+RT="$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_1024x32_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
 sed '/assign o_drive/s/cs_ok & //' $RTLDIR/rlinecells.v > build/rtlf/a.v
 sed '/wire t1_adv/s/ & ~(CPHA & tfirst)//' $RTLDIR/rlinecells.v > build/rtlf/b.v
 cmp -s $RTLDIR/rlinecells.v build/rtlf/a.v && { echo "FAIL fault a not applied"; NBAD=$((NBAD+1)); }

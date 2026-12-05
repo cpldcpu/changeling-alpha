@@ -65,11 +65,11 @@ Address & Name & Access & Reset & Function \\
 \texttt{0x3F3B} & \texttt{PWM1} & R/W & \texttt{0x00} & High time of channel 1 \\
 \texttt{0x3F3C} & \texttt{PWM2} & R/W & \texttt{0x00} & High time of channel 2 \\
 \midrule
-\texttt{0x3F40} & \texttt{CRCCTL} & R/W & \texttt{0x00} & Enable, shift direction, bit source, owner \\
-\texttt{0x3F41} & \texttt{CRCLEN} & R/W & \texttt{0x00} & Width of the CRC minus one \\
-\texttt{0x3F42--45} & \texttt{CRCPOLY0..3} & R/W & \texttt{0x00} & Polynomial, low byte first \\
-\texttt{0x3F46--49} & \texttt{CRCVAL0..3} & R/W & \texttt{0x00} & CRC value, low byte first \\
-\texttt{0x3F4A--4D} & \texttt{CRCREF0..3} & R/W & \texttt{0x00} & Reference value, low byte first \\
+\texttt{0x3F40} & \texttt{CRCCTL} & R/W & \texttt{0x00} & CRC unit 0: enable, shift direction, bit source \\
+\texttt{0x3F41} & \texttt{CRCLEN} & R/W & \texttt{0x00} & CRC unit 0: fixed Ethernet CRC-32, width of the CRC minus one \\
+\texttt{0x3F42--43} & \texttt{CRCPOLY0..1} & R/W & \texttt{0x00} & CRC unit 0: polynomial, low byte first \\
+\texttt{0x3F46--49} & \texttt{CRCVAL0..3} & R/W & \texttt{0x00} & CRC unit 0: CRC value, low byte first \\
+\texttt{0x3F4A--4B} & \texttt{CRCREF0..1} & R/W & \texttt{0x00} & CRC unit 0: reference value, low byte first \\
 \midrule
 \texttt{0x3F50} & \texttt{ARB} & R/W, protected & \texttt{0x00} & Arbiter mode \\
 \texttt{0x3F51} & \texttt{LCOWN} & R/W, protected & \texttt{0x02} & Owner core of each pair of line cells \\
@@ -110,4 +110,10 @@ Address & Name & Access & Reset & Function \\
 \texttt{0x3F7D} & \texttt{LCEVM} & R/W & \texttt{0x00} & Transmit cell 1, section~\ref{sec:lcregs} \\
 \texttt{0x3F7E} & \texttt{LCCS} & R/W & \texttt{0x00} & Transmit cell 1, section~\ref{sec:lcregs} \\
 \texttt{0x3F7F} & \texttt{LCX} & R/W & \texttt{0x00} & Transmit cell 1, section~\ref{sec:lcregs} \\
+\midrule
+\texttt{0x3F80} & \texttt{CRC1CTL} & R/W & \texttt{0x00} & CRC unit 1: enable, shift direction, bit source \\
+\texttt{0x3F81} & \texttt{CRC1LEN} & R/W & \texttt{0x00} & CRC unit 1: fixed Ethernet CRC-32, width of the CRC minus one \\
+\texttt{0x3F82--83} & \texttt{CRC1POLY0..1} & R/W & \texttt{0x00} & CRC unit 1: polynomial, low byte first \\
+\texttt{0x3F86--89} & \texttt{CRC1VAL0..3} & R/W & \texttt{0x00} & CRC unit 1: CRC value, low byte first \\
+\texttt{0x3F8A--8B} & \texttt{CRC1REF0..1} & R/W & \texttt{0x00} & CRC unit 1: reference value, low byte first \\
 \end{longtable}

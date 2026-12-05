@@ -16,8 +16,9 @@ Generated files go to `test/build/` (not committed).
 
 ## Running the tests
 
-Needed: Icarus Verilog, Python 3, GCC for the core with its C library (`gcc-avr`, `avr-libc` on Debian and
-Ubuntu; version 7.3.0 was used).
+Needed: Icarus Verilog, Python 3, GCC for the core (`gcc-avr` and `binutils-avr` on Debian and Ubuntu; version
+7.3.0 was used). No C library is needed: all firmware is built freestanding with the startup code and the small C
+library of the SDK (`sdk/crt/crt0.S`, `sdk/lib/`).
 
 ```
 sh test/tests/ci.sh [alpha|alpha-lite|all]         # CI regression (auto-detects active variant if omitted)
@@ -43,7 +44,7 @@ When `IHP_CELLS` is defined:
 - `rtl/rlinecells.v` instantiates the library clock gate `sg13cmos5l_lgcp_1` (or `sg13g2_lgcp_1` when `IHP_SG13G2` is also defined).
 - `rtl/rclock.v` instantiates `sg13cmos5l_or2_2` (`u_clk_or`, or `sg13g2_or2_2` when `IHP_SG13G2` is defined) for the glitch-free clock mux output so synthesis/CTS does not split `clk_osc`/`clk` into `inv_1` leaf inverters.
 
-Without `IHP_CELLS`, behavioural logic is used (simulation). On `alpha-lite` (`info.yaml`), `rtl/rpe_top.v` instantiates the unified 4 KB SRAM macro `RM_IHPSG13_1P_1024x32_c2_bm_bist` (`rsingle.v`); dual-core `alpha` uses three `RM_IHPSG13_1P_1024x16_c2_bm_bist` macros (`rdual.v`).
+Without `IHP_CELLS`, behavioural logic is used (simulation). On `alpha-lite` (`info.yaml`), `rtl/rpe_top.v` instantiates the unified 4 KB SRAM macro `RM_IHPSG13_1P_1024x32_c2_bm_bist` (`rsingle.v`); dual-core `alpha` uses two `RM_IHPSG13_1P_1024x16_c2_bm_bist` macros for the code memories and one `RM_IHPSG13_1P_1024x32_c2_bm_bist` for the 4 KB shared data memory (`rdual.v`, `rpe_dmem` in `rpe_top.v`).
 
 ## Documents
 
@@ -60,8 +61,22 @@ cd ../../src/report
 latexmk -pdf rpe_design_report.tex
 ```
 
-The timing diagrams and settings tables in `doc/figs/` are generated from simulation logs by
-`test/tests/gen_waves.py` and `test/tests/gen_lcex.py` (see `doc/history/change_log.md`, last section).
+The settings tables in `doc/figs/lcex_*.tex` and the timing diagrams in `doc/waves/` are generated from
+simulation logs by `test/tests/gen_lcex.py` and `test/tests/gen_waves.py` (see `doc/history/change_log.md`, last
+section). The timing diagrams are WaveDrom files: `wave_1..5.json` from the logs (one column per clock cycle),
+`wave_*_*.json` drawn by hand for "How a line cell works". `doc/waves/render.py` turns them into the PDFs that the
+datasheet includes (needs node: `npm install` in `doc/waves/`, and `cairosvg`):
+
+```
+cd test                                            # logs: build/wave/w1.txt .. w5.txt
+for n in 1 2 3 4 5; do ARCH_DEFS=-DSCEN=$n sh ../src/rsoc8/fw/build.sh fwwave && cp build/fwwave.hex build/wave/fwwave$n.hex
+  vvp -n build/tb_sys.vvp +hex=build/wave/fwwave$n.hex +wave=build/wave/w$n.txt +pd=03; done   # tb_sys.vvp as in tests/run_fw.sh
+python3 tests/gen_waves.py build/wave ../src/rsoc8/doc/waves
+python3 ../src/rsoc8/doc/waves/render.py
+```
+
+The line cell figures of the datasheet are `doc/figs/lc_*.tex` (styles in `lc_style.tex`); the specification still
+uses `fig_pair.tex`, `fig_rx.tex` and `fig_tx.tex`.
 
 ## RTL changes after specification draft 0.36 (drafts 0.37 and 0.38)
 

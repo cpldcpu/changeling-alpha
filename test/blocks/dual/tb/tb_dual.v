@@ -8,7 +8,7 @@ module tb_dual;
     always #5 clk = ~clk;
 
     wire [9:0] a0, a1; wire re0, we0, ws0, wo0, re1, we1, ws1, wo1; wire [7:0] wd0, wd1; reg [15:0] q0, q1;
-    wire [10:0] dm_addr; wire dm_re, dm_we; wire [7:0] dm_wdata; reg [7:0] dm_rdata;
+    wire [11:0] dm_addr; wire dm_re, dm_we; wire [7:0] dm_wdata; reg [7:0] dm_rdata;
     wire [8:0] io_addr; wire io_core, io_re, io_we, io_unlock; wire [7:0] io_wdata, io_wmask, io_rdata;
     reg  [NIRQ-1:0] pend0 = 0, pend1 = 0; wire [NIRQ-1:0] ack0, ack1;
     wire [1:0] brk_flag, core_en, core_wait, core_cen; wire bus_hold, idle; wire [10:0] pc0; wire [9:0] pc1;
@@ -17,7 +17,7 @@ module tb_dual;
     reg [15:0] rom0 [0:1023];
     reg [15:0] rom1 [0:1023];
     reg [15:0] romx [0:2047];
-    reg [7:0]  ram [0:2047];
+    reg [7:0]  ram [0:4095];
     reg [7:0]  io  [0:511];
     wire [15:0] ev = {io[7], io[6]};
 
@@ -64,7 +64,7 @@ module tb_dual;
                         2'd1: begin h_addr <= 16'h4800 | hx[18:8]; hexp <= hx[8] ? rom1[hx[18:9]][15:8] : rom1[hx[18:9]][7:0]; end
                         default: begin
                             hx[19:8] = 12'h040 + hx[18:8];
-                            h_addr <= {4'd0, hx[19:8]}; hexp <= ram[hx[18:8]];
+                            h_addr <= {4'd0, hx[19:8]}; hexp <= ram[hx[19:8]];
                         end
                     endcase
                 end
@@ -131,7 +131,7 @@ module tb_dual;
             $fclose(covfd);
         end
         if (hrand != 0) $display("HOST halts %0d reads %0d injections %0d errors %0d", hn_halt, hn_rd, hn_inj, herr);
-        $fwrite(fd, "ram "); for (i = 0; i < 2048; i = i + 1) $fwrite(fd, "%02x", ram[i]);
+        $fwrite(fd, "ram "); for (i = 0; i < 4096; i = i + 1) $fwrite(fd, "%02x", ram[i]);
         $fwrite(fd, "\nio "); for (i = 0; i < 512; i = i + 1) $fwrite(fd, "%02x", io[i]);
         $fwrite(fd, "\nrom0 "); for (i = 0; i < 1024; i = i + 1) $fwrite(fd, "%04x", rom0[i]);
         $fwrite(fd, "\nrom1 "); for (i = 0; i < 1024; i = i + 1) $fwrite(fd, "%04x", rom1[i]);
@@ -185,7 +185,7 @@ module tb_dual;
     end
 
     initial begin
-        for (i = 0; i < 2048; i = i + 1) ram[i] = 0;
+        for (i = 0; i < 4096; i = i + 1) ram[i] = 0;
         for (i = 0; i < 512; i = i + 1) io[i] = 0;
         for (i = 0; i < 1024; i = i + 1) begin rom0[i] = 0; rom1[i] = 0; end
         cdiv = 1; cph = 0; if ($value$plusargs("cdiv=%d", cdiv)) ;

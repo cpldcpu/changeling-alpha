@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "WaveDrom renderer for the timing diagrams of the datasheet (see render.py)",
+  "devDependencies": {
+    "wavedrom": "3.11.1"
+  }
+}

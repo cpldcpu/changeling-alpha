@@ -17,7 +17,7 @@ NOPM = (False, False, 0, False, 0, 0)        # re, we, address (11 bits), data a
 
 class Core(Model):
     def __init__(self, sysm, cid, has_h):
-        Model.__init__(self, [], pc_w=11 if cid == 0 else 10, ram_aw=11, sp_w=12, nirq=sysm.nirq,
+        Model.__init__(self, [], pc_w=11 if cid == 0 else 10, ram_aw=12, sp_w=12, nirq=sysm.nirq,
                        has_h=has_h, sp_reset=0x83F if cid == 0 else 0x43F)
         self.s, self.cid = sysm, cid
         self.ram = sysm.ram
@@ -79,22 +79,22 @@ class Core(Model):
         assert not adr & 0x4000
         if (adr >> 8) & 0x3F == 0x3F: return self.bus_read(0x100 | (adr & 0xFF))
         if (adr >> 6) & 0xFF == 0:    return self.bus_read(adr & 63)
-        return self.ram[adr & 0x7FF]
+        return self.ram[adr & 0xFFF]
 
     def dwrite(self, adr, v):
         adr &= 0xFFFF
         assert not adr & 0x4000
         if (adr >> 8) & 0x3F == 0x3F: self.bus_write(0x100 | (adr & 0xFF), v)
         elif (adr >> 6) & 0xFF == 0:  self.bus_write(adr & 63, v)
-        else: self.ram[adr & 0x7FF] = v
+        else: self.ram[adr & 0xFFF] = v
 
     def push(self, v):
-        self.ram[self.sp & 0x7FF] = v
+        self.ram[self.sp & 0xFFF] = v
         self.sp = (self.sp - 1) & self.spm
 
     def pop(self):
         self.sp = (self.sp + 1) & self.spm
-        return self.ram[self.sp & 0x7FF]
+        return self.ram[self.sp & 0xFFF]
 
     def push_pc(self, ret):                      # low byte in this cycle, high byte in the next
         self.push(ret & 0xFF)
@@ -252,7 +252,7 @@ class System:
     def __init__(self, rom0, rom1, has_h=0, nirq=4, pmw=False):
         self.nirq, self.pmw = nirq, pmw
         self.rom = [list(rom0) + [0] * (1024 - len(rom0)), list(rom1) + [0] * (1024 - len(rom1))]
-        self.ram = [0] * 2048
+        self.ram = [0] * 4096
         self.io = [0] * 512
         self.pend = [0, 0]
         self.en, self.wt, self.brk = 1, [0, 0], [0, 0]

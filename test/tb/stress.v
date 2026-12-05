@@ -99,7 +99,7 @@ end endtask
 // ------------------------------------------------------------------ helpers
 integer sx_fails = 0;
 task sx_fail(input [511:0] msg); begin sx_fails = sx_fails + 1; $display("STRESS FAIL: %0s", msg); end endtask
-function [7:0] sx_ram(input [10:0] a); begin sx_ram = ram8(a); end endfunction
+function [7:0] sx_ram(input [11:0] a); begin sx_ram = ram8(a); end endfunction
 function [15:0] sx_ram16(input [10:0] a); begin sx_ram16 = {ram8(a + 11'd1), ram8(a)}; end endfunction
 task sx_fwreport; begin
     $display("STRESSFW core1: rounds %0d, first error %0d, errors %0d; core0: units %0d, first error %0d, errors %0d",

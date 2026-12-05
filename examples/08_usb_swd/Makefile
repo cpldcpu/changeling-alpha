@@ -69,14 +69,14 @@ $(BUILD_DIR)/main_c0.o: $(FW_DIR)/main_c0.c $(FW_DIR)/ipc.h $(SDK_DIR)/drivers/u
 $(BUILD_DIR)/swd_engine.o: $(FW_DIR)/swd_engine.c $(FW_DIR)/ipc.h | $(BUILD_DIR)
 	$(AVR_CC) $(CFLAGS) -c $< -o $@
 
-$(TARGET).elf: $(LITE_OBJS) $(FW_DIR)/alpha_lite.ld | $(BUILD_DIR)
-	$(AVR_CC) $(CFLAGS) $(LDFLAGS) -o $@ $(LITE_OBJS)
+$(TARGET).elf: $(LITE_OBJS) $(FW_DIR)/alpha_lite.ld $(SDK_LIB) | $(BUILD_DIR)
+	$(AVR_CC) $(CFLAGS) $(LDFLAGS) -o $@ $(LITE_OBJS) $(LDLIBS)
 
 check_ram_fit: $(TARGET).elf
 	@$(PYTHON3) -c "import subprocess, sys; lines = subprocess.check_output(['avr-nm', '$(TARGET).elf'], text=True).splitlines(); syms = {p[2]: int(p[0], 16) for p in (l.split() for l in lines) if len(p) >= 3}; end = syms.get('_end', syms.get('__bss_end', 0)) & 0xFFFF; print(f'alpha-lite .bss end: 0x{end:04X} (stack headroom: {0x01C0 - end} B)'); sys.exit(0 if end <= 0x0160 else 1)"
 else
-$(CORE1_TARGET).elf: $(CORE1_SRCS) | $(BUILD_DIR)
-	$(AVR_CC) $(CORE1_CFLAGS) -o $@ $(CORE1_SRCS)
+$(CORE1_TARGET).elf: $(CORE1_SRCS) $(SDK_LIB) | $(BUILD_DIR)
+	$(AVR_CC) $(CORE1_CFLAGS) -o $@ $(CORE1_SRCS) $(LDLIBS)
 
 $(CORE1_TARGET).bin: $(CORE1_TARGET).elf
 	$(AVR_OBJCOPY) -O binary $< $@

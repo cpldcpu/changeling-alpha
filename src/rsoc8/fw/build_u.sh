@@ -5,9 +5,13 @@
 # example: sh fw/build_u.sh fwu_echo echo60 "-DCPB=60"
 set -e
 FW=$(dirname "$0")
+SDK="$FW/../../../sdk"
 mkdir -p build
+sh "$SDK/lib/build.sh" build
 S=$1; O=$2; D=$3
-avr-gcc -mmcu=attiny40 -Os -Wall -I"$FW" $D -Wl,--defsym=__RODATA_PM_OFFSET__=0x4000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 -o build/$O.elf "$FW/$S.c" $EXTRA
+avr-gcc -mmcu=attiny40 -Os -Wall -ffreestanding -nostdlib -DCRT0_VECTORS -I"$SDK/include" -I"$FW" $D \
+    -Wl,--defsym=__RODATA_PM_OFFSET__=0x4000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 \
+    -o build/$O.elf "$SDK/crt/crt0.S" "$FW/$S.c" $EXTRA -Lbuild -lchangeling -lgcc
 avr-objcopy -O binary build/$O.elf build/$O.bin
 python3 -c "
 b=open('build/$O.bin','rb').read(); b+=b'\0'*(len(b)%2)

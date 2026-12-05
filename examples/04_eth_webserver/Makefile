@@ -62,12 +62,12 @@ $(BUILD_DIR)/main_c0.o: $(FW_DIR)/main_c0.c $(FW_DIR)/ipc.h $(SDK_DIR)/drivers/e
 $(BUILD_DIR)/main_c1.o: $(FW_DIR)/main_c1.c $(FW_DIR)/ipc.h | $(BUILD_DIR)
 	$(AVR_CC) $(CFLAGS) -c $< -o $@
 
-$(TARGET).elf: $(LITE_OBJS) $(FW_DIR)/alpha_lite.ld | $(BUILD_DIR)
-	$(AVR_CC) $(CFLAGS) $(LDFLAGS) -o $@ $(LITE_OBJS)
+$(TARGET).elf: $(LITE_OBJS) $(FW_DIR)/alpha_lite.ld $(SDK_LIB) | $(BUILD_DIR)
+	$(AVR_CC) $(CFLAGS) $(LDFLAGS) -o $@ $(LITE_OBJS) $(LDLIBS)
 endif
 
-$(CORE1_TARGET).elf: $(CRT0) $(FW_DIR)/main_c1.c $(FW_DIR)/ipc.h | $(BUILD_DIR)
-	$(AVR_CC) $(CORE1_CFLAGS) $(CORE1_LDFLAGS) -o $@ $(CRT0) $(FW_DIR)/main_c1.c
+$(CORE1_TARGET).elf: $(CRT0) $(FW_DIR)/main_c1.c $(FW_DIR)/ipc.h $(SDK_LIB) | $(BUILD_DIR)
+	$(AVR_CC) $(CORE1_CFLAGS) $(CORE1_LDFLAGS) -o $@ $(CRT0) $(FW_DIR)/main_c1.c $(LDLIBS)
 
 $(CORE1_TARGET).bin: $(CORE1_TARGET).elf
 	$(AVR_OBJCOPY) -O binary $< $@

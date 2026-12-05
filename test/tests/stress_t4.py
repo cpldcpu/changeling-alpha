@@ -86,7 +86,7 @@ if __name__ == '__main__':
                     sys.stdout.flush()
     elif what == 'faults':
         RTL = "rcore8d.v rdual.v rlinecells.v rlcports.v revents.v rtimers.v rclock.v rhost.v rpe_top.v rpe_osc_stub.v".split()
-        mac = " tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
+        mac = " tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_1024x32_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"
         def comp(d, out):
             import subprocess
             r = subprocess.run('iverilog -g2005 -DSIM -DFUNCTIONAL -o %s tb/tb_sys.v %s%s' % (out, ' '.join('%s/%s' % (d, f) for f in RTL), mac), shell=True, cwd=sx.ROOT)

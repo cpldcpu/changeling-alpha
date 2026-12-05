@@ -54,7 +54,7 @@ else
 ARCH_DEFS      = -DCHANGELING_ALPHA
 SIM_DEFS       = -DCHANGELING_ALPHA
 MAX_CODE_BYTES ?= 2048
-SRAM_MOD_NAME  = RM_IHPSG13_1P_1024x16_c2_bm_bist
+SRAM_MOD_NAME  = RM_IHPSG13_1P_1024x16_c2_bm_bist RM_IHPSG13_1P_1024x32_c2_bm_bist
 VARIANT_RTL    = \
 	$(SRC_DIR)/rsoc8/rtl/rdual.v \
 	$(SRC_DIR)/rsoc8/rtl/rlcports.v \
@@ -115,16 +115,22 @@ RTL_SRCS = \
 	$(SRC_DIR)/rsoc8/rtl/rlinecells.v \
 	$(SRC_DIR)/rsoc8/rtl/rclock.v \
 	$(VARIANT_RTL) \
-	$(TEST_DIR)/sram_model/$(SRAM_MOD_NAME).v \
+	$(foreach m,$(SRAM_MOD_NAME),$(TEST_DIR)/sram_model/$(m).v) \
 	$(TEST_DIR)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
 	$(TEST_DIR)/rpe_clk_analog_model.v
 
 $(BUILD_DIR):
 	mkdir -p $@
 
+# Small C library of the SDK (memcpy, memset, ... in place of avr-libc), one object per function.
+SDK_LIB  = $(BUILD_DIR)/libchangeling.a
+LDLIBS   = -L$(BUILD_DIR) -lchangeling -lgcc
+$(SDK_LIB): $(wildcard $(SDK_DIR)/lib/*.c) $(SDK_DIR)/include/changeling_string.h | $(BUILD_DIR)
+	AVR_CC=$(AVR_CC) sh $(SDK_DIR)/lib/build.sh $(BUILD_DIR)
+
 ifneq ($(CUSTOM_ELF_RULE),1)
-$(TARGET).elf: $(ALL_SRCS) | $(BUILD_DIR)
-	$(AVR_CC) $(CFLAGS) $(LDFLAGS) -o $@ $(ALL_SRCS)
+$(TARGET).elf: $(ALL_SRCS) $(SDK_LIB) | $(BUILD_DIR)
+	$(AVR_CC) $(CFLAGS) $(LDFLAGS) -o $@ $(ALL_SRCS) $(LDLIBS)
 endif
 
 $(TARGET).bin: $(TARGET).elf

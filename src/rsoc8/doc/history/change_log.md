@@ -322,3 +322,22 @@ Tests:
 - `tb/tb_clk.v`, part 15: relaxation oscillator model at 98.54 kHz; no measurement while disabled, single
   measurement, loop, loop follows a faster reference. Three inserted faults are detected.
 - `tests/run_fw.sh`: host link test also at core divider 2.
+
+## Two-core variant: 4 KB data memory, two CRC units; no avr-libc (December 2026)
+
+RTL (`alpha` only; `alpha-lite` is unchanged):
+- `rpe_top.v`: the data memory is one `RM_IHPSG13_1P_1024x32_c2_bm_bist` (`rpe_dmem`, byte lanes) in place of the
+  third `1024x16` macro; `rdual.v` and the cores use a 12-bit data address (`DM_AW = 12`): data `0x0040..0x103F`.
+- `rtimers.v`: module `rcrc`, the CRC unit of alpha-lite (16-bit programmable or fixed Ethernet CRC-32 with
+  `CRCLEN[4]`), instantiated twice: unit 0 at `0x140`/`0x2A`, unit 1 at `0x180`/`0x2B`. No owner bit; the port
+  `io_host` of `rtimers` is gone.
+- `variants/alpha/config.json`: macro placement for the wider data macro, `Metal4` obstruction and no IR drop
+  report as on alpha-lite. Not hardened yet.
+
+Tests: `model/timers.py` and `tests/tim_test.py` for two units (each known answer on both units, both units at
+once, random accesses to both blocks); `fw/fw15.c` (4 KB data memory, both CRC units from C); the testbench helpers
+`ram8`/`i2cm_peek` and the two-core block testbench and model use the 4 KB memory.
+
+Toolchain: all firmware, including the C test of the two-core block, is built freestanding with `sdk/crt/crt0.S`
+and the new SDK library `sdk/lib` (`libchangeling.a`: `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, `strcmp`,
+`strncmp`, `strcpy`); `avr-libc` is no longer needed.

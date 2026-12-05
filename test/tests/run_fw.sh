@@ -1,15 +1,15 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
 # SPDX-License-Identifier: Apache-2.0
-# Firmware tests on the system testbench. Needs: iverilog, avr-gcc with avr-libc, python3.
+# Firmware tests on the system testbench. Needs: iverilog, avr-gcc (freestanding, SDK startup and library; no avr-libc), python3.
 cd "$(dirname "$0")/.."
 mkdir -p build
 RTLDIR=../src/rsoc8/rtl
 FW=../src/rsoc8/fw
-RTL=${RTL:-"$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlinecells.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"}
+RTL=${RTL:-"$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlinecells.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_1024x32_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"}
 iverilog -g2005 -DSIM -DFUNCTIONAL -o build/tb_sys.vvp tb/tb_sys.v $RTL || exit 1
 SDK=../sdk
-for f in fw1 fw3 fw6 fw7 fw8 fwh; do sh $FW/build.sh $f > /dev/null || exit 1; done
+for f in fw1 fw3 fw6 fw7 fw8 fw15 fwh; do sh $FW/build.sh $f > /dev/null || exit 1; done
 sh $FW/build.sh fw2_c0 0 > /dev/null || exit 1; sh $FW/build.sh fw2_c1 1 > /dev/null || exit 1
 echo "fw1 (one core: UART through line cells, time base, pin change interrupt, flags): $(vvp -n build/tb_sys.vvp +hex=build/fw1.hex 2>/dev/null | grep -E 'EXIT|TIMEOUT')"
 echo "fw2 (two cores: UART between the cores, shared memory, flags, lock):            $(vvp -n build/tb_sys.vvp +hex0=build/fw2_c0.hex +hex1=build/fw2_c1.hex 2>/dev/null | grep -E 'EXIT|TIMEOUT')"
@@ -23,6 +23,7 @@ r() { vvp -n build/tb_sys.vvp "$@" 2>/dev/null | grep -E 'EXIT|TIMEOUT|PWM|HOST'
 printf "fw6 (timer compare and capture, PWM, CRC from software and from line cells):    "; r +hex=build/fw6.hex
 printf "fw7 (clocking: dividers, measurement against a reference pin, window, outputs):   "; r +hex=build/fw7.hex +ref=1250000
 printf "fw8 (program protection: write enables, limit, lock):                            "; r +hex=build/fw8.hex
+printf "fw15 (4 KB data memory, both CRC units from software):                       "; r +hex=build/fw15.hex
 printf "fw1 loaded through the host link:                                                "; r +hex=build/fw1.hex +spiload
 printf "fw2 (two images) loaded through the host link:                                   "; r +hex0=build/fw2_c0.hex +hex1=build/fw2_c1.hex +spiload
 BRK=$(( 0x$(avr-nm build/fwh.elf | awk '$3=="tick"{print $1}') / 2 ))

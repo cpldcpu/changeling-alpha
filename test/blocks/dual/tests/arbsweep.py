@@ -84,7 +84,7 @@ def pushpop():
     def inst(c, k): return ["push r19", "inc r19", "nop", "pop r18"] + ["add r20, r18", "adc r21, r17"]
     def exp(c, N):
         r = accsum([0x40 + c + k for k in range(N)])
-        return dict(regs=r, mem={SP0[c] & 0x7FF: (0x40 + c + N - 1) & 255}, rd={}, wr={})
+        return dict(regs=r, mem={SP0[c] & 0xFFF: (0x40 + c + N - 1) & 255}, rd={}, wr={})
     return Cls("pushpop", setup, inst, exp)
 
 def calls(kind):

@@ -39,11 +39,11 @@
 \texttt{PWMC} & \texttt{0x38} & \textcolor{black!45}{--} & \multicolumn{3}{c|}{\texttt{PPS}} & \textcolor{black!45}{--} & \texttt{PEN2} & \texttt{PEN1} & \texttt{PEN0} \\ \hline
 \texttt{PWMTOP} & \texttt{0x39} & \multicolumn{8}{c|}{\texttt{period minus one}} \\ \hline
 \texttt{PWM0..2} & \texttt{0x3A-3C} & \multicolumn{8}{c|}{\texttt{duty}} \\ \hline
-\texttt{CRCCTL} & \texttt{0x40} & \texttt{EN} & \texttt{RIGHT} & \multicolumn{3}{c|}{\texttt{CSRC}} & \textcolor{black!45}{--} & \texttt{BUSY} & \texttt{OWNER} \\ \hline
-\texttt{CRCLEN} & \texttt{0x41} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \multicolumn{5}{c|}{\texttt{width minus one}} \\ \hline
-\texttt{CRCPOLY0..3} & \texttt{0x42-45} & \multicolumn{8}{c|}{\texttt{polynomial, 32 bits}} \\ \hline
+\texttt{CRCCTL} & \texttt{0x40} & \texttt{EN} & \texttt{RIGHT} & \multicolumn{3}{c|}{\texttt{CSRC}} & \textcolor{black!45}{--} & \texttt{BUSY} & \textcolor{black!45}{--} \\ \hline
+\texttt{CRCLEN} & \texttt{0x41} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \texttt{ETH32} & \multicolumn{4}{c|}{\texttt{width minus one}} \\ \hline
+\texttt{CRCPOLY0..1} & \texttt{0x42-43} & \multicolumn{8}{c|}{\texttt{polynomial, 16 bits}} \\ \hline
 \texttt{CRCVAL0..3} & \texttt{0x46-49} & \multicolumn{8}{c|}{\texttt{CRC value, 32 bits, R/W}} \\ \hline
-\texttt{CRCREF0..3} & \texttt{0x4A-4D} & \multicolumn{8}{c|}{\texttt{reference value, 32 bits}} \\ \hline
+\texttt{CRCREF0..1} & \texttt{0x4A-4B} & \multicolumn{8}{c|}{\texttt{reference value, 16 bits}} \\ \hline
 \texttt{ARB} & \texttt{0x50} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} & \multicolumn{2}{c|}{\texttt{MODE}} \\ \hline
 \texttt{LCOWN} & \texttt{0x51} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} & \texttt{OWN1} & \texttt{OWN0} \\ \hline
 \texttt{DBGSEL} & \texttt{0x52} & \texttt{EN} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \multicolumn{4}{c|}{\texttt{SEL}} \\ \hline
@@ -53,3 +53,5 @@
 \texttt{PMLIM} & \texttt{0x59} & \multicolumn{8}{c|}{\texttt{limit}} \\ \hline
 \texttt{HOSTCTL} & \texttt{0x5A} & \multicolumn{6}{c|}{\textcolor{black!45}{--}} & \texttt{SPIDIS} & \texttt{OWDIS} \\ \hline
 \end{tabular}\par}
+
+\noindent CRC unit 1 (\texttt{0x80} to \texttt{0x8B}, \reg{CRC1IN}/\reg{CRC1ST} at \texttt{0x2B}) has the bit fields of CRC unit 0.

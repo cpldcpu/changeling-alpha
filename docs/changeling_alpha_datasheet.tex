@@ -66,6 +66,9 @@
   lbl/.style={font=\scriptsize,align=center}
 }
 
+\usepackage{graphicx}
+\input{../src/rsoc8/doc/figs/lc_style.tex}
+\newcommand{\wave}[1]{\includegraphics[width=\textwidth]{../src/rsoc8/doc/waves/#1.pdf}}
 \usepackage{longtable}
 \usepackage{multicol}
 \usepackage{colortbl}
@@ -127,7 +130,7 @@ core cycle. The core runs at half the system clock after reset (30\,MHz at 60\,M
 \else
 \item \textbf{Two 8-bit RISC cores} with 16 registers and 70 instructions of 16 bit; most instructions take one
 core cycle. The cores run at half the system clock after reset (30\,MHz at 60\,MHz). Programmed in C with GCC (section~\ref{sec:tools}).
-\item \textbf{Memory:} 2\,KB of code memory per core (1\,024 words of 16 bit, SRAM), 2\,KB of shared data memory.
+\item \textbf{Memory:} 2\,KB of code memory per core (1\,024 words of 16 bit, SRAM), 4\,KB of shared data memory.
 A program for one core can use both code memories (4\,KB).
 \fi
 \item \textbf{Program loaded by a host} through either a 4-pin SPI host link or a 1-wire auto-baud open-drain UART on \texttt{uio[7]} after reset (lockable at run time via \reg{HOSTCTL}); no non-volatile memory on the chip.
@@ -150,7 +153,7 @@ channels}; \textbf{CRC unit} with programmable polynomial up to 16 bit and a fix
 vectors, a time base with a wake-up time.
 \else
 \item \textbf{16-bit timer} with two compare values and capture from a pin or a line cell event; \textbf{three PWM
-channels}; \textbf{CRC unit} with programmable polynomial up to 32 bit, fed by software or by a line cell.
+channels}; \textbf{two CRC units}, each with a programmable polynomial up to 16 bit and a fixed Ethernet CRC-32, fed by software or by any line cell.
 \item \textbf{Event system:} 16 event flags per core, wait for a set of flags without polling, 16 interrupt
 vectors, a shared time base with a wake-up time per core, four locks between the cores.
 \fi
@@ -203,12 +206,12 @@ lists the differences; this datasheet describes \chipname.
 \midrule
 Tiny Tapeout tiles & $8\times 4$ & $4\times 4$ \\
 Cores & 2, shared bus with arbiter (\reg{ARB}), four locks & 1; \reg{LOCK} bits are plain storage \\
-Memory & 2 $\times$ 2\,KB code SRAM (one per core), 2\,KB data SRAM & one 4\,KB SRAM for code and data; data \texttt{0x0040}--\texttt{0x083F} is code \texttt{0x4800}--\texttt{0x4FFF} \\
+Memory & 2 $\times$ 2\,KB code SRAM (one per core), 4\,KB data SRAM & one 4\,KB SRAM for code and data; data \texttt{0x0040}--\texttt{0x083F} is code \texttt{0x4800}--\texttt{0x4FFF} \\
 Extra core cycles & bus collisions between the cores & stores to data memory: one per instruction (\texttt{ST}, \texttt{STS}, \texttt{PUSH}, calls, interrupt entry) \\
 Line cells & pairs 0 and 1 (full receive and transmit cells), owner core per pair (\reg{LCOWN}) & pair 0; lite cell at \texttt{0x3F60} for UART, SPI/SWD/JTAG master, WS2812 \\
 Timer & compare A and B & compare A only (\reg{OCB} never set) \\
 PWM & duty values buffered until the period ends & not buffered \\
-CRC unit & polynomial 1 to 32 bit, sources R0, T0, R1, T1, owner core & polynomial 1 to 16 bit or fixed Ethernet CRC-32 (\reg{CRCLEN.ETH32}), sources R0, T0 \\
+CRC units & two; each polynomial 1 to 16 bit or fixed Ethernet CRC-32 (\reg{CRCLEN.ETH32}), sources R0, T0, R1, T1 & one, the same unit; sources R0, T0 \\
 Program protection & \reg{PWE}, \reg{XWE}, \reg{PMLIM} in steps of 4 words per code memory & \reg{PWE}, \reg{PMLIM} in steps of 8 words; data-side stores not checked \\
 Host link & control byte selects a core; status for two cores & one core \\
 Chip ID (\texttt{0x9F}) & \texttt{0xCA 0x01} & \texttt{0xCA 0x02} \\
@@ -370,7 +373,7 @@ Both cores use the same data address space.
 Data addresses & Size & Content \\
 \midrule
 \texttt{0x0000} to \texttt{0x003F} & 64 & fast I/O registers \\
-\texttt{0x0040} to \texttt{0x083F} & 2\,048 & data memory, shared by both cores \\
+\texttt{0x0040} to \texttt{0x103F} & 4\,096 & data memory, shared by both cores \\
 \texttt{0x3F00} to \texttt{0x3FFF} & 256 & configuration page \\
 \texttt{0x4000} to \texttt{0x47FF} & 2\,048 & code memory 0, as bytes, low byte of a word first \\
 \texttt{0x4800} to \texttt{0x4FFF} & 2\,048 & code memory 1 \\
@@ -392,10 +395,17 @@ waits. Tables for one core can be placed in the unused part of the other core's 
 
 \subsection{Data memory}
 
-2\,048 bytes at \texttt{0x0040} to \texttt{0x083F}, not initialised after power-up. Variables of the two images are
-placed in separate parts by the linker options of section~\ref{sec:tools}; variables that both cores use are placed
-at fixed addresses in a common header file. The start-up code clears the variables of an image, which takes
-about 4 clock cycles per byte; large buffers are placed in the section \texttt{.noinit}.
+4\,096 bytes at \texttt{0x0040} to \texttt{0x103F} in one SRAM of 1\,024 words of 32 bit, not initialised after
+power-up. Variables of the two images are placed in separate parts by the linker options of
+section~\ref{sec:tools}; variables that both cores use are placed at fixed addresses in a common header file.
+The start-up code clears the variables of an image, which takes about 4 clock cycles per byte; large buffers are
+placed in the section \texttt{.noinit}.
+
+The stacks start at \texttt{0x083F} (core 0) and \texttt{0x043F} (core 1), and the default linker region of the
+SDK covers the lower 2\,KB, so programs written for 2\,KB run unchanged. The upper 2\,KB, \texttt{0x0840} to
+\texttt{0x103F} (\texttt{SRAM\_HI\_BASE}, \texttt{SRAM\_HI\_SIZE} in \texttt{changeling\_regs.h}), is free for
+buffers that the firmware places there, for instance two Ethernet frames. The stack pointer has 12 bits, so a
+stack lies below \texttt{0x1000}.
 
 \subsection{Program protection}
 
@@ -788,15 +798,21 @@ diagrams and register settings, and the registers.
 A line cell is a fixed circuit with a timer, a lookup table for the line code and a shift register. It has no
 program: firmware writes its configuration registers once and then only moves frames and reads status. A
 \emph{receive cell} turns the signal on a pin into frames of 1 to 8 bits. A \emph{transmit cell} turns frames
-into a signal on one or two pins. A \emph{pair} is one receive cell and one transmit cell with two links between
-them. \iflite The chip has one pair (pair 0); in place of pair 1 it has the lite cell of section~\ref{sec:lite}.\else The chip has two pairs.\fi\ One protocol port normally uses one pair: a UART uses the receive cell for the
+into a signal on one or two pins. A \emph{pair} is one receive cell and one transmit cell with three links between
+them: every kept bit of the receive cell goes to the transmit cell, the transmit cell reports the middle of each
+bit it sends, and while the transmit cell is active it can hold the receive cell off (half duplex). \iflite The chip has one pair (pair 0); in place of pair 1 it has the lite cell of section~\ref{sec:lite}.\else The chip has two pairs.\fi\ One protocol port normally uses one pair: a UART uses the receive cell for the
 receive line and the transmit cell for the transmit line; an SPI master uses the transmit cell for clock and
 data out and the receive cell for data in.
 
 \begin{figure}[H]
 \centering
-\resizebox{0.84\textwidth}{!}{\input{../src/rsoc8/doc/figs/fig_pair.tex}}
-\caption{A pair of line cells and its connections.}
+\resizebox{\textwidth}{!}{\input{../src/rsoc8/doc/figs/lc_pair.tex}}
+\caption{A pair of line cells. The receive cell turns the level of a pin into frames that the core reads from
+\reg{LRnDATA}; the transmit cell turns frames written to \reg{LTnDATA} into a true and a second output. The three
+links: every kept bit with its strobe (transmit \reg{TRIG} = 2, bit value used with \reg{SRC} = 1), the middle of
+each bit the transmit cell sends (receive \reg{TRIG} = 2), and ``transmit active'' for half duplex (\reg{HDX}).
+Dashed: bits, strobes and events for the CRC unit, timer capture, trim counter and debug pin. The transmit cell
+also reads a clock and a chip-select pin (not drawn).}
 \end{figure}
 
 \paragraph{Time unit and timer values.} All times in a cell are counted in its time unit: $2^{\mathtt{PRE}}$
@@ -810,12 +826,28 @@ the next, and the timeout that sets \reg{IDLE} while the cell waits for an edge.
 high time for a one and C the high time for a zero.
 \end{itemize}
 
-\paragraph{Receive cell.}
+\paragraph{Receive cell.} The first figure shows its blocks, the second how they take a UART frame; the numbered
+steps after them follow a bit from the pin to \reg{LRnDATA}.
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{\input{../src/rsoc8/doc/figs/fig_rx.tex}}
-\caption{Receive cell. Left: input path and timing. Right: decoding and data path.}
+\resizebox{\textwidth}{!}{\input{../src/rsoc8/doc/figs/lc_rx.tex}}
+\caption{Receive cell. The heavy path is the data: at each sample point the decode table makes a bit from its three
+inputs, the pin level, the level at the previous sample point and the phase (section~\ref{sec:lut}). The destuffer
+drops the stuffed bits (\reg{LIM}); the remaining kept bits go to the shift register, to the transmit cell of the
+pair and, after the match pattern, to the CRC unit. After \reg{LEN}+1 bits the shift register delivers a frame to
+the holding register. The upper row decides when the level is sampled. Not drawn: input selection and filter,
+match pattern, start/stop and parity checks, pin conditions; they are described below.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\wave{wave_rx_uart}
+\caption{Receive cell taking a UART frame \texttt{0x53} (\reg{TRIG} = 0, \reg{STOP} = 2), drawn at the scale of
+bit times. The accepted falling edge of the start bit loads A = 1.5 bit times, so the first sample point is in the
+middle of data bit 0; each expiry gives a sample point and loads B = 1 bit time. After the eighth bit the frame
+moves to the holding register and \reg{RXF} is set; the timer then waits for the next edge. Example 1 below shows
+the same at the level of clock cycles.}
 \end{figure}
 
 \begin{enumerate}
@@ -829,15 +861,22 @@ selects rising, falling or both. An edge is accepted always, or only while the c
   \item the timer: an accepted edge loads A, each expiry is a sample point and loads B. \reg{STOP} selects whether
   the timer keeps running, or the cell waits for the next edge after each sample or after each frame;
   \item an accepted edge of the clock pin: one sample per clock edge (clocked reception);
-  \item the middle of each bit that the transmit cell of the pair sends.
+  \item the middle of each bit that the transmit cell of the pair sends. The transmit cell gives this strobe only
+  when it runs from its timer (\reg{TRIG} = 0); with \reg{TWOPH} it is the end of the first of the two periods of a
+  bit, without \reg{TWOPH} the end of each bit.
   \end{itemize}
-\item \textbf{Decoding.} At a sample point the 8-entry decode table gives the bit from the pin level, the
-previous sample and the phase. One table value selects level, inverted level or NRZI.
+\item \textbf{Decoding.} At a sample point the decode table, a lookup table with a 3-bit index, gives the bit from
+the pin level, the level at the previous sample point and the phase. The table value selects the line code: level,
+inverted level, NRZI or another code (section~\ref{sec:lut}).
 \item \textbf{Bit stuffing.} With \reg{LIM} not 0 a run-length counter drops the bit that follows \reg{LIM} ones (or
 equal bits, \reg{RMODE}). If that bit does not have the expected value, \reg{STUFF} is set.
 \item \textbf{Match pattern.} With \reg{MEN} the cell delivers no frame after it was enabled or reset until the last
 eight bits equal \reg{LCMATCH}. Then \reg{MATCH} is set and the next bit starts the first frame. This aligns the
 frames on a sync pattern or a start-of-frame delimiter.
+\item \textbf{Start and stop bits.} With \reg{SS} the cell takes a frame only after a start bit (0) and checks the
+stop bit (1) after it; a wrong stop bit, like a wrong parity bit, sets \reg{FERR}.
+\item \textbf{Half duplex.} With \reg{HDX} the cell ignores its input while the transmit cell of the pair is active
+and for three clock cycles after it, so it does not receive the echo of its own transmission.
 \item \textbf{Frames.} After \reg{LEN}+1 bits the frame moves to the holding register, which holds two frames, and
 \reg{RXF} is set. Reading \reg{LRnDATA} returns the oldest frame. A frame that completes while two are waiting is
 lost and sets \reg{OVR}.
@@ -850,15 +889,32 @@ kept. The receiver is also reset by the start of both pins low, by an inactive c
 \item \textbf{Both pins low.} With \reg{BLEN} the cell reports when the input pin and the pin \reg{CSEL} are both
 low (\reg{BOTHL} as a level, \reg{EOP} stored). This is the end of packet of USB.
 \item \textbf{Events to other blocks.} Each kept bit goes to the transmit cell of the pair and, after the match
-pattern, to the CRC unit. A selected event (\reg{REF}) goes to the trim counter and the timer capture.
+pattern, to the CRC unit; with \reg{CSKIP} the first frame after a reset or a match is not given to the CRC unit
+(the PID byte of USB). A selected event (\reg{REF}) goes to the trim counter and the timer capture.
 \end{enumerate}
 
-\paragraph{Transmit cell.}
+\paragraph{Transmit cell.} The figures show its blocks and how it sends a UART frame; the numbered steps after
+them follow a frame from \reg{LTnDATA} to the pins.
 
 \begin{figure}[H]
 \centering
-\resizebox{\textwidth}{!}{\input{../src/rsoc8/doc/figs/fig_tx.tex}}
-\caption{Transmit cell.}
+\resizebox{\textwidth}{!}{\input{../src/rsoc8/doc/figs/lc_tx.tex}}
+\caption{Transmit cell. A frame written to \reg{LTnDATA} waits in the frame buffer until the sequencer is free;
+the sequencer puts out its bits with start, stop and parity bits, and the CRC unit receives the data bits. The bit
+stuffer inserts a stuffed bit after \reg{LIM} ones (\reg{RMODE}: equal bits), and the encode table (or the compare
+mode) turns each bit into a level, from the bit, the phase within the bit and the output level until then
+(section~\ref{sec:lut}). The upper row decides when the next bit starts: at the timer expiry (\reg{TRIG} = 0), at
+an edge of the clock pin (\reg{TRIG} = 1) or at each strobe from the receive cell of the pair (\reg{TRIG} = 2). Not
+drawn: the bus monitor (\reg{MON}).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\wave{wave_tx_uart}
+\caption{Transmit cell sending a UART frame \texttt{0x53} (\reg{TRIG} = 0, \reg{SS} = 1), at the scale of bit
+times. Writing \reg{LTnDATA} clears \reg{TXE}. When the frame moves to the sequencer, \reg{TXE} is set again (a
+second frame may be written now and follows without a gap), \reg{BUSY} is set and the start bit begins. After the
+stop bit the pin returns to the idle level and \reg{BUSY} is cleared.}
 \end{figure}
 
 \begin{enumerate}
@@ -871,15 +927,34 @@ after them; with \reg{LIM} not 0 a stuffed bit after \reg{LIM} ones.
 periods of B with \reg{TWOPH}), an edge on a clock pin (clocked transmission as a slave), or each bit that the
 receive cell of the pair delivers. With \reg{SRC} the bit value also comes from the receive cell; the pair then
 forwards a bit stream with new timing and a new line code.
-\item \textbf{Line code.} The 8-entry encode table gives the output level from the data bit, the phase and the
-previous output: NRZ, NRZI, Manchester. In compare mode (\reg{CMP}) the output is high for A or C time units at
+\item \textbf{Line code.} The encode table, a lookup table with a 3-bit index, gives the output level from the
+data bit, the phase within the bit and the previous output: NRZ, NRZI, Manchester or another code
+(section~\ref{sec:lut}). In compare mode (\reg{CMP}) the output is high for A or C time units at
 the start of each bit of B time units.
 \item \textbf{Outputs.} The true output goes to pin \reg{OUTSEL}. The second output (pin \reg{NSEL}) is the complement
 of the true output or, with \reg{NFN}, a bit clock with polarity \reg{CPOL} and phase \reg{CPHA}. \reg{OEM} selects
 whether the pins are driven as the direction register says, always, or only while the cell is busy.
 \item \textbf{End of a transmission.} When the last bit ends and the buffer is empty, the outputs take the idle
-level (\reg{IDLE}) and \reg{BUSY} is cleared. With \reg{EOP} both outputs are low for two bit times first.
+level (\reg{IDLE}) and \reg{BUSY} is cleared. With \reg{EOP} both outputs are low for two bit times first
+(end of packet of USB), followed with \reg{EOPJ} by one bit time of the idle state; with only \reg{EOPJ} the cell
+sends a pulse of three bit times at the inverse idle level (\texttt{TP\_IDL} of 10BASE-T).
+\item \textbf{Bus monitor.} With \reg{MON} the cell reads pin \reg{MSEL} at \reg{LCA} time units into each bit
+while it sends a one; a low level sets \reg{ARB}, and with \reg{ABRT} the frame is stopped and the buffer emptied
+(arbitration of a CAN bus).
 \end{enumerate}
+
+\paragraph{The pair as an SPI master.} The figure shows the link ``middle of each bit'': the transmit cell runs
+with two timer periods per bit (\reg{TWOPH}) and puts the bit clock on its second output; the receive cell
+samples its input at the end of the first period, which is the rising clock edge.
+
+\begin{figure}[H]
+\centering
+\wave{wave_pair_spi}
+\caption{Pair as SPI master, mode 0, four bits shown (transmit \reg{TRIG} = 0, \reg{TWOPH} = 1, \reg{NFN} = 1,
+\reg{CPOL} = \reg{CPHA} = 0; receive \reg{TRIG} = 2), at the scale of timer periods. The true output changes at
+the start of a bit; the second output is low in the first half and high in the second. The end of the first
+half is the strobe to the receive cell, which samples MISO there. Example 2 below shows the cycle-exact timing.}
+\end{figure}
 
 \paragraph{Additional frame bit.} With \reg{PAR} in \reg{LCX} not 0 every frame has one more bit after its data
 bits; in the transmit cell it comes before the stop bit. The transmit cell computes an odd or even parity bit,
@@ -912,156 +987,92 @@ event flags. \fi A status bit selected in \reg{LCEVM} sets the event flag of the
 \paragraph{Fixed delays.} A pin level reaches the receive cell two clock cycles after it is at the pin. A frame
 written to \reg{LTnDATA} appears at the pin three clock cycles after the write when the transmitter is idle.
 
-\subsection{Configuration examples}
+\subsection{Line code tables}\label{sec:lut}
 
-\begin{table}[H]
+Each cell has an 8-bit lookup table that holds its line code: \reg{LCDEC} in a receive cell turns a sampled
+level into a bit, \reg{LCENC} in a transmit cell turns a bit into an output level. A table is the truth table of a
+function of three inputs. The three inputs form an index from 0 to 7, and bit $i$ of the register is the result for
+index $i$:
+\[
+\mathit{bit} = \reg{LCDEC}\,[\,4\cdot\mathit{level} + 2\cdot\mathit{previous} + \mathit{phase}\,]
+\qquad
+\mathit{output} = \reg{LCENC}\,[\,4\cdot\mathit{data} + 2\cdot\mathit{phase} + \mathit{previous\ output}\,]
+\]
+
+\paragraph{Decode table (receive cell).} It is used once at every sample point. Its inputs are:
+\begin{itemize}
+\item \emph{level}: the level of the input pin at the sample point, after \reg{INV} and the filter.
+\item \emph{previous}: the level at the previous sample point. For the first sample after an edge that started the
+timer, it is the level before that edge, so the first bit of a packet is decoded against the idle line.
+\item \emph{phase}: 0, except with two timer periods per bit (\reg{TWOPH}), where it is the period in which the
+sample is taken, which is the value of \reg{CPHA}. Most codes do not depend on it.
+\end{itemize}
+The decoded bit then passes the destuffer and goes into the shift register.
+
+\paragraph{Encode table (transmit cell).} It is used at the start of every bit and, with \reg{TWOPH}, again at the
+start of the second period of the bit. Its inputs are:
+\begin{itemize}
+\item \emph{data}: the bit to send; start, stop, parity and stuffed bits are encoded like data bits.
+\item \emph{phase}: 0 in the first period of a bit, 1 in the second period (only with \reg{TWOPH}).
+\item \emph{previous output}: the level that the true output had until now; at the start of a frame it is the
+idle level \reg{IDLE}.
+\end{itemize}
+The result is the level of the true output; the second output is its complement unless \reg{NFN} makes it a bit
+clock. In compare mode (\reg{CMP}) the table is not used.
+
+\begin{table}[tbp]
 \centering\small
-\begin{tabularx}{\linewidth}{@{}lLL@{}}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}cccc|ccc@{\hspace{18pt}}cccc|ccc@{}}
 \toprule
-Protocol & Role and rate in simulation & Remarks \\
+\multicolumn{7}{@{}c}{Decode table \reg{LCDEC}} & \multicolumn{7}{c@{}}{Encode table \reg{LCENC}} \\
+\cmidrule(r{12pt}){1-7}\cmidrule{8-14}
+bit & level & prev. & ph. & level & inverted & NRZI & bit & data & ph. & prev. & NRZ & NRZI & Manch. \\
 \midrule
-UART & 8 data bits, optional parity (odd, even) or ninth bit, 1 stop bit, or 2 stop bits on transmit without parity; 2 clock cycles per bit and slower; bit time tolerance of the receiver $\pm 5.3\,\%$ at 16 cycles per bit and above & stop bit and start bit are not checked by one cell\\
-SPI & master in modes 0 to 3 at 8 cycles per bit and slower (7.5\,MHz); slave with data out down to 12 cycles per bit (5\,MHz) & no underrun indication as slave \\
-I2C & slave with line cells at 100 and 400\,kHz, start and stop from the bus condition flags; master in firmware with clock stretching, arbitration and bus recovery & acknowledge by firmware; no clock stretching by hardware as slave \\
-WS2812 & controller at 800\,kbit/s; LED with forwarding & forwarding keeps the bit period of the input \\
-USB low-speed & device (HID with enumeration) from the 60\,MHz clock or from the internal oscillator trimmed by the bus & core clock of 15\,MHz or more for the device stack \\
-10BASE-T & frames up to 1\,518 bytes, frame check with the CRC unit, ARP and ping endpoint & idle pulse single-ended by firmware; no link pulses; line driver and transformer external \\
-USB full-speed & 12\,Mbit/s device (EP0 Control 64\,B + EP1 Bulk 64\,B loopback) at 60\,MHz external or SOF-trimmed internal oscillator & 5 cycles/bit; requires active-J rearm and HW CRC5/CRC16 (\texttt{examples/05\_usb\_fs\_bulk}) \\
-10BASE-T & frames up to 1\,518 bytes, frame check with the CRC unit, ARP/ping/HTTP & idle pulse single-ended by firmware; no hardware link pulses (16\,ms NLP via Timer~0); line driver and transformer external \\
+0 & 0 & 0 & 0 & 0 & 1 & 1 & 0 & 0 & 0 & 0 & 0 & 1 & 1 \\
+1 & 0 & 0 & 1 & 0 & 1 & 1 & 1 & 0 & 0 & 1 & 0 & 0 & 1 \\
+2 & 0 & 1 & 0 & 0 & 1 & 0 & 2 & 0 & 1 & 0 & 0 & 1 & 0 \\
+3 & 0 & 1 & 1 & 0 & 1 & 0 & 3 & 0 & 1 & 1 & 0 & 0 & 0 \\
+4 & 1 & 0 & 0 & 1 & 0 & 0 & 4 & 1 & 0 & 0 & 1 & 0 & 0 \\
+5 & 1 & 0 & 1 & 1 & 0 & 0 & 5 & 1 & 0 & 1 & 1 & 1 & 0 \\
+6 & 1 & 1 & 0 & 1 & 0 & 1 & 6 & 1 & 1 & 0 & 1 & 0 & 1 \\
+7 & 1 & 1 & 1 & 1 & 0 & 1 & 7 & 1 & 1 & 1 & 1 & 1 & 1 \\
+\midrule
+\multicolumn{4}{@{}l|}{value} & \texttt{0xF0} & \texttt{0x0F} & \texttt{0xC3} & \multicolumn{4}{l|}{value} & \texttt{0xF0} & \texttt{0xA5} & \texttt{0xC3} \\
+\multicolumn{4}{@{}l|}{name} & \texttt{\scriptsize LEVEL} & \texttt{\scriptsize INVERT} & \texttt{\scriptsize NRZI} & \multicolumn{4}{l|}{name} & \texttt{\scriptsize NRZ} & \texttt{\scriptsize NRZI} & \texttt{\scriptsize MANCH} \\
 \bottomrule
-\end{tabularx}
-\caption{Protocols with tested configurations. Rates are from RTL simulation with ideal signals; rates on
-real pins: \tbd.}
+\end{tabular}
+\caption{Truth tables of the line codes in common use. Each column on the right of a table is one register value,
+read from bit 7 (bottom) to bit 0 (top). The names are those of \texttt{changeling\_regs.h} without the prefix
+\texttt{LUT\_DEC\_} or \texttt{LUT\_ENC\_}.}
 \end{table}
 
-The following examples give the register settings and a timing diagram for the main ways of using a cell. The
-diagrams are drawn from RTL simulation of the complete chip, one column per clock cycle, and the settings are
-read from the same simulation. The rates are low so that single clock cycles are visible; for other rates only
-A, B, C and \reg{PRE} change. An arrow on a row marks the clock cycle of an event. The rows ``pin sampled'' and
-``edge accepted'' show the time at the pin; the status bits follow two cycles later. Registers that are not
-listed are zero.
+\paragraph{Reading the tables.}
+\begin{itemize}
+\item \emph{Level} (\texttt{0xF0}): the bit is the level; previous level and phase do not matter, so bits 4 to 7 are
+one. This is the decoder for NRZ, for UART, SPI and I2C, and for Manchester code (below).
+\item \emph{NRZI} decode (\texttt{0xC3}): the bit is one where level and previous level are equal (indices 0, 1, 6,
+7): no change is a one, a change is a zero, as in USB. The NRZI encoder (\texttt{0xA5}) is its counterpart: for a
+zero the output is the inverse of the previous output (indices 0 to 3), for a one it stays (indices 4 to 7).
+\item \emph{Manchester} encode (\texttt{0xC3}, with \reg{TWOPH}): in the first period the output is the inverse
+of the data bit (indices 0, 1, 4, 5), in the second period the data bit (indices 2, 3, 6, 7). A one is therefore a
+rising edge in the middle of the bit, as in 10BASE-T.
+\end{itemize}
 
-\paragraph{Example 1: start-stop framing (UART).} 8 clock cycles per bit, one frame \texttt{0x53}; the receive cell
-listens on the pin of the transmit cell. For another rate: B = bit time, A = 1.5 bit times, with \reg{PRE} so that
-both fit into 8 bit (115\,200 baud at 60\,MHz: \reg{PRE} = 2, B = 130, A = 195).
+\paragraph{Making a table for another code.} Write down the wanted result for each of the eight index values
+and add up $2^i$ for every index $i$ with result one. Two examples:
+\begin{itemize}
+\item Manchester with the opposite convention (a one is a falling edge, G.\,E.\ Thomas): the output is the data
+bit in the first period and its inverse in the second. Result one at indices 2, 3 (data 0, second period) and
+4, 5 (data 1, first period): $4 + 8 + 16 + 32 = 60 = \mathtt{0x3C}$.
+\item NRZI where a one is a change (NRZ-M) as decoder: one where level and previous level differ, at indices 2, 3,
+4, 5: \texttt{0x3C}, the complement of \texttt{0xC3}.
+\end{itemize}
 
-{\small\input{../src/rsoc8/doc/figs/lcex_1.tex}}
-
-\begin{figure}[H]
-\centering
-\input{../src/rsoc8/doc/figs/wave_1.tex}
-\caption{Example 1. \reg{TXE} is set again as soon as the frame has moved to the shift register. The first sample
-is A = 12 cycles after the start edge, the others follow every B = 8 cycles. \reg{RXF} is set with the eighth
-sample; the stop bit is not sampled.}
-\end{figure}
-
-\paragraph{Variants of example 1 with \texttt{LCX}.} The settings above stay; \reg{LCX} is written before \reg{LCCTRL}.
-No timing diagram is given for these variants.
-
-\begin{tabularx}{\linewidth}{@{}L l l L@{}}
-\toprule
-Format & \texttt{LCX} transmit & \texttt{LCX} receive & Firmware \\
-\midrule
-8 data bits, even parity, 1 stop bit & \texttt{0x02} & \texttt{0x02} & a set \reg{FERR} in \reg{LRnSTAT} marks a wrong parity; cleared by writing \texttt{0x40} \\
-8 data bits, odd parity, 1 stop bit & \texttt{0x01} & \texttt{0x01} & as above \\
-9 data bits, 1 stop bit & \texttt{0x03} & \texttt{0x03} & transmit: write \reg{LCX} = \texttt{0x03} or \texttt{0x83}, then \reg{LTnDATA}; receive: read bit 7 of \reg{LCX}, then \reg{LRnDATA} \\
-8 data bits, no parity, 2 stop bits on transmit & \texttt{0x83} & \texttt{0x00} & none \\
-\bottomrule
-\end{tabularx}
-
-\paragraph{I2C slave with bus condition flags.} Receive cell: the clock pin is SCL (\reg{CEN} = 1, \reg{TRIG} = 1, rising edge), the data
-input is SDA, \reg{LCX} = \texttt{0x0C} (\reg{BCD}, \reg{BEV}), \reg{LCEVM} = \texttt{0x80}. The event flag of the cell is then set
-by a received byte, a start and a stop. Firmware reads \reg{LRnSTAT} and \reg{LCX}, and clears a condition by
-writing \texttt{0x2C} (start) or \texttt{0x1C} (stop). Transmit cell for read data: clocked by SCL, open drain,
-driven while busy, \reg{LCX} = \texttt{0x04} (\reg{ESTR}); a byte is written while SCL is high in the acknowledge clock
-and goes out from the next falling edge. The acknowledge is driven by firmware through the direction register.
-After each acknowledge clock the receive cell is restarted, because it has counted that clock as a bit.
-The file \texttt{fw20\_i2cs9.c} of the RTL package is a complete slave. No timing diagram is given.
-
-\paragraph{Example 2: transmission with a bit clock (SPI master, mode 0).} 8 clock cycles per bit, frame
-\texttt{0xA6}. The second output is the clock. The receive cell takes one sample per transmitted bit; in the
-simulation it listens on the data output.
-
-{\small\input{../src/rsoc8/doc/figs/lcex_2.tex}}
-
-\begin{figure}[H]
-\centering
-\input{../src/rsoc8/doc/figs/wave_2.tex}
-\caption{Example 2. The level that the receive cell takes is the one at the pin four clock cycles before the
-rising clock edge. A device that answers on the falling clock edge has to deliver its data within half a bit
-time minus four clock cycles: zero at B = 4, four cycles at B = 8.}
-\end{figure}
-
-\paragraph{Example 3: compare mode (pulse width, as for WS2812).} Frame \texttt{0xB0}. For WS2812 at 60\,MHz:
-A = 48, B = 75, C = 24.
-
-{\small\input{../src/rsoc8/doc/figs/lcex_3.tex}}
-
-\begin{figure}[H]
-\centering
-\input{../src/rsoc8/doc/figs/wave_3.tex}
-\caption{Example 3. Each bit lasts B = 20 cycles; the output is high for A = 12 cycles for a one and for C = 5
-cycles for a zero.}
-\end{figure}
-
-\paragraph{Example 4: Manchester code (10BASE-T).} 6 clock cycles per bit. The transmit cell sends a preamble
-byte, the match pattern and one data byte. The receive cell uses the time unit of half a clock cycle and takes
-its timing from every bit: the edge in the middle of a bit is accepted and the sample follows three quarters of
-a bit later.
-
-{\small\input{../src/rsoc8/doc/figs/lcex_4.tex}}
-
-\begin{figure}[H]
-\centering
-\input{../src/rsoc8/doc/figs/wave_4.tex}
-\caption{Example 4, from the end of the preamble. The edges at the bit boundaries arrive while the timer runs
-and are not accepted. \reg{MATCH} is set when the last eight bits equal \texttt{0xD5}; \reg{RXF} is set eight bits
-later. \reg{IDLE} is set when no edge has arrived for B = 24 time units.}
-\end{figure}
-
-\paragraph{Example 5: NRZI with bit stuffing and end of packet on two outputs (USB low-speed framing).} Here at
-10 clock cycles per bit; frame \texttt{0xFE}. At 60\,MHz a USB low-speed bit is 40 cycles (B = 40).
-
-{\small\input{../src/rsoc8/doc/figs/lcex_5.tex}}
-
-\begin{figure}[H]
-\centering
-\input{../src/rsoc8/doc/figs/wave_5.tex}
-\caption{Example 5. A zero toggles the outputs, a one keeps them. After six ones the cell inserts a zero. Then
-both outputs are low for two bit times, and \reg{BUSY} stays set until then. The dashed line is the released pin.}
-\end{figure}
-
-\paragraph{Further configurations.} The table lists the settings of the other configurations that were tested:
-clocked reception and transmission as SPI slave and I2C slave, WS2812 reception with forwarding, USB reception.
-Timing diagrams for these are not included yet. The firmware files of the design package show their use.
-
-\begin{table}[H]
-\centering\scriptsize
-\setlength{\tabcolsep}{2.5pt}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}lccccccccccccc@{}}
-\toprule
-Use & CTRL & PIN & OUT & CLK & TIM & A & B & C & LUT & SH & MATCH & RUN & EVM \\
-\midrule
-SPI master, T & A0 & 01 & 13 & 08 & 04 & 1 & HB & 1 & enc F0 & E0 & -- & -- & -- \\
-SPI master, R & C0 & 40 & -- & -- & 02 & 1 & 1 & 0 & dec F0 & E0 & -- & -- & 80 \\
-SPI slave, T & A0 & 01 & 50 & 20 & 41 & 1 & 1 & 1 & enc F0 & E0 & -- & -- & -- \\
-SPI slave, R & C0 & -- & -- & 30 & 41 & 1 & 1 & 0 & dec F0 & E0 & -- & -- & 80 \\
-I2C slave, R & C0 & 80 & -- & B0 & 41 & 1 & 1 & 0 & dec F0 & E0 & -- & -- & 80 \\
-I2C slave, T & 80 & 02 & 80 & A0 & 41 & 1 & 1 & 1 & enc F0 & E0 & -- & 04 & -- \\
-WS2812 control, T & A0 & 01 & 10 & -- & -- & 48 & 75 & 24 & enc F0 & E4 & -- & -- & 40 \\
-WS2812 LED, R & C0 & -- & -- & -- & 68 & 36 & 150 & 0 & dec F0 & E0 & -- & -- & 90 \\
-WS2812 forward, T & 80 & 01 & 30 & -- & 02 & 48 & 70 & 24 & enc F0 & EC & -- & -- & -- \\
-USB, R & C0 & $p$ & -- & $q$|01 & C0 & 20 & 40 & 0 & dec C3 & F2 & 80 & C2 & A0 \\
-USB, T & A0 & 02 & $p,q$ & -- & -- & 1 & 40 & 1 & enc A5 & F0 & -- & C2 & 40 \\
-\bottomrule
-\end{tabular}}
-\caption{Cell settings of further tested configurations, from the firmware of the design package. T: transmit cell, R: receive cell. USB values are for 60\,MHz
-(40 cycles per bit); \texttt{PIN} of USB receive is the pin number in bits 7:5, \texttt{CLK} holds the pin of the
-second line in bits 7:5 and \reg{BLEN} in bit 0. \texttt{OUT} of USB transmit holds both output pins with \reg{OUTEN} and \reg{NEN}.
-\texttt{TIM} combines the edge rule, \reg{ACC}, \reg{STOP}, \reg{TWOPH} and \reg{TRIG} as in the bit tables of section~\ref{sec:lcregs}.}
-\label{tab:cfgfw}
-\end{table}
+A Manchester receiver needs no special table. It takes its timing from the edge in the middle of each bit: the
+edge is accepted, and the sample follows three quarters of a bit later, in the first half of the next bit. There the
+level is the inverse of that bit, so the cell uses the level decoder with an inverted input (\reg{INV}), as in
+example 4 (section~\ref{sec:lcex}).
 
 \subsection{Registers of the line cells}\label{sec:lcregs}
 
@@ -1325,8 +1336,8 @@ Bits & Field & Description \\
 \reghead{LCDEC (R), LCENC (T)}{+8 (R), +9 (T)}{R/W}{\texttt{0x00}}
 \vspace{2pt}
 {\small\begin{tabularx}{\linewidth}{@{}lL@{}}
-\reg{LCDEC} (R) & 8-bit decode lookup table indexed by $4\cdot\mathit{pin} + 2\cdot\mathit{prev\ sample} + \mathit{phase}$ (table below) \\
-\reg{LCENC} (T) & 8-bit encode lookup table indexed by $4\cdot\mathit{data} + 2\cdot\mathit{phase} + \mathit{prev\ output}$ (table below) \\
+\reg{LCDEC} (R) & Decode table: bit $i$ is the decoded bit for index $i = 4\cdot\mathit{level} + 2\cdot\mathit{previous} + \mathit{phase}$ (section~\ref{sec:lut}) \\
+\reg{LCENC} (T) & Encode table: bit $i$ is the output level for index $i = 4\cdot\mathit{data} + 2\cdot\mathit{phase} + \mathit{previous\ output}$ (section~\ref{sec:lut}) \\
 \end{tabularx}\par}
 \end{minipage}\par
 
@@ -1442,27 +1453,157 @@ Bits & Field & Description \\
 \end{tabularx}\par}
 \end{minipage}\par
 
-\paragraph{Lookup tables.} The decode table is indexed by $4\cdot\mathit{pin} + 2\cdot\mathit{previous\ sample} +
-\mathit{phase}$, the encode table by $4\cdot\mathit{data} + 2\cdot\mathit{phase} + \mathit{previous\ output}$.
-Bit $i$ of the register is the output for index $i$.
+\subsection{Configuration examples}\label{sec:lcex}
 
 \begin{table}[H]
 \centering\small
-\begin{tabular}{@{}lll@{}}
+\begin{tabularx}{\linewidth}{@{}lLL@{}}
 \toprule
-Table & Function & Value \\
+Protocol & Role and rate in simulation & Remarks \\
 \midrule
-Decode & level & \texttt{0xF0} (\texttt{LUT\_DEC\_LEVEL}) \\
-Decode & inverted level & \texttt{0x0F} (\texttt{LUT\_DEC\_INVERT}) \\
-Decode & NRZI, one when the level did not change & \texttt{0xC3} (\texttt{LUT\_DEC\_NRZI}) \\
-Encode & NRZ & \texttt{0xF0} (\texttt{LUT\_ENC\_NRZ}) \\
-Encode & NRZI, toggle on zero & \texttt{0xA5} (\texttt{LUT\_ENC\_NRZI}) \\
-Encode & Manchester, first half inverted data, second half data & \texttt{0xC3} (\texttt{LUT\_ENC\_MANCH}) \\
+UART & 8 data bits, optional parity (odd, even) or ninth bit, 1 stop bit, or 2 stop bits on transmit without parity; 2 clock cycles per bit and slower; bit time tolerance of the receiver $\pm 5.3\,\%$ at 16 cycles per bit and above & stop bit and start bit are not checked by one cell\\
+SPI & master in modes 0 to 3 at 8 cycles per bit and slower (7.5\,MHz); slave with data out down to 12 cycles per bit (5\,MHz) & no underrun indication as slave \\
+I2C & slave with line cells at 100 and 400\,kHz, start and stop from the bus condition flags; master in firmware with clock stretching, arbitration and bus recovery & acknowledge by firmware; no clock stretching by hardware as slave \\
+WS2812 & controller at 800\,kbit/s; LED with forwarding & forwarding keeps the bit period of the input \\
+USB low-speed & device (HID with enumeration) from the 60\,MHz clock or from the internal oscillator trimmed by the bus & core clock of 15\,MHz or more for the device stack \\
+10BASE-T & frames up to 1\,518 bytes, frame check with the CRC unit, ARP and ping endpoint & idle pulse single-ended by firmware; no link pulses; line driver and transformer external \\
+USB full-speed & 12\,Mbit/s device (EP0 Control 64\,B + EP1 Bulk 64\,B loopback) at 60\,MHz external or SOF-trimmed internal oscillator & 5 cycles/bit; requires active-J rearm and HW CRC5/CRC16 (\texttt{examples/05\_usb\_fs\_bulk}) \\
+10BASE-T & frames up to 1\,518 bytes, frame check with the CRC unit, ARP/ping/HTTP & idle pulse single-ended by firmware; no hardware link pulses (16\,ms NLP via Timer~0); line driver and transformer external \\
 \bottomrule
-\end{tabular}
-\caption{Lookup table values for common line codes.}
+\end{tabularx}
+\caption{Protocols with tested configurations. Rates are from RTL simulation with ideal signals; rates on
+real pins: \tbd.}
 \end{table}
 
+The following examples give the register settings and a timing diagram for the main ways of using a cell. The
+diagrams are drawn from RTL simulation of the complete chip, one column per clock cycle, and the settings are
+read from the same simulation. The rates are low so that single clock cycles are visible; for other rates only
+A, B, C and \reg{PRE} change. A pulse of one clock cycle on a row marks an event; the row ``bit'' names the bit
+on the pin below it, and the arrows give times in clock cycles. The rows ``pin sampled'' and
+``edge accepted'' show the time at the pin; the status bits follow two cycles later. Registers that are not
+listed are zero.
+
+\paragraph{Example 1: start-stop framing (UART).} 8 clock cycles per bit, one frame \texttt{0x53}; the receive cell
+listens on the pin of the transmit cell. For another rate: B = bit time, A = 1.5 bit times, with \reg{PRE} so that
+both fit into 8 bit (115\,200 baud at 60\,MHz: \reg{PRE} = 2, B = 130, A = 195).
+
+{\small\input{../src/rsoc8/doc/figs/lcex_1.tex}}
+
+\begin{figure}[H]
+\centering
+\wave{wave_1}
+\caption{Example 1. \reg{TXE} is set again as soon as the frame has moved to the shift register. The first sample
+is A = 12 cycles after the start edge, the others follow every B = 8 cycles. \reg{RXF} is set with the eighth
+sample; the stop bit is not sampled.}
+\end{figure}
+
+\paragraph{Variants of example 1 with \texttt{LCX}.} The settings above stay; \reg{LCX} is written before \reg{LCCTRL}.
+No timing diagram is given for these variants.
+
+\begin{tabularx}{\linewidth}{@{}L l l L@{}}
+\toprule
+Format & \texttt{LCX} transmit & \texttt{LCX} receive & Firmware \\
+\midrule
+8 data bits, even parity, 1 stop bit & \texttt{0x02} & \texttt{0x02} & a set \reg{FERR} in \reg{LRnSTAT} marks a wrong parity; cleared by writing \texttt{0x40} \\
+8 data bits, odd parity, 1 stop bit & \texttt{0x01} & \texttt{0x01} & as above \\
+9 data bits, 1 stop bit & \texttt{0x03} & \texttt{0x03} & transmit: write \reg{LCX} = \texttt{0x03} or \texttt{0x83}, then \reg{LTnDATA}; receive: read bit 7 of \reg{LCX}, then \reg{LRnDATA} \\
+8 data bits, no parity, 2 stop bits on transmit & \texttt{0x83} & \texttt{0x00} & none \\
+\bottomrule
+\end{tabularx}
+
+\paragraph{I2C slave with bus condition flags.} Receive cell: the clock pin is SCL (\reg{CEN} = 1, \reg{TRIG} = 1, rising edge), the data
+input is SDA, \reg{LCX} = \texttt{0x0C} (\reg{BCD}, \reg{BEV}), \reg{LCEVM} = \texttt{0x80}. The event flag of the cell is then set
+by a received byte, a start and a stop. Firmware reads \reg{LRnSTAT} and \reg{LCX}, and clears a condition by
+writing \texttt{0x2C} (start) or \texttt{0x1C} (stop). Transmit cell for read data: clocked by SCL, open drain,
+driven while busy, \reg{LCX} = \texttt{0x04} (\reg{ESTR}); a byte is written while SCL is high in the acknowledge clock
+and goes out from the next falling edge. The acknowledge is driven by firmware through the direction register.
+After each acknowledge clock the receive cell is restarted, because it has counted that clock as a bit.
+The file \texttt{fw20\_i2cs9.c} of the RTL package is a complete slave. No timing diagram is given.
+
+\paragraph{Example 2: transmission with a bit clock (SPI master, mode 0).} 8 clock cycles per bit, frame
+\texttt{0xA6}. The second output is the clock. The receive cell takes one sample per transmitted bit; in the
+simulation it listens on the data output.
+
+{\small\input{../src/rsoc8/doc/figs/lcex_2.tex}}
+
+\begin{figure}[H]
+\centering
+\wave{wave_2}
+\caption{Example 2. The level that the receive cell takes is the one at the pin four clock cycles before the
+rising clock edge. A device that answers on the falling clock edge has to deliver its data within half a bit
+time minus four clock cycles: zero at B = 4, four cycles at B = 8.}
+\end{figure}
+
+\paragraph{Example 3: compare mode (pulse width, as for WS2812).} Frame \texttt{0xB0}. For WS2812 at 60\,MHz:
+A = 48, B = 75, C = 24.
+
+{\small\input{../src/rsoc8/doc/figs/lcex_3.tex}}
+
+\begin{figure}[H]
+\centering
+\wave{wave_3}
+\caption{Example 3. Each bit lasts B = 20 cycles; the output is high for A = 12 cycles for a one and for C = 5
+cycles for a zero.}
+\end{figure}
+
+\paragraph{Example 4: Manchester code (10BASE-T).} 6 clock cycles per bit. The transmit cell sends a preamble
+byte, the match pattern and one data byte. The receive cell uses the time unit of half a clock cycle and takes
+its timing from every bit: the edge in the middle of a bit is accepted and the sample follows three quarters of
+a bit later.
+
+{\small\input{../src/rsoc8/doc/figs/lcex_4.tex}}
+
+\begin{figure}[H]
+\centering
+\wave{wave_4}
+\caption{Example 4, from the end of the preamble. The edges at the bit boundaries arrive while the timer runs
+and are not accepted. \reg{MATCH} is set when the last eight bits equal \texttt{0xD5}; \reg{RXF} is set eight bits
+later. \reg{IDLE} is set when no edge has arrived for B = 24 time units.}
+\end{figure}
+
+\paragraph{Example 5: NRZI with bit stuffing and end of packet on two outputs (USB low-speed framing).} Here at
+10 clock cycles per bit; frame \texttt{0xFE}. At 60\,MHz a USB low-speed bit is 40 cycles (B = 40).
+
+{\small\input{../src/rsoc8/doc/figs/lcex_5.tex}}
+
+\begin{figure}[H]
+\centering
+\wave{wave_5}
+\caption{Example 5. A zero toggles the outputs, a one keeps them. After six ones the cell inserts a zero (``stuffed''). Then
+both outputs are low for two bit times, and \reg{BUSY} stays set until then. A line at half height is a released pin.}
+\end{figure}
+
+\paragraph{Further configurations.} The table lists the settings of the other configurations that were tested:
+clocked reception and transmission as SPI slave and I2C slave, WS2812 reception with forwarding, USB reception.
+Timing diagrams for these are not included yet. The firmware files of the design package show their use.
+
+\begin{table}[H]
+\centering\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccccccccc@{}}
+\toprule
+Use & CTRL & PIN & OUT & CLK & TIM & A & B & C & LUT & SH & MATCH & RUN & EVM \\
+\midrule
+SPI master, T & A0 & 01 & 13 & 08 & 04 & 1 & HB & 1 & enc F0 & E0 & -- & -- & -- \\
+SPI master, R & C0 & 40 & -- & -- & 02 & 1 & 1 & 0 & dec F0 & E0 & -- & -- & 80 \\
+SPI slave, T & A0 & 01 & 50 & 20 & 41 & 1 & 1 & 1 & enc F0 & E0 & -- & -- & -- \\
+SPI slave, R & C0 & -- & -- & 30 & 41 & 1 & 1 & 0 & dec F0 & E0 & -- & -- & 80 \\
+I2C slave, R & C0 & 80 & -- & B0 & 41 & 1 & 1 & 0 & dec F0 & E0 & -- & -- & 80 \\
+I2C slave, T & 80 & 02 & 80 & A0 & 41 & 1 & 1 & 1 & enc F0 & E0 & -- & 04 & -- \\
+WS2812 control, T & A0 & 01 & 10 & -- & -- & 48 & 75 & 24 & enc F0 & E4 & -- & -- & 40 \\
+WS2812 LED, R & C0 & -- & -- & -- & 68 & 36 & 150 & 0 & dec F0 & E0 & -- & -- & 90 \\
+WS2812 forward, T & 80 & 01 & 30 & -- & 02 & 48 & 70 & 24 & enc F0 & EC & -- & -- & -- \\
+USB, R & C0 & $p$ & -- & $q$|01 & C0 & 20 & 40 & 0 & dec C3 & F2 & 80 & C2 & A0 \\
+USB, T & A0 & 02 & $p,q$ & -- & -- & 1 & 40 & 1 & enc A5 & F0 & -- & C2 & 40 \\
+\bottomrule
+\end{tabular}}
+\caption{Cell settings of further tested configurations, from the firmware of the design package. T: transmit cell, R: receive cell. USB values are for 60\,MHz
+(40 cycles per bit); \texttt{PIN} of USB receive is the pin number in bits 7:5, \texttt{CLK} holds the pin of the
+second line in bits 7:5 and \reg{BLEN} in bit 0. \texttt{OUT} of USB transmit holds both output pins with \reg{OUTEN} and \reg{NEN}.
+\texttt{TIM} combines the edge rule, \reg{ACC}, \reg{STOP}, \reg{TWOPH} and \reg{TRIG} as in the bit tables of section~\ref{sec:lcregs}.}
+\label{tab:cfgfw}
+\end{table}
 
 \subsection{Limits of the line cells in this revision}
 
@@ -1504,6 +1645,24 @@ right-aligned. Frames written during a transfer follow without a gap. There is n
 it as a port pin. With \reg{OEM\_DDR} the data pin is driven only while its \reg{DDR} bit is set, which gives the
 turn-around of SWDIO.
 \end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{\input{../src/rsoc8/doc/figs/lc_lite.tex}}
+\caption{Lite cell. One bit timer (\reg{LL\_B} time units) times the transmitter and the receiver. The
+transmitter sends a byte from the one-byte buffer as a UART frame, as pulse-width coded bits (\reg{CMP}) or as an
+SPI frame with the clock on a second pin; in SPI mode the receiver samples at the clock edges of the transmitter.
+Received bytes wait in a two-byte queue.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\wave{wave_lite_uart}
+\caption{Lite cell receiving a UART byte \texttt{0x53}, at the scale of bit times. The falling edge starts the bit
+timer with half a bit time; the first sample checks that the start bit is still low, the next eight samples at
+intervals of \reg{LL\_B} are the data bits, and the last one is the stop bit. A low stop bit sets \reg{FERR}; the
+byte is kept either way and goes into the queue.}
+\end{figure}
 
 \paragraph{Timing and pins.} The time unit is $2^{\mathtt{PRE}}$ peripheral clock cycles, that is
 $2^{\mathtt{PRE}}\,(\mathtt{PDIV}+1)$ system clock cycles; the bit time is \reg{LL\_B} units (1 to 256, 0 gives 256).
@@ -1585,7 +1744,7 @@ cycles with duty values of 25, 50 and 75 was exact while both cores ran protocol
 
 \input{\dsgen/pwm.tex}
 
-\section{CRC unit}\label{sec:crc}
+\section{\iflite CRC unit\else CRC units\fi}\label{sec:crc}
 
 \iflite
 The CRC unit is a shift register of 1 to 16 bit with a programmable polynomial. It shifts towards the high or
@@ -1601,9 +1760,15 @@ example below runs on both variants. It takes its input from one of three source
 \item the bits that transmit cell 0 sends.
 \end{itemize}
 \else
-The CRC unit is a shift register of 1 to 32 bit with a programmable polynomial. It shifts towards the high or
-the low bit, so it covers CRCs that are defined with either bit order. It takes its input from one of five
-sources:
+The chip has two identical CRC units. Each is a shift register of 1 to 16 bit with a programmable polynomial; it
+shifts towards the high or the low bit, so it covers CRCs that are defined with either bit order. With
+\reg{CRCLEN.ETH32} a unit computes the Ethernet CRC-32 instead, with the fixed reflected polynomial
+\texttt{0xEDB88320} in all four bytes of \reg{CRCVAL}. Any \reg{CRCLEN} value from 16 to 31 sets \reg{ETH32},
+so the usual setting for the Ethernet CRC (\reg{CRCLEN} = 31, polynomial \texttt{0xEDB88320}) gives this result.
+Unit 0 has its byte port \reg{CRCIN} at \texttt{0x2A} and its registers at \texttt{0x3F40}, unit 1 \reg{CRC1IN} at
+\texttt{0x2B} and the same registers at \texttt{0x3F80}. There is no owner check: firmware gives each core or each
+protocol its own unit, for instance the CRC-16 of USB on one pair and the CRC-32 of Ethernet on the other at
+the same time. Each unit takes its input from one of five sources:
 
 \begin{itemize}
 \item bytes that firmware writes to \reg{CRCIN}; two bits are processed per clock cycle, so one byte takes four clock cycles;
@@ -1618,11 +1783,10 @@ equal at the end of the last frame. For a received packet that carries its own c
 the last bit is a constant (the residual) when the packet is correct, so firmware only tests \reg{EQF}:
 \texttt{0xDEBB20E3} for the frame check sequence of Ethernet\iflite\ (compared without \reg{CRCREF} in the
 \reg{ETH32} mode)\fi, \texttt{0xB001} for the CRC-16 and \texttt{0x06} for
-the CRC5 of USB.
+the CRC5 of USB\iflite\else; the Ethernet residual is compared without \reg{CRCREF} in the \reg{ETH32} mode\fi.
 
 \reg{EQF} is taken from the bit stream. If the firmware lost bytes (\reg{OVR} of the receive cell), the CRC can
-still be correct, so both are checked.\iflite\else\ There is one unit; a core claims it with \reg{OWNER} while the unit is
-disabled, and the other core then reads zero.\fi
+still be correct, so both are checked.
 
 \lstinputlisting[firstline=3]{../src/rsoc8/doc/examples/ex_crc.c}
 
@@ -1996,7 +2160,7 @@ Revision & Date & Changes \\
 0.5 & 28 November 2026 & dual-mode 1-wire auto-baud UART host link on \texttt{uio[7]}, \texttt{0x9F} chip ID, \texttt{0x0C} mailbox exchange, \texttt{uo\_out[0]} output sharing, and \reg{HOSTCTL} (\texttt{0x3F5A}) lockout bits \\
 0.6 & 29 November 2026 & retitled \emph{Changeling-$\alpha$ Datasheet} and moved to \texttt{docs/}; added Gemini 4 Neon drafting attribution; fixed \reg{SP} reset values (\texttt{0x083F}/\texttt{0x043F}), \reg{SREG.H}, and \reg{TRINT.MEAS}; added USB full-speed (12\,Mbit/s), 1-wire loader snippet, SDK examples, analog standby/MC data, and application hookup notes \\
 0.7 & 4 December 2026 & unified \texttt{alpha} and \texttt{alpha-lite} architecture; added Line Cell extensions (\reg{LCCTRL.HDX}, \reg{LCSH.CSKIP}, RX \reg{LCSH.SS}, \reg{LCRUN.EOPJ}, double-buffered \reg{LEN}/\reg{LCX.NOSTUFF}, TX monitor \reg{LCPIN.MSEL/MON/ABRT} and \reg{LTnSTAT.ARB}), \texttt{rlc\_lite} SPI/SWD/JTAG mode (\reg{LL\_SPI}/\reg{LL\_LEN}/2-byte RX queue), and 2-bit/step SW \reg{CRCIN} on \texttt{alpha-lite} \\
-0.8 & 5 December 2026 & one source for both variants: \texttt{changeling\_alpha\_lite\_datasheet.tex} builds the \texttt{alpha-lite} datasheet; section~\ref{sec:variants} lists the differences; alpha-lite chapters from the RTL (unified SRAM and its memory map and cycle counts, lite cell, single compare value, unbuffered PWM, CRC-16 and fixed CRC-32, host link, protected registers); \reg{LTnSTAT.ARB} added to the bit table; duplicate stack pointer row removed \\
+0.8 & 5 December 2026 & one source for both variants: \texttt{changeling\_alpha\_lite\_datasheet.tex} builds the \texttt{alpha-lite} datasheet; section~\ref{sec:variants} lists the differences; alpha-lite chapters from the RTL (unified SRAM and its memory map and cycle counts, lite cell, single compare value, unbuffered PWM, CRC-16 and fixed CRC-32, host link, protected registers); \reg{LTnSTAT.ARB} added to the bit table; duplicate stack pointer row removed; new line cell figures (pair with its three links, receive and transmit cell, lite cell) with timing diagrams at bit level; the timing diagrams of the configuration examples drawn with WaveDrom from the same simulation; text on half duplex, start/stop check, \reg{CSKIP}, end sequences and bus monitor; new section on the line code tables with truth tables and how to build a table, the three table inputs drawn in the cell figures; line cell registers before the configuration examples; every section starts on a new page; two-core variant: 4\,KB shared data memory (\texttt{0x0040}--\texttt{0x103F}) and two CRC units of the alpha-lite type in place of the programmable 32-bit unit with owner bit (\reg{CRC1IN} at \texttt{0x2B}, \reg{CRC1CTL} \ldots\ at \texttt{0x3F80}) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -2034,8 +2198,8 @@ Program addresses: the core executes word addresses 0 to 2\,047 (\texttt{0x4000}
 Data addresses & Size & Content \\
 \midrule
 \texttt{0x0000} to \texttt{0x003F} & 64 & fast I/O registers (IN, OUT; bit instructions up to \texttt{0x1F}) \\
-\texttt{0x0040} to \texttt{0x083F} & 2\,048 & data memory \\
-\texttt{0x0840} to \texttt{0x3EFF} & & reserved \\
+\texttt{0x0040} to \texttt{0x103F} & 4\,096 & data memory \\
+\texttt{0x1040} to \texttt{0x3EFF} & & reserved \\
 \texttt{0x3F00} to \texttt{0x3FFF} & 256 & configuration page \\
 \texttt{0x4000} to \texttt{0x47FF} & 2\,048 & code memory 0 \\
 \texttt{0x4800} to \texttt{0x4FFF} & 2\,048 & code memory 1 \\

@@ -35,7 +35,7 @@ Addr. & Name & Access & Reset & Function \\
 \texttt{0x27} & \reg{TCNTH} & R/W & \texttt{0x00} & 16-bit timer count, high byte \\
 \texttt{0x28} & \reg{ICRL} & R & \texttt{0x00} & Capture value, low byte \\
 \texttt{0x29} & \reg{ICRH} & R & \texttt{0x00} & Capture value, high byte \\
-\texttt{0x2A} & \reg{CRCIN}, \reg{CRCST} & R/W & \texttt{0x00} & Write: feeds one byte to the CRC unit. Read: status of the CRC unit, bit 7 \reg{EQF}, bit 6 \reg{EQ}, bit 5 \reg{BUSY} \\
+\texttt{0x2A} & \reg{CRCIN}, \reg{CRCST} & R/W & \texttt{0x00} & Write: feeds one byte to CRC unit 0. Read: status of CRC unit 0, bit 7 \reg{EQF}, bit 6 \reg{EQ}, bit 5 \reg{BUSY} \\
 \midrule
 \texttt{0x3C} & \reg{CCP} & W & -- & Signature for protected writes \\
 \texttt{0x3D} & \reg{SPL} & R/W & \texttt{0x3F} & Stack pointer, low byte \\

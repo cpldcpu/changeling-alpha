@@ -6,10 +6,10 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 RTLDIR=../src/rsoc8/rtl
 FW=../src/rsoc8/fw
-RTL=${RTL:-"$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlinecells.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"}
+RTL=${RTL:-"$RTLDIR/rcore8d.v $RTLDIR/rdual.v $RTLDIR/rlinecells.v $RTLDIR/rlcports.v $RTLDIR/revents.v $RTLDIR/rtimers.v $RTLDIR/rclock.v $RTLDIR/rhost.v $RTLDIR/rpe_top.v $RTLDIR/rpe_osc_stub.v tb/ihp/RM_IHPSG13_1P_1024x16_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_1024x32_c2_bm_bist.v tb/ihp/RM_IHPSG13_1P_core_behavioral_bm_bist.v"}
 iverilog -g2005 -DSIM -DFUNCTIONAL -o build/tb_sys.vvp tb/tb_sys.v $RTL || exit 1
 EXTRA=$FW/fweth_io.S sh $FW/build.sh fweth
-mk() { avr-gcc -mmcu=attiny40 -Os -I$FW $2 -Wl,--defsym=__RODATA_PM_OFFSET__=0x4000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 -o build/$1.elf $FW/fweth.c $FW/fweth_io.S
+mk() { avr-gcc -mmcu=attiny40 -Os -ffreestanding -nostdlib -DCRT0_VECTORS -I../sdk/include -I$FW $2 -Wl,--defsym=__RODATA_PM_OFFSET__=0x4000 -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 -o build/$1.elf ../sdk/crt/crt0.S $FW/fweth.c $FW/fweth_io.S -Lbuild -lchangeling -lgcc
   avr-objcopy -O binary build/$1.elf build/$1.bin
   python3 -c "b=open('build/$1.bin','rb').read(); b+=b'\\0'*(len(b)%2); open('build/$1.hex','w').write('\\n'.join('%04x'%(b[i]|b[i+1]<<8) for i in range(0,len(b),2))+'\\n')"; }
 r() { printf "%s: " "$1"; shift; vvp -n build/tb_sys.vvp "$@" 2>&1 | grep -E 'ETHM (PASS|FAIL)|TIMEOUT|EXIT' | head -1; }

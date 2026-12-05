@@ -18,7 +18,7 @@ View waveforms with `gtkwave tb.fst tb.gtkw` or `surfer tb.fst`. Note that `GATE
 
 ## 2. CI & system regression suites (`tests/`)
 
-Needs `iverilog`, `python3`, `gcc-avr` (`mmcu=attiny40`), and `avr-libc`:
+Needs `iverilog`, `python3` and `gcc-avr` (`mmcu=attiny40`). `avr-libc` is not needed: firmware is built freestanding with the SDK startup code and library (`sdk/crt/crt0.S`, `sdk/lib/`):
 
 ```sh
 sh test/tests/ci.sh [alpha|alpha-lite|all]   # CI regression compared against tests/expected/<variant>/

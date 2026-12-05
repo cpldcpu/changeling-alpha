@@ -1,0 +1,28 @@
+% SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
+% SPDX-License-Identifier: Apache-2.0
+% Lite cell of alpha-lite (datasheet). Styles: lc_style.tex.
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \draw[lcbus] (0,-32) -- (0,32);
+  \node[lcbar,anchor=south,rotate=90] at (-1.5,0) {pins \texttt{uio[7:0]}};
+  \draw[lcbus] (150,-32) -- (150,32);
+  \node[lcbar,anchor=south,rotate=-90] at (151.5,0) {register bus};
+
+  \node[lcblk,fill=fillA] (rx) at (60,22)  {Receiver};
+  \node[lcblk,fill=fillD] (q)  at (104,22) {Queue};
+  \node[lcblk,fill=fillB] (tm) at (50,0)   {Bit timer};
+  \node[lcblk,fill=fillA] (tx) at (60,-22) {Transmitter};
+  \node[lcblk,fill=fillD] (bf) at (104,-22){Buffer};
+  \lcregl{tm}{LL\_B}
+  \lcregl{q}{2 bytes}
+
+  \draw[lcmain] (0,22) -- (rx.west) node[midway,above,lcal]{level};
+  \draw[lcmain] (rx.east) -- (q.west) node[midway,above,lcal]{byte};
+  \draw[lcbusar] (q.east) -- (150,22) node[midway,above,lcal]{\texttt{LR1DATA}, \texttt{LR1STAT}};
+  \draw[lcbusar] (150,-22) -- (bf.east) node[midway,above,lcal]{\texttt{LT1DATA}, \texttt{LT1STAT}};
+  \draw[lcmain] (bf.west) -- (tx.east) node[midway,above,lcal]{byte};
+  \draw[lcmain] (tx.west) -- (0,-22) node[midway,above,lcal]{data, clock};
+
+  \draw[lcside] (52,5.5) -- (52,16.5) node[midway,right,lcal]{bit time};
+  \draw[lcside] (52,-5.5) -- (52,-16.5) node[midway,right,lcal]{bit time};
+  \draw[lcpair] (68,-16.5) -- (68,16.5) node[pos=0.5,right,lcal,text=accent]{clock edge};
+\end{tikzpicture}

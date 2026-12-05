@@ -5,7 +5,8 @@
 //   rpe_chip            chip level with 8 inputs, 8 outputs and 8 bidirectional pins (the pin set of a Tiny Tapeout
 //                       project; the Tiny Tapeout top module in src/ of the repository instantiates it)
 //   rpe_core            all blocks, the three SRAM macros and the oscillator
-//   rpe_mem             one SRAM macro RM_IHPSG13_1P_1024x16_c2_bm_bist with byte write
+//   rpe_mem             one SRAM macro RM_IHPSG13_1P_1024x16_c2_bm_bist with byte write (code memories, 2 KB each)
+//   rpe_dmem            one SRAM macro RM_IHPSG13_1P_1024x32_c2_bm_bist with byte-lane write (data memory, 4 KB)
 //
 // Pins:  ui_in   0 host link clock, 1 host link chip select, 2 host link data in,
 //                3 clock source strap (0 external, 1 oscillator), 4 reference input, 5-7 inputs
@@ -36,6 +37,27 @@ module rpe_mem (
         .A_BIST_ADDR(10'd0), .A_BIST_DIN(16'd0), .A_BIST_BM(16'd0));
 endmodule
 
+module rpe_dmem (
+    input  wire        clk,
+    input  wire [9:0]  addr,          // 32-bit word address
+    input  wire        re,
+    input  wire        we,
+    input  wire [1:0]  lane,          // byte written: 0 to 3
+    input  wire [7:0]  wdata,
+    output wire [31:0] rdata
+);
+    wire [31:0] bm = (lane == 2'd0) ? 32'h000000FF
+                   : (lane == 2'd1) ? 32'h0000FF00
+                   : (lane == 2'd2) ? 32'h00FF0000
+                   :                  32'hFF000000;
+    RM_IHPSG13_1P_1024x32_c2_bm_bist u_mem (
+        .A_CLK(clk), .A_MEN(re | we), .A_WEN(we), .A_REN(re), .A_ADDR(addr),
+        .A_DIN({4{wdata}}), .A_DLY(1'b1), .A_DOUT(rdata),
+        .A_BM(bm),
+        .A_BIST_CLK(1'b0), .A_BIST_EN(1'b0), .A_BIST_MEN(1'b0), .A_BIST_WEN(1'b0), .A_BIST_REN(1'b0),
+        .A_BIST_ADDR(10'd0), .A_BIST_DIN(32'd0), .A_BIST_BM(32'd0));
+endmodule
+
 module rpe_core (
     input  wire       clk_ext,
     input  wire       rst_n,
@@ -60,17 +82,19 @@ module rpe_core (
     wire [9:0]  a0, a1;
     wire        re0, we0, ws0, wo0, re1, we1, ws1, wo1, we0_ok, we1_ok, cm_host;
     wire [7:0]  wd0, wd1;
-    wire [15:0] q0, q1, qd;
-    wire [10:0] dm_addr;
+    wire [15:0] q0, q1;
+    wire [31:0] qd;
+    wire [11:0] dm_addr;
     wire        dm_re, dm_we;
     wire [7:0]  dm_wdata;
-    reg         dm_hi;                    // byte of the last read of the data memory
+    reg  [1:0]  dm_lane;                  // byte of the last read of the data memory
     rpe_mem m_code0 (.clk(clk), .addr(a0), .re(re0), .we(we0_ok), .wsel(ws0), .wdata(wd0), .rdata(q0));
     rpe_mem m_code1 (.clk(clk), .addr(a1), .re(re1), .we(we1_ok), .wsel(ws1), .wdata(wd1), .rdata(q1));
-    rpe_mem m_data  (.clk(clk), .addr(dm_addr[10:1]), .re(dm_re), .we(dm_we), .wsel(dm_addr[0]), .wdata(dm_wdata), .rdata(qd));
+    rpe_dmem m_data (.clk(clk), .addr(dm_addr[11:2]), .re(dm_re), .we(dm_we), .lane(dm_addr[1:0]), .wdata(dm_wdata), .rdata(qd));
     always @(posedge clk or negedge rst_sys_n)
-        if (!rst_sys_n) dm_hi <= 1'b0; else if (dm_re) dm_hi <= dm_addr[0];
-    wire [7:0] dm_rdata = dm_hi ? qd[15:8] : qd[7:0];
+        if (!rst_sys_n) dm_lane <= 2'd0; else if (dm_re) dm_lane <= dm_addr[1:0];
+    wire [7:0] dm_rdata = (dm_lane == 2'd0) ? qd[7:0]   : (dm_lane == 2'd1) ? qd[15:8]
+                        : (dm_lane == 2'd2) ? qd[23:16] :                     qd[31:24];
 
     // ---------------------------------------------------------------- cores
     wire [31:0] evt;
@@ -133,7 +157,7 @@ module rpe_core (
         .ovf_evt(ovf_evt), .trim_evt(trim_evt), .mbx(mbx), .lc_evt(lc_evt), .lc_own(lc_own),
         .evt(evt), .irq0(irq0), .irq1(irq1), .irq_ack0(ack0), .irq_ack1(ack1));
     rtimers timers (.clk(clk), .rst_n(rst_c), .ptick(ptick),
-        .io_addr(io_addr), .io_core(io_core), .io_host(io_host), .io_re(io_re), .io_we(io_we), .io_wdata(io_wdata),
+        .io_addr(io_addr), .io_core(io_core), .io_re(io_re), .io_we(io_we), .io_wdata(io_wdata),
         .io_rdata(rd_tim), .pins_sync(pins_sync), .acc_evt(acc_evt), .ref_evt(ref_evt),
         .rx_strobe(rxs), .rx_frame(rxf), .rx_bit(rxb), .tx_strobe(txs), .tx_bit(txb),
         .capt_evt(capt_evt), .oca_evt(oca_evt), .ocb_evt(ocb_evt), .ovf_evt(ovf_evt),

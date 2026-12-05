@@ -59,7 +59,7 @@
   "//": "https://tinytapeout.com/faq/#how-can-i-map-an-additional-external-clock-to-one-of-the-gpios",
   "CLOCK_PORT": "clk",
 
-  "//": "======== IHP SRAM macros: three RM_IHPSG13_1P_1024x16_c2_bm_bist (code memory of core 0 and core 1, data memory) ========",
+  "//": "======== IHP SRAM macros: two RM_IHPSG13_1P_1024x16_c2_bm_bist (code memories of core 0 and core 1, 2 KB each) and one RM_IHPSG13_1P_1024x32_c2_bm_bist (shared data memory, 4 KB) ========",
   "//": "This section follows the Tiny Tapeout example ttcodebot/ttihp-cmos5l-sram-example (after Ken Pettit's CMOS5L SRAM design).",
 
   "//": "Insert the Project.ExtendPowerStripes step (librelane_plugin_sram_pdn.py) after the PDN generator.",
@@ -69,16 +69,15 @@
   },
 
   "//": "Macro views straight from the PDK (sg13cmos5l_sram is a link to sg13g2_sram).",
-  "//": "A macro is 236.8 x 336.46 um; the 8x4 project area is 1724.16 x 710.64 um. The three instances stand side by side",
-  "//": "along the bottom edge, flipped (FS) so that their pins face up towards the logic, with m_data centered between",
-  "//": "m_code0 and m_code1. x = 3.36 + n x 11.24 um keeps every macro's power columns under the PDN stripes (n = 0, 53, 106).",
-  "//": "Gaps between macros are wide enough for power stripes (PDN-0179 otherwise).",
+  "//": "The 1024x16 macro is 236.8 x 336.46 um, the 1024x32 macro 416.64 x 336.46 um; the 8x4 project area is 1724.16 x 710.64 um.",
+  "//": "The three instances stand side by side along the bottom edge, flipped (FS) so that their pins face up towards the logic,",
+  "//": "with m_data between m_code0 and m_code1. x = 3.36 + n x 11.24 um keeps every macro's power columns under the PDN stripes",
+  "//": "(n = 46, 68, 106). Gaps between macros (10.48 um) are wide enough for power stripes (PDN-0179 otherwise).",
   "//": "Instance names: hierarchy below the top module.",
   "MACROS": {
     "RM_IHPSG13_1P_1024x16_c2_bm_bist": {
       "instances": {
-        "chip.u.m_code0.u_mem": { "location": [700.24, 3.78], "orientation": "FS" },
-        "chip.u.m_data.u_mem":  { "location": [947.52, 3.78], "orientation": "FS" },
+        "chip.u.m_code0.u_mem": { "location": [520.4, 3.78], "orientation": "FS" },
         "chip.u.m_code1.u_mem": { "location": [1194.8, 3.78], "orientation": "FS" }
       },
       "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x16_c2_bm_bist.gds"],
@@ -87,6 +86,18 @@
         "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"],
         "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib"],
         "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib"]
+      }
+    },
+    "RM_IHPSG13_1P_1024x32_c2_bm_bist": {
+      "instances": {
+        "chip.u.m_data.u_mem":  { "location": [767.68, 3.78], "orientation": "FS" }
+      },
+      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"],
+      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"],
+      "lib": {
+        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"],
+        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"],
+        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"]
       }
     },
     "rpe_clk_analog": {
@@ -113,6 +124,13 @@
     "chip.u.m_data.u_mem VPWR VGND VDDARRAY! VSS!",
     "chip.u.osc.u_analog VPWR VGND VDD VSS"
   ],
+
+  "//": "As on alpha-lite: Metal4 routing blockage over the 1024x32 macro (Metal1-3 are blocked in its LEF; Metal4 wires",
+  "//": "entering it get trapped between the VPWR/VGND stripes), and no IR drop report (PSM-0043 false shorts on its Metal4 OBS).",
+  "ROUTING_OBSTRUCTIONS": [
+    ["Metal4", 767.68, 3.78, 1184.32, 340.24]
+  ],
+  "RUN_IRDROP_REPORT": false,
 
   "//": "PDN: Skip connecting the SRAM by pdngen; it is powered by ExtendPowerStripes instead.",
   "PDN_CFG": "dir::pdn_cfg.tcl",

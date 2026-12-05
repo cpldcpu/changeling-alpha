@@ -186,7 +186,7 @@ end endtask
 // ---- UART to WS2812 bridge (scenarios 20 and 21). Frame on the UART: one byte with the number of LEDs n, then 3 n bytes
 // (colour data in the order green, red, blue). The pause or the length decides where the frame ends: here the length.
 function [7:0] ws_pat(input integer k); ws_pat = (k * 53 + 7) ^ (k >> 2); endfunction
-function [7:0] ram8(input [10:0] a); reg [15:0] w; begin w = `RAMW[a[10:1]]; ram8 = a[0] ? w[15:8] : w[7:0]; end endfunction
+function [7:0] ram8(input [11:0] a); reg [31:0] w; begin w = `RAMW[a[11:2]]; ram8 = w >> (8 * a[1:0]); end endfunction   // data memory: 1024 words of 32 bit
 task ws_frame(input integer nled, input real gapbits, input integer first);   // sends one frame to the chip through the UART model
     integer k;
     begin

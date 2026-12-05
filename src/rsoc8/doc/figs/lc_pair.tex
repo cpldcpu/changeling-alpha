@@ -1,0 +1,29 @@
+% SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
+% SPDX-License-Identifier: Apache-2.0
+% A pair of line cells and its three links (datasheet). Styles: lc_style.tex.
+\begin{tikzpicture}[x=1mm,y=1mm]
+  % pins bar (left) and register bus bar (right), as in fig_block
+  \draw[lcbus] (0,-20) -- (0,36);
+  \node[lcbar,anchor=south,rotate=90] at (-1.5,8) {pins \texttt{uio[7:0]}};
+  \draw[lcbus] (150,-20) -- (150,36);
+  \node[lcbar,anchor=south,rotate=-90] at (151.5,8) {register bus};
+
+  \node[lccell,fill=fillA] (R) at (66,26) {Receive cell};
+  \node[lccell,fill=fillA] (T) at (66,-10) {Transmit cell};
+  \node[lcblk,fill=fillC,minimum height=16mm] (O) at (122,8) {CRC unit, timers, debug pin};
+
+  % main paths
+  \draw[lcmain] (0,26) -- (R.west) node[midway,above,lcal]{level};
+  \draw[lcbusar] (R.east) -- (150,26) node[midway,above,lcal]{\texttt{LRnDATA}, \texttt{LRnSTAT}};
+  \draw[lcbusar] (150,-10) -- (T.east) node[midway,above,lcal]{\texttt{LTnDATA}, \texttt{LTnSTAT}};
+  \draw[lcmain] (T.west) -- (0,-10) node[midway,above,lcal]{true, second};
+
+  % the links of the pair
+  \draw[lcpair] (50,19) -- (50,-3) node[midway,left,lcal,text=accent]{kept bit};
+  \draw[lcpair] (66,-3) -- (66,19) node[midway,right,lcal,text=accent]{active};
+  \draw[lcpair] (82,-3) -- (82,19) node[midway,right,lcal,text=accent]{bit middle};
+
+  % to other blocks
+  \draw[lcoth] (R.south -| 92,0) -- (92,14) -- (O.west |- 92,14);
+  \draw[lcoth] (T.north -| 92,0) -- (92,2)  -- (O.west |- 92,2);
+\end{tikzpicture}

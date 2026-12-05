@@ -1,0 +1,48 @@
+% SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
+% SPDX-License-Identifier: Apache-2.0
+% Receive cell (datasheet, section Line cells). Styles: lc_style.tex.
+\begin{tikzpicture}[x=1mm,y=1mm]
+  % ---- main path: level -> bit -> kept bit -> frame -> LRnDATA
+  \node[lcblk,fill=fillA,minimum width=26mm,text width=24mm,minimum height=17mm] (dec) at (56,0)
+    {Decode table\\[1pt]{\mdseries 3-bit lookup table}};
+  \node[lcblk,fill=fillA] (dst) at (90,0)  {Destuffer};
+  \node[lcblk,fill=fillA] (sh)  at (122,0) {Shift register};
+  \node[lcblk,fill=fillD] (hr)  at (154,0) {Holding register};
+  \node[lcreg,anchor=north west] at (57,-9.3) {LCDEC};
+  \lcregl{dst}{LIM}
+  \lcregl{sh}{LEN}
+
+  \draw[lcmain] (0,0) -- (dec.west) node[pos=0.75,above,lcal]{level} node[pos=0.05,above,lcep]{pin};
+  \draw[lcmain] (dec.east) -- (dst.west) node[midway,above,lcal]{bit};
+  \draw[lcmain] (dst.east) -- (sh.west);
+  \draw[lcmain] (sh.east) -- (hr.west) node[midway,above,lcal]{frame};
+  \draw[lcmain] (hr.south) -- (154,-16) node[pos=1,below,lcep]{\texttt{LRnDATA}};
+
+  % ---- timing branch: when is the level sampled?
+  \node[lcblk,fill=fillB] (ed) at (24,46) {Edge detector};
+  \node[lcblk,fill=fillB] (tm) at (24,26) {Timer};
+  \node[lcblk,fill=fillB] (sp) at (56,26) {Sample point};
+  \lcregl{tm}{LCA, LCB}
+  \lcregl{ed}{EDGE}
+  \node[lcreg,anchor=north east] at (50.5,19.7) {TRIG};
+
+  \fill (6,0) circle (0.7);
+  \draw[lcside] (6,0) -- (6,46) -- (ed.west);
+  \draw[lcside] (ed.south) -- (tm.north) node[midway,right,lcal]{edge};
+  \draw[lcside] (ed.east) -- (56,46) -- (sp.north) node[pos=0.75,right,lcal]{edge};
+  \draw[lcside] (tm.east) -- (sp.west) node[midway,above,lcal]{expiry};
+  \draw[lcpair] (94,26) -- (sp.east) node[midway,above,lcal,text=accent]{bit middle} node[pos=0,right,lcep]{transmit cell};
+  \draw[lcmain] (52,0 |- sp.south) -- (52,0 |- dec.north) node[pos=0.62,left,lcal]{sample point};
+  \draw[lcside] (60,0 |- sp.south) -- (60,0 |- dec.north) node[pos=0.62,right,lcal]{phase};
+
+  % ---- third input of the table: the level at the previous sample point
+  \node[lcblk,fill=fillD] (prv) at (24,-17) {Previous level};
+  \fill (18,0) circle (0.7);
+  \draw[lcside] (18,0) -- (18,0 |- prv.north);
+  \draw[lcside] (prv.east) -- (49,-17) -- (49,0 |- dec.south);
+
+  % ---- side outputs
+  \fill (106,0) circle (0.7);
+  \draw[lcpair] (106,0) -- (106,-16) node[pos=0.78,right,lcal,text=accent]{kept bit} node[pos=1,below,lcep]{transmit cell};
+  \draw[lcoth] (128,-5.5) -- (128,-16) node[pos=0.72,right,lcal]{bits} node[pos=1,below,lcep]{CRC unit};
+\end{tikzpicture}

@@ -4,7 +4,10 @@
 # usage: build_c.sh <part>   -> build/c<part>.hex (16-bit words)
 set -e
 P=$1
-avr-gcc -mmcu=attiny40 -Os -Wall -DPART=$P -I tests tests/ctest.c -o build/c$P.elf
+SDK=../../../sdk
+sh $SDK/lib/build.sh build
+avr-gcc -mmcu=attiny40 -Os -Wall -ffreestanding -nostdlib -DCRT0_VECTORS -DPART=$P -I tests -I$SDK/include \
+    -o build/c$P.elf $SDK/crt/crt0.S tests/ctest.c -Lbuild -lchangeling -lgcc
 avr-objcopy -O binary -j .text -j .rodata -j .data build/c$P.elf build/c$P.bin
 python3 -c "
 import sys

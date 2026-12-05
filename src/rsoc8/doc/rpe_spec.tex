@@ -385,20 +385,21 @@ Data address & Target & Rule \\
 bit 14 set & Code memory & Bit 11 selects the memory of core 0 or core 1, bits 10 to 1 the word, bit 0 the byte. The addresses are the same for both cores. Read always; write only by the protection rules \\
 \texttt{0x3F00} to \texttt{0x3FFF} & Configuration page & Bits 13 to 8 all ones. Register bus with bit 8 of its address set \\
 \texttt{0x0000} to \texttt{0x003F} & Fast I/O & Bits 13 to 6 all zero. Register bus \\
-all other & Data memory & Byte address = bits 10 to 0 \\
+all other & Data memory & Byte address = bits 11 to 0 \\
 \bottomrule
 \end{tabularx}
 \caption{Decoding of a data address, checked in this order.}
 \end{table}
 
 \begin{enumerate}[label=\textbf{M\arabic*},leftmargin=2.6em]
-\item The data memory is not offset. Data addresses \texttt{0x0040} to \texttt{0x07FF} select the bytes with the
-same number, and \texttt{0x0800} to \texttt{0x083F} select bytes 0 to 63. The range \texttt{0x0040} to
-\texttt{0x083F} is therefore contiguous. Other addresses that fall on the data memory must not be used.
+\item The data memory (4\,KB) is not offset. Data addresses \texttt{0x0040} to \texttt{0x0FFF} select the bytes with the
+same number, and \texttt{0x1000} to \texttt{0x103F} select bytes 0 to 63. The range \texttt{0x0040} to
+\texttt{0x103F} is therefore contiguous. Other addresses that fall on the data memory must not be used.
 \item \reg{SREG}, \reg{SPL}, \reg{SPH} and \reg{CCP} are reached with IN and OUT only, as in the existing core. A
 load or store to their data addresses goes to the register bus and finds no register.
 \item The stack pointer has 12 bits. PUSH writes at the stack pointer and then decrements it; POP increments it and
-then reads. Stack accesses always go to the data memory, at the low 11 bits of the stack pointer.
+then reads. Stack accesses always go to the data memory, at the low 12 bits of the stack pointer. A stack
+therefore lies below \texttt{0x1000}.
 \item A store to a code memory is carried out if \reg{PMCR.LOCK} is clear, the word address is not below four
 times \reg{PMLIM}, and \reg{PMCR.PWE} is set for the core's own memory or \reg{PMCR.XWE} for the other core's.
 Otherwise it is ignored; it takes the same number of cycles.
@@ -525,14 +526,14 @@ same rules, so a misreading of a rule would be in both.
 \centering
 \begin{tikzpicture}[x=1mm,y=1mm]
   \draw[fill=fillD] (0,0) rectangle (20,9) node[midway,lbl]{I/O\\ 64 addresses};
-  \draw[fill=fillB] (20,0) rectangle (58,9) node[midway,lbl]{data SRAM, 2\,KB\\ stacks, globals, buffers};
-  \draw[fill=white,dashed] (58,0) rectangle (71,9) node[midway,lbl]{unused};
+  \draw[fill=fillB] (20,0) rectangle (62,9) node[midway,lbl]{data SRAM, 4\,KB\\ stacks, globals, buffers};
+  \draw[fill=white,dashed] (62,0) rectangle (71,9) node[midway,lbl]{unused};
   \draw[fill=fillC] (71,0) rectangle (85,9) node[midway,lbl]{config.\\ page};
   \draw[fill=fillB] (85,0) rectangle (117.5,9) node[midway,lbl]{code SRAM 0\\ 1K words};
   \draw[fill=fillB] (117.5,0) rectangle (150,9) node[midway,lbl]{code SRAM 1\\ 1K words};
   \node[lbl,anchor=south] at (0,9.5) {\texttt{0x0000}};
   \node[lbl,anchor=south] at (20,9.5) {\texttt{0x0040}};
-  \node[lbl,anchor=south] at (58,9.5) {\texttt{0x0840}};
+  \node[lbl,anchor=south] at (62,9.5) {\texttt{0x1040}};
   \node[lbl,anchor=south] at (71,9.5) {\texttt{0x3F00}};
   \node[lbl,anchor=south] at (85,9.5) {\texttt{0x4000}};
   \node[lbl,anchor=south] at (117.5,9.5) {\texttt{0x4800}};
@@ -551,7 +552,7 @@ Role & Macro & Capacity & Footprint ($\mu$m) & Tiles (with keep-out\est) \\
 \midrule
 Code, core 0 & \texttt{RM\_IHPSG13\_1P\_1024x16\_c2\_bm\_bist} & 1K words & $236.8 \times 336.5$ & 2.5 (2.9) \\
 Code, core 1 & \texttt{RM\_IHPSG13\_1P\_1024x16\_c2\_bm\_bist} & 1K words & $236.8 \times 336.5$ & 2.5 (2.9) \\
-Data, shared & \texttt{RM\_IHPSG13\_1P\_1024x16\_c2\_bm\_bist} & 2\,KB & $236.8 \times 336.5$ & 2.5 (2.9) \\
+Data, shared & \texttt{RM\_IHPSG13\_1P\_1024x32\_c2\_bm\_bist} & 4\,KB & $416.6 \times 336.5$ & 4.4 (4.8) \\
 \bottomrule
 \end{tabular}
 \caption{SRAM macros. Footprints are from the LEF files of the IHP Open PDK. The keep-out figure assumes
@@ -562,11 +563,10 @@ $10\,\mu$m on each side.}
 \begin{itemize}
 \item The IHP macros are permitted by the competition and pass the Tiny Tapeout CMOS5L precheck (reported for the
 1024x8 macro; another public entry hardened three 512x16 macros with a clean precheck).
-\item The data macro is 16 bits wide and is used byte-wise through its bit mask.
-\item All three memories use the same macro, so there is one macro type to place and to connect to the power
-grid.
-\item 2\,KB of data memory holds a full-size Ethernet frame of 1518 bytes and leaves about 500 bytes for stacks
-and variables. Both cores have their stacks in it.
+\item The data macro is 32 bits wide and is used byte-wise through its bit mask (one of four byte lanes). It is the
+macro of the single SRAM of alpha-lite, so both macro types are proven in the same flow.
+\item 4\,KB of data memory holds two full-size Ethernet frames of 1518 bytes, for instance one for each direction
+of a bridge, and leaves about 1\,KB for stacks and variables. Both cores have their stacks in it.
 \item \textbf{Program images.} Each core runs the image in its own code memory. A routine used by both cores exists
 in both images. Variables used by both cores are placed at addresses that both links agree on. Loading the
 same image into both memories gives one program for both cores; it reads its core number from
@@ -606,7 +606,7 @@ mechanism is a register or a memory address, so that avr-gcc and its assembler s
 \toprule
 Mechanism & Where & Use \\
 \midrule
-Shared data memory & \texttt{0x0040} to \texttt{0x083F} & Buffers and variables. The fastest path: no copy between the cores \\
+Shared data memory & \texttt{0x0040} to \texttt{0x103F} & Buffers and variables. The fastest path: no copy between the cores \\
 Software event flags & \reg{SW0} to \reg{SW3} in \reg{IFR} & One core signals the other. The receiver waits on the flag or takes it as an interrupt \\
 Wait mask & \reg{WAIT} & A core stops until a flag is set, without using cycles or the shared bus \\
 Locks & \reg{LOCK}, four bits & Mutual exclusion for data that needs more than one access \\
@@ -614,7 +614,7 @@ Core control & \reg{CORECTL} & Start and stop the other core; read the own core 
 Line cell owner & \reg{LCOWN} & Hand a pair of line cells with its pins from one core to the other \\
 Time base & read of \reg{DLY} & A common clock for both cores; time stamps and deadlines agree \\
 Other core's code memory & \texttt{0x4000}, \texttt{0x4800} & Read tables or load code for the other core. Slow \\
-CRC unit owner & \reg{CRCCTL.OWNER} & One core at a time uses the unit \\
+CRC units & two units, \reg{CRCCTL}, \reg{CRC1CTL} & One unit per core, by convention; there is no owner check \\
 \bottomrule
 \end{tabularx}
 \caption{Mechanisms for communication between the cores. The host mailbox is a channel to the host and is not
@@ -1080,11 +1080,13 @@ WS2812 transmit & clock, 1 & none & 48 & 75 & \reg{CMP}, \reg{LCC}=24 \\
 The timeout in \reg{LCB} covers at most 255 time units. Longer gaps, such as the WS2812 reset time, are
 measured with the core's wake-up time. The UART example does not check the stop bit; firmware can read the pin through the port register for that.
 
-\subsection{CRC and LFSR unit}
+\subsection{CRC units}
 
-One 32-bit shift register with a polynomial register, clocked by a selected cell's bit strobe or fed with
-bytes by firmware. It covers the checksums of USB, CAN, Ethernet and 1-Wire, and can serve as a pseudo-random
-source. Rules are in section~\ref{sec:perbeh}, size and tests in section~\ref{sec:timver}.
+Two identical units, the CRC unit of alpha-lite twice. Each is a 16-bit shift register with a polynomial
+register for CRCs of 1 to 16 bits, and a fixed Ethernet CRC-32 (\reg{CRCLEN.ETH32}). A unit is clocked by a
+selected cell's bit strobe or fed with bytes by firmware. Together they cover the checksums of USB, CAN, Ethernet
+and 1-Wire, and two protocols can be checked at the same time, for instance USB on one pair and Ethernet on the
+other. Rules are in section~\ref{sec:perbeh}, size and tests in section~\ref{sec:timver}.
 
 \section{Line cell behaviour}\label{sec:lcbeh}
 
@@ -2766,7 +2768,8 @@ Addr. & Name & Access & Reset & Per core & Function \\
 \texttt{0x27} & \reg{TCNTH} & R/W & \texttt{0x00} & & 16-bit timer count, high byte \\
 \texttt{0x28} & \reg{ICRL} & R & \texttt{0x00} & & Capture value, low byte \\
 \texttt{0x29} & \reg{ICRH} & R & \texttt{0x00} & & Capture value, high byte \\
-\texttt{0x2A} & \reg{CRCIN}, \reg{CRCST} & R/W & \texttt{0x00} & & Write: feeds one byte to the CRC unit. Read: status of the CRC unit, bit 7 \reg{EQF}, bit 6 \reg{EQ}, bit 5 \reg{BUSY} \\
+\texttt{0x2A} & \reg{CRCIN}, \reg{CRCST} & R/W & \texttt{0x00} & & Write: feeds one byte to CRC unit 0. Read: status of CRC unit 0, bit 7 \reg{EQF}, bit 6 \reg{EQ}, bit 5 \reg{BUSY} \\
+\texttt{0x2B} & \reg{CRC1IN}, \reg{CRC1ST} & R/W & \texttt{0x00} & & The same for CRC unit 1 \\
 \midrule
 \texttt{0x3C} & \reg{CCP} & W & -- & yes & Signature for protected writes \\
 \texttt{0x3D} & \reg{SPL} & R/W & \texttt{0x00} & yes & Stack pointer, low byte \\
@@ -2774,7 +2777,7 @@ Addr. & Name & Access & Reset & Per core & Function \\
 \texttt{0x3F} & \reg{SREG} & R/W & \texttt{0x00} & yes & Status flags \\
 \bottomrule
 \end{tabularx}
-\caption{Fast I/O tier. Addresses \texttt{0x00} to \texttt{0x1F} are bit-addressable. Addresses not listed are reserved. 35 of 64 are used.}
+\caption{Fast I/O tier. Addresses \texttt{0x00} to \texttt{0x1F} are bit-addressable. Addresses not listed are reserved. 36 of 64 are used.}
 \end{table}
 
 \begin{table}[H]
@@ -2857,11 +2860,12 @@ Offset & Block & Registers \\
 \texttt{0x20} to \texttt{0x2A} & Clocking & \reg{CLKCTL}, \reg{OSCTRIM}, \reg{CLKCDIV}, \reg{CLKPDIV}, \reg{TRINT}, \reg{TRCNT} (16), \reg{TRTGT} (16), \reg{TRWIN}, \reg{CLKOUT} \\
 \texttt{0x30} to \texttt{0x35} & 16-bit timer & \reg{TCR}, \reg{TCAP}, \reg{OCRA} (16), \reg{OCRB} (16) \\
 \texttt{0x38} to \texttt{0x3C} & PWM & \reg{PWMC}, \reg{PWMTOP}, \reg{PWM0}, \reg{PWM1}, \reg{PWM2} \\
-\texttt{0x40} to \texttt{0x4D} & CRC unit & \reg{CRCCTL}, \reg{CRCLEN}, \reg{CRCPOLY} (32), \reg{CRCVAL} (32), \reg{CRCREF} (32) \\
+\texttt{0x40} to \texttt{0x4B} & CRC unit 0 & \reg{CRCCTL}, \reg{CRCLEN}, \reg{CRCPOLY} (16), \reg{CRCVAL} (32), \reg{CRCREF} (16) \\
 \texttt{0x60} to \texttt{0x6F} & Receive cell 1 & 14 configuration registers \\
 \texttt{0x70} to \texttt{0x7F} & Transmit cell 1 & 14 configuration registers \\
 \texttt{0x50} to \texttt{0x54} & System & \reg{ARB}, \reg{LCOWN}, \reg{DBGSEL}, \reg{ODE}, \reg{PCMSK} \\
 \texttt{0x58} to \texttt{0x5A} & Program protection \& host & \reg{PMCR}, \reg{PMLIM}, \reg{HOSTCTL} \\
+\texttt{0x80} to \texttt{0x8B} & CRC unit 1 & \reg{CRC1CTL}, \reg{CRC1LEN}, \reg{CRC1POLY} (16), \reg{CRC1VAL} (32), \reg{CRC1REF} (16) \\
 \bottomrule
 \end{tabularx}
 \caption{Configuration page. 94 of 256 addresses are used; the rest is reserved. The blocks of the cells of pair 1 are listed before the system registers; the addresses are in ascending order within each block.}
@@ -3016,13 +3020,14 @@ Register & Addr. & 7 & 6 & 5 & 4 & 3 & 2 & 1 & 0 \\ \hline
 \texttt{PWMC} & \texttt{0x38} & \textcolor{black!45}{--} & \multicolumn{3}{c|}{\texttt{PPS}} & \textcolor{black!45}{--} & \texttt{PEN2} & \texttt{PEN1} & \texttt{PEN0} \\ \hline
 \texttt{PWMTOP} & \texttt{0x39} & \multicolumn{8}{c|}{\texttt{period minus one}} \\ \hline
 \texttt{PWM0..2} & \texttt{0x3A-3C} & \multicolumn{8}{c|}{\texttt{duty}} \\ \hline
-\texttt{CRCCTL} & \texttt{0x40} & \texttt{EN} & \texttt{RIGHT} & \multicolumn{3}{c|}{\texttt{CSRC}} & \textcolor{black!45}{--} & \texttt{BUSY} & \texttt{OWNER} \\ \hline
-\texttt{CRCLEN} & \texttt{0x41} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \multicolumn{5}{c|}{\texttt{width minus one}} \\ \hline
-\texttt{CRCPOLY0..3} & \texttt{0x42-45} & \multicolumn{8}{c|}{\texttt{polynomial, 32 bits}} \\ \hline
+\texttt{CRCCTL} & \texttt{0x40} & \texttt{EN} & \texttt{RIGHT} & \multicolumn{3}{c|}{\texttt{CSRC}} & \textcolor{black!45}{--} & \texttt{BUSY} & \textcolor{black!45}{--} \\ \hline
+\texttt{CRCLEN} & \texttt{0x41} & \multicolumn{3}{c|}{\textcolor{black!45}{--}} & \texttt{ETH32} & \multicolumn{4}{c|}{\texttt{width minus one}} \\ \hline
+\texttt{CRCPOLY0..1} & \texttt{0x42-43} & \multicolumn{8}{c|}{\texttt{polynomial, 16 bits}} \\ \hline
 \texttt{CRCVAL0..3} & \texttt{0x46-49} & \multicolumn{8}{c|}{\texttt{CRC value, 32 bits, R/W}} \\ \hline
-\texttt{CRCREF0..3} & \texttt{0x4A-4D} & \multicolumn{8}{c|}{\texttt{reference value, 32 bits}} \\ \hline
+\texttt{CRCREF0..1} & \texttt{0x4A-4B} & \multicolumn{8}{c|}{\texttt{reference value, 16 bits}} \\ \hline
 \end{tabular}
-\caption{Timer, PWM and CRC registers. All reset to \texttt{0x00}.}
+\caption{Timer, PWM and CRC registers. All reset to \texttt{0x00}. CRC unit 1 has the same registers at \texttt{0x80}
+to \texttt{0x8B} (\reg{CRC1CTL} \ldots), and \reg{CRC1IN}/\reg{CRC1ST} at fast address \texttt{0x2B}.}
 \end{table}
 
 \begin{table}[H]
@@ -3034,16 +3039,17 @@ Field & Meaning \\
 \reg{RUN}, \reg{CTC}, \reg{PS} & Timer runs; count is cleared on compare A; prescaler $2^{\mathtt{PS}}$ on the peripheral clock \\
 \reg{TCAP.CSRC}, \reg{CPIN}, \reg{CEDGE} & Capture source: 0 pin \reg{CPIN} of the bidirectional port, 1 accepted edge of receive cell \reg{CPIN} (0 or 1), 2 reference event of that cell, 3 off. Edge on the pin: 0 rising, 1 falling \\
 \reg{PEN0} to \reg{PEN2}, \reg{PPS} & PWM channel enables; prescaler $2^{\mathtt{PPS}}$ on the peripheral clock \\
-\reg{CRCCTL.EN}, \reg{RIGHT} & CRC unit enabled; shift direction: 0 towards the high bit, 1 towards the low bit \\
+\reg{CRCCTL.EN}, \reg{RIGHT} & CRC unit enabled; shift direction for \reg{ETH32} = 0: 0 towards the high bit, 1 towards the low bit \\
+\reg{CRCLEN} & Width minus one, 0 to 15, for a CRC of 1 to 16 bits with the polynomial \reg{CRCPOLY}. \reg{ETH32} (any value of 16 to 31): the fixed Ethernet CRC-32 with the reflected polynomial \texttt{0xEDB88320}, right shift, all 32 bits of \reg{CRCVAL}, residual \texttt{0xDEBB20E3}; \reg{RIGHT}, \reg{CRCPOLY} and \reg{CRCREF} are not used \\
 \reg{CRCCTL.CSRC} & Bit source: 0 \reg{CRCIN}, 1 received bits of receive cell 0, 2 transmitted bits of transmit cell 0, 3 receive cell 1, 4 transmit cell 1. Stuffed bits are not included \\
 \reg{CRCREF} & Value that \reg{CRCVAL} is compared with, for example the residual of a correct frame \\
-\reg{CRCST.EQ} & \reg{CRCVAL} is equal to \reg{CRCREF} now. With left shift the low \reg{LEN}+1 bits are compared \\
+\reg{CRCST.EQ} & \reg{CRCVAL} (low 16 bits) is equal to \reg{CRCREF} now; with left shift only the low \reg{LEN}+1 bits are compared. With \reg{ETH32}: \reg{CRCVAL} is equal to \texttt{0xDEBB20E3} \\
 \reg{CRCST.EQF} & The same comparison at the last frame boundary: the last bit of a frame of the selected receive cell, or the last step of a byte written to \reg{CRCIN} \\
 \reg{CRCCTL.BUSY} & Read only. 1 while a byte written to \reg{CRCIN} is being processed, which takes the four clock cycles after the write \\
-\reg{CRCCTL.OWNER} & Core that uses the unit. The other core reads zero and its writes are ignored \\
 \bottomrule
 \end{tabularx}
-\caption{Timer, PWM and CRC fields. There is one CRC unit; a core claims it by writing its own number to \reg{OWNER} while the unit is disabled.}
+\caption{Timer, PWM and CRC fields. There are two identical CRC units without owner check; firmware gives each core
+its own unit (or one unit per protocol) by convention.}
 \end{table}
 
 \subsection{System and program protection}
@@ -3162,13 +3168,19 @@ the interrupt request use the same view.
 The four locks of \reg{LOCK} follow rules C5 to C10 (section~\ref{sec:comm}). Each lock is two flip-flops: held,
 and the number of the holding core.
 
-\subsection{CRC unit}
+\subsection{CRC units}
+
+There are two identical CRC units: unit 0 with its configuration block at \texttt{0x40} and \reg{CRCIN} at fast
+address \texttt{0x2A}, unit 1 at \texttt{0x80} and \reg{CRC1IN} at \texttt{0x2B}. They are the CRC unit of alpha-lite
+with the four line cells of this chip as sources. The rules apply to each unit.
 
 \begin{enumerate}[label=\textbf{F\arabic*},leftmargin=2.6em]
-\item The width is $W$ = \reg{CRCLEN}+1 bits, from 1 to 32. The unit has no mask for the bits above $W$.
-With \reg{RIGHT} = 1 the bits of \reg{CRCVAL} and \reg{CRCPOLY} above $W$ must be written as 0; they then
-stay 0, and \reg{CRCLEN} has no effect. With \reg{RIGHT} = 0 the bits of \reg{CRCVAL} above $W$ read
-undefined values and firmware masks them.
+\item The width is $W$ = \reg{CRCLEN}+1 bits, from 1 to 16, in the low 16 bits of \reg{CRCVAL}. With \reg{ETH32}
+(\reg{CRCLEN} = 16 to 31) the unit computes the Ethernet CRC-32 instead: fixed reflected polynomial
+\texttt{0xEDB88320}, right shift, all 32 bits of \reg{CRCVAL}; \reg{RIGHT}, \reg{CRCPOLY} and \reg{CRCREF} are not
+used. For a 16-bit CRC the high 16 bits of \reg{CRCVAL} keep their value. With \reg{RIGHT} = 1 the bits of
+\reg{CRCVAL} and \reg{CRCPOLY} above $W$ must be written as 0; they then stay 0. With \reg{RIGHT} = 0 the bits
+above $W$ read undefined values and firmware masks them.
 \item \textbf{Step} with an input bit $b$. With \reg{RIGHT} = 0: the feedback is bit $W-1$ of the value
 exclusive-or $b$; the value is shifted left by one, and if the feedback is 1, the polynomial is exclusive-ored
 to it. With \reg{RIGHT} = 1: the feedback is bit 0 exclusive-or $b$; the value is shifted right by one, and if
@@ -3176,31 +3188,32 @@ the feedback is 1, the polynomial is exclusive-ored to it. The polynomial is wri
 for \reg{RIGHT} = 1 in bit-reversed form.
 \item \textbf{Line cell as source} (\reg{CSRC} = 1 to 4). One step is made for every received bit that is not
 discarded (rule R8) and, with the match enabled, comes after the match pattern; or for every transmitted data bit. Stuffed bits, start bits and stop bits are not
-included. The owner of the unit does not have to own the cell.
+included. Both units can take the bits of the same cell.
 \item \textbf{Software as source} (\reg{CSRC} = 0). A write to \reg{CRCIN} makes eight steps with the bits of the
-byte, lowest bit first for \reg{RIGHT} = 1 and highest bit first otherwise. Two steps are made in each of the
-four clock cycles after the write. \reg{BUSY} reads 1 in these four cycles. The next write to \reg{CRCIN} and
-a read or write of \reg{CRCVAL} must come at least five clock cycles after the write. A loop that loads a
-byte, writes it and counts takes six cycles. Before reading \reg{CRCVAL} after the last byte, firmware waits
-for \reg{BUSY} = 0. The steps run on the source clock, not on the peripheral clock.
-\item \reg{CRCVAL} can be read and written at any time by the owner. A written byte replaces the result of a
-step in the same cycle. Initial value and final inversion are done by firmware.
-\item \textbf{Owner.} The registers of the unit respond only to the core whose number is in \reg{OWNER}, with one
-exception: either core can write \reg{CRCCTL} while \reg{EN} is 0. The host link reads and writes without
-this check.
+byte, lowest bit first for \reg{RIGHT} = 1 or \reg{ETH32} and highest bit first otherwise. Two steps are made in
+each of the four clock cycles after the write. \reg{BUSY} reads 1 in these four cycles. The next write to
+\reg{CRCIN} and a read or write of \reg{CRCVAL} must come at least five clock cycles after the write. A loop that
+loads a byte, writes it and counts takes six cycles. Before reading \reg{CRCVAL} after the last byte, firmware
+waits for \reg{BUSY} = 0. The steps run on the source clock, not on the peripheral clock.
+\item \reg{CRCVAL} can be read and written at any time. A written byte replaces the result of a step in the same
+cycle. Initial value and final inversion are done by firmware.
+\item \textbf{No owner.} Both cores and the host link can read and write both units. Firmware assigns a unit to a
+core or to a protocol by convention, for instance unit 0 to the core that serves pair 0.
 \item While \reg{EN} is 0 no step is made. Clearing \reg{EN} stops the steps of a byte in progress; the rest of
 the byte is discarded with the next write to \reg{CRCIN}.
-\item \textbf{Comparison.} \reg{CRCST.EQ} is 1 while \reg{CRCVAL} is equal to \reg{CRCREF}. With \reg{RIGHT} = 1 all 32
-bits are compared; with \reg{RIGHT} = 0 the low $W$ bits. \reg{CRCST.EQF} holds the result of this comparison at
-the last frame boundary. A frame boundary is the last bit of a frame of the selected receive cell
-(\reg{CSRC} = 1 or 3), or the last step of a byte written to \reg{CRCIN}. With a transmit cell as source
-\reg{EQF} does not change. \reg{CRCST} is the read side of the address of \reg{CRCIN} in the fast tier and
-follows the owner rule.
+\item \textbf{Comparison.} \reg{CRCST.EQ} is 1 while \reg{CRCVAL} is equal to \reg{CRCREF}: with \reg{RIGHT} = 1 the
+low 16 bits, with \reg{RIGHT} = 0 the low $W$ bits; with \reg{ETH32} all 32 bits are compared with
+\texttt{0xDEBB20E3}. \reg{CRCST.EQF} holds the result of this comparison at the last frame boundary. A frame
+boundary is the last bit of a frame of the selected receive cell (\reg{CSRC} = 1 or 3), or the last step of a
+byte written to \reg{CRCIN}. With a transmit cell as source \reg{EQF} does not change. \reg{CRCST} is the read
+side of the address of \reg{CRCIN} in the fast tier.
 \item \textbf{Use.} Firmware writes the residual of a correct frame to \reg{CRCREF} and reads \reg{EQF} after the
 end of the frame. Bits that a receive cell decodes behind the last complete frame, such as the idle pulse of
 10BASE-T, change \reg{CRCVAL} and \reg{EQ}, but not \reg{EQF}. Residuals with right shift: \texttt{0xDEBB20E3}
-for the CRC-32 of Ethernet, \texttt{0xB001} for the CRC-16 of USB, \texttt{0x06} for the CRC5 of USB; 0 for
-check sums that are sent without inversion, such as CAN, 1-Wire and Modbus.
+for the CRC-32 of Ethernet (fixed in the \reg{ETH32} mode), \texttt{0xB001} for the CRC-16 of USB, \texttt{0x06}
+for the CRC5 of USB; 0 for check sums that are sent without inversion, such as CAN, 1-Wire and Modbus. Setting
+\reg{CRCLEN} = 31 with the Ethernet polynomial, as for a programmable 32-bit unit, selects \reg{ETH32} and gives
+the same result.
 \end{enumerate}
 
 \subsection{Clock control}
@@ -3298,8 +3311,8 @@ output overrides other than PWM.
 
 \subsection{Implementation and verification of timer, PWM and CRC unit}\label{sec:timver}
 
-\texttt{rtimers.v} contains the 16-bit timer, the three PWM channels and the CRC unit (rules B1 to B7, F1 to
-F7). Its configuration registers are written through gated clocks like those of the line cells. A behavioural
+\texttt{rtimers.v} contains the 16-bit timer, the three PWM channels and the two CRC units, instances of the
+module \texttt{rcrc} in the same file (rules B1 to B7, F1 to F9). Its configuration registers are written through gated clocks like those of the line cells. A behavioural
 model in Python was written from the rules; the testbench applies the same stimulus to RTL and model and
 compares the read data, the four event pulses and the PWM outputs in every cycle.
 
@@ -3309,10 +3322,10 @@ compares the read data, the four event pulses and the PWM outputs in every cycle
 \toprule
 Test & Result \\
 \midrule
-CRC known answers for the bytes ``123456789'' written to \reg{CRCIN}: CRC-32 (Ethernet), CRC-16/USB, CRC-5/USB, CRC-8 of 1-Wire, CRC-15/CAN, CRC-16/CCITT and CRC-32/MPEG-2, the last three with left shift & all equal to the published check values \\
-CRC from each of the four line cell strobes; a USB token of 11 bits followed by its CRC5 & CRC-32 check value from each source; residual of the token as in the USB specification \\
-Directed: owner check, claim by the other core, host access, \reg{BUSY}, timer with prescaler, compare, overflow, clearing on compare, capture from pin and from cell events, high-byte latches per core, PWM period, duty, prescaler and update at the restart & RTL equals model; 1\,167 cycles \\
-Random register accesses and events, 300 seeds of 3\,000 cycles & no difference \\
+CRC known answers for the bytes ``123456789'' written to \reg{CRCIN}, on each unit: CRC-32 (Ethernet, \reg{ETH32}), CRC-16/USB, CRC-5/USB, CRC-8 of 1-Wire, CRC-15/CAN and CRC-16/CCITT, the last two with left shift; \reg{ETH32} selected by any \reg{CRCLEN} of 16 to 31, whatever \reg{RIGHT} says & all equal to the published check values \\
+CRC from each of the four line cell strobes, on each unit; a USB token of 11 bits followed by its CRC5 & CRC-32 check value from each source; residual of the token as in the USB specification \\
+Directed, on each unit: \reg{EQ}/\reg{EQF} with Ethernet, USB CRC-16 and CAN CRC-15 residuals, \reg{BUSY}, stop on clearing \reg{EN}; both units at the same time (CRC-32 frame check of receive cell 1 on unit 0, CRC-16 of transmit cell 0 on unit 1, accessed by either core and the host); timer with prescaler, compare, overflow, clearing on compare, capture from pin and from cell events, high-byte latches per core, PWM period, duty, prescaler and update at the restart & RTL equals model; 3\,210 cycles \\
+Random register accesses and events on both units, 100 seeds of 3\,000 cycles & no difference \\
 22 faults inserted into the RTL & all detected, two of them after adding a directed check each \\
 Firmware test 6 in C on the system testbench: compare interrupt every 200 cycles; capture interrupt on the ten edges of a UART byte \texttt{0x55}, intervals equal to the bit time; PWM duty of 25, 50 and 100\,\% measured on the output pins; CRC-32 of 12 bytes from software, from the bits sent by transmit cell 0 and from the bits received by receive cell 0, each compared with a CRC computed in C & pass, also with the cores at half the clock rate \\
 \bottomrule
@@ -3326,10 +3339,16 @@ Firmware test 6 in C on the system testbench: compare interrupt every 200 cycles
 \toprule
 Block & IHP cells & Cell area & Flip-flops \\
 \midrule
-Timer, PWM and CRC unit & 1\,857 & 31\,400\,$\mu$m$^2$ & 320 \\
+Timer, PWM and CRC unit (programmable 32-bit CRC, before) & 1\,857 & 31\,400\,$\mu$m$^2$ & 320 \\
+Timer, PWM and two CRC units (now) & 2\,541 & 39\,600\,$\mu$m$^2$ & 374 \\
 \bottomrule
 \end{tabular}
-\caption{Size of \texttt{rtimers}. About 115 flip-flops belong to the timer, 85 to the PWM and 120 to the CRC unit. The reference value and the comparison of the CRC unit are 205 cells and 3\,200\,$\mu$m$^2$ of this.}
+\caption{Size of \texttt{rtimers}. Before the change about 115 flip-flops belonged to the timer, 85 to the PWM and
+120 to the CRC unit. A CRC unit of the alpha-lite type has 16-bit polynomial and reference registers instead of
+32-bit ones, but two of them are larger than the one programmable 32-bit unit: the block grows by
+8\,300\,$\mu$m$^2$ (+26\,\%) and 54 flip-flops. Yosys with the SG13CMOS5L cells (slow corner mapping, typical
+corner area), as \texttt{syn/syn\_top.ys}; the whole chip logic grows from 233\,800 to 243\,000\,$\mu$m$^2$
+(+3.9\,\%).}
 \end{table}
 
 \begin{itemize}
@@ -3593,7 +3612,7 @@ Parameter & Competition chip & Meaning \\
 \midrule
 Cores & 2 & 1 or 2. Each core has a code memory; with one core there is no arbiter. Only the two-core build exists in the RTL; the one-core build is not built \\
 Code memory per core & 1K words & One 1024x16 macro each. Core 0 has an 11-bit program counter and reaches both \\
-Data memory & 2048 bytes & One 1024x16 macro \\
+Data memory & 4096 bytes & One 1024x32 macro \\
 Line cells & 2 pairs & Each pair is one receive and one transmit cell \\
 Core divider minimum & 1 & 2 if the core paths do not meet the source clock rate \\
 Half-carry flag & off & Build option of the core \\
@@ -3611,8 +3630,8 @@ system clock, resets the clocking registers and the host link. The core reset, w
 control bit of the host link, resets the cores, the pins and line cells, the event flags, the timers and the
 program protection.
 \item \textbf{SRAM macros.} Each macro sits in a wrapper that makes the byte write from the bit mask of the macro.
-The data memory uses the same macro with the lowest address bit as byte select; a flip-flop keeps this bit of
-the last read for the output. The memory enable is active only in cycles with an access. The test inputs are
+The data memory uses the 1024x32 macro with the two lowest address bits as byte lane select; a flip-flop pair
+keeps these bits of the last read for the output. The memory enable is active only in cycles with an access. The test inputs are
 tied low and the delay input high, as the model of the macro requires. A write without read leaves the output
 register unchanged, which the cores rely on. The content is undefined after power-up; the cores start with a
 discarded fetch, so the undefined output register is not executed.

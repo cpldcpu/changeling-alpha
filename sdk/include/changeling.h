@@ -22,6 +22,7 @@
 
 #ifndef __ASSEMBLER__
 #include <stdint.h>
+#include "changeling_string.h"
 
 #define _IO8(a)     (*(volatile uint8_t  *)(uint16_t)(a))
 #define _IO16(a)    (*(volatile uint16_t *)(uint16_t)(a))
@@ -108,6 +109,19 @@
 #define CRCREF1     _CF8(0x4B)
 #define CRCREF2     _CF8(0x4C)
 #define CRCREF3     _CF8(0x4D)
+/* second CRC unit (alpha) */
+#define CRC1IN      _IO8(REG_CRC1IN)
+#define CRC1ST      _IO8(REG_CRC1ST)
+#define CRC1CTL     _CF8(0x80)
+#define CRC1LEN     _CF8(0x81)
+#define CRC1POLY0   _CF8(0x82)
+#define CRC1POLY1   _CF8(0x83)
+#define CRC1VAL0    _CF8(0x86)
+#define CRC1VAL1    _CF8(0x87)
+#define CRC1VAL2    _CF8(0x88)
+#define CRC1VAL3    _CF8(0x89)
+#define CRC1REF0    _CF8(0x8A)
+#define CRC1REF1    _CF8(0x8B)
 
 #define DBGSEL      _CF8(0x52)
 #define ODE         _CF8(0x53)
@@ -177,13 +191,13 @@ static inline void delay_after(uint16_t units) {
     delay_until(time_now() + units);
 }
 
+/* CRC units: len = width minus one (0..15) for a 16-bit CRC with polynomial poly, or 31 (any of 16..31) for the
+ * fixed Ethernet CRC-32 (poly is then not used). crc_* use the first unit, crc1_* the second unit of alpha. */
 static inline void crc_setup(uint8_t ctl, uint8_t len, uint32_t poly, uint32_t init) {
-    CRCCTL = ctl & 0x01u;
+    CRCCTL = 0;
     CRCLEN = len;
     CRCPOLY0 = (uint8_t)poly;
     CRCPOLY1 = (uint8_t)(poly >> 8);
-    CRCPOLY2 = (uint8_t)(poly >> 16);
-    CRCPOLY3 = (uint8_t)(poly >> 24);
     CRCVAL0 = (uint8_t)init;
     CRCVAL1 = (uint8_t)(init >> 8);
     CRCVAL2 = (uint8_t)(init >> 16);
@@ -198,6 +212,27 @@ static inline void crc_wait(void) {
 static inline uint32_t crc_value(void) {
     return (uint32_t)CRCVAL0 | ((uint32_t)CRCVAL1 << 8) |
            ((uint32_t)CRCVAL2 << 16) | ((uint32_t)CRCVAL3 << 24);
+}
+
+static inline void crc1_setup(uint8_t ctl, uint8_t len, uint32_t poly, uint32_t init) {
+    CRC1CTL = 0;
+    CRC1LEN = len;
+    CRC1POLY0 = (uint8_t)poly;
+    CRC1POLY1 = (uint8_t)(poly >> 8);
+    CRC1VAL0 = (uint8_t)init;
+    CRC1VAL1 = (uint8_t)(init >> 8);
+    CRC1VAL2 = (uint8_t)(init >> 16);
+    CRC1VAL3 = (uint8_t)(init >> 24);
+    CRC1CTL = ctl | CRC_EN;
+}
+
+static inline void crc1_wait(void) {
+    while (CRC1CTL & CRC_BUSY) {}
+}
+
+static inline uint32_t crc1_value(void) {
+    return (uint32_t)CRC1VAL0 | ((uint32_t)CRC1VAL1 << 8) |
+           ((uint32_t)CRC1VAL2 << 16) | ((uint32_t)CRC1VAL3 << 24);
 }
 
 #define ISR_(n) void __vector_##n(void) __attribute__((signal, used)); void __vector_##n(void)

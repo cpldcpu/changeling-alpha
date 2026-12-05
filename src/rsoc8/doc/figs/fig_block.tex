@@ -11,7 +11,7 @@
   \node[bk,fill=fillA,minimum width=28mm,minimum height=14mm] (c0) at (52,94) {\textbf{Core 0}\\ rcore8d};
   \node[bk,fill=fillA,minimum width=28mm,minimum height=14mm] (c1) at (86,94) {\textbf{Core 1}\\ rcore8d};
   \node[bk,fill=fillC,minimum width=62mm,minimum height=9mm] (arb) at (69,72) {\textbf{Register bus arbiter}\\ one core per cycle, \reg{ARB} selects};
-  \node[bk,fill=fillB,minimum width=40mm,minimum height=10mm] (dm) at (69,54) {Data SRAM, 2 KB\\ shared, byte write};
+  \node[bk,fill=fillB,minimum width=40mm,minimum height=10mm] (dm) at (69,54) {Data SRAM, 4 KB\\ shared, byte write};
   \draw[dar] (pm0) -- (c0) node[midway,left,lbl]{fetch};
   \draw[dar] (pm1) -- (c1) node[midway,right,lbl]{fetch};
   \draw[dar] (c0.south) -- (c0.south |- arb.north);
@@ -28,7 +28,7 @@
   \node[lbl,anchor=south west] at (30,124.5) {host access};
   % right column
   \node[bk,fill=fillD,minimum width=44mm,minimum height=10mm] (ev) at (136,112) {Event flags, wait masks,\\ locks, time base};
-  \node[bk,fill=fillD,minimum width=44mm,minimum height=11mm] (tm) at (136,95) {16-bit timer with capture,\\ 3 PWM channels, CRC unit};
+  \node[bk,fill=fillD,minimum width=44mm,minimum height=11mm] (tm) at (136,95) {16-bit timer with capture,\\ 3 PWM channels, 2 CRC units};
   \draw[dar] (104,112) -- (ev.west);
   \draw[dar] (104,95) -- (tm.west);
   \draw[ar,dashed] (tm.north) -- (ev.south);

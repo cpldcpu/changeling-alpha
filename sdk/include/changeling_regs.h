@@ -11,7 +11,15 @@
 
 /* ---------------- Memory map ---------------- */
 #define SRAM_BASE           0x0040
-#define SRAM_SIZE           0x0800
+#ifdef CHANGELING_ALPHA_LITE
+#define SRAM_SIZE           0x0800      /* alpha-lite: 2 KB data at 0x0040..0x083F in the unified 4 KB SRAM */
+#else
+#define SRAM_SIZE           0x1000      /* alpha: 4 KB shared data memory at 0x0040..0x103F */
+/* Upper 2 KB of the alpha data memory. The default linker region and the stacks (CORE0_STACK_TOP,
+ * CORE1_STACK_TOP) stay in the lower 2 KB, so this part is free for buffers placed by the firmware. */
+#define SRAM_HI_BASE        0x0840
+#define SRAM_HI_SIZE        0x0800
+#endif
 #define CORE0_STACK_TOP     0x083F
 #define CORE1_STACK_TOP     0x043F
 #define CORE1_DATA_ORIGIN   0x0440
@@ -55,6 +63,8 @@
 #define REG_ICRH            0x29
 #define REG_CRCIN           0x2A
 #define REG_CRCST           0x2A
+#define REG_CRC1IN          0x2B        /* alpha: second CRC unit */
+#define REG_CRC1ST          0x2B
 #define REG_CCP             0x3C
 #define REG_SPL             0x3D
 #define REG_SPH             0x3E
@@ -170,6 +180,20 @@
 #define REG_CRCREF1         (CFG_BASE + 0x4B)
 #define REG_CRCREF2         (CFG_BASE + 0x4C)
 #define REG_CRCREF3         (CFG_BASE + 0x4D)
+
+/* Second CRC unit (alpha only): same layout as the first, configuration block at 0x3F80 */
+#define OFF_CRC1CTL         0x80
+#define OFF_CRC1LEN         0x81
+#define REG_CRC1CTL         (CFG_BASE + 0x80)
+#define REG_CRC1LEN         (CFG_BASE + 0x81)
+#define REG_CRC1POLY0       (CFG_BASE + 0x82)
+#define REG_CRC1POLY1       (CFG_BASE + 0x83)
+#define REG_CRC1VAL0        (CFG_BASE + 0x86)
+#define REG_CRC1VAL1        (CFG_BASE + 0x87)
+#define REG_CRC1VAL2        (CFG_BASE + 0x88)
+#define REG_CRC1VAL3        (CFG_BASE + 0x89)
+#define REG_CRC1REF0        (CFG_BASE + 0x8A)
+#define REG_CRC1REF1        (CFG_BASE + 0x8B)
 
 /* System & program memory protection */
 #define REG_ARB             (CFG_BASE + 0x50)   /* CCP-protected */
@@ -396,7 +420,8 @@
 #define CRC_SRC_T0          0x10
 #define CRC_SRC_R1          0x18
 #define CRC_SRC_T1          0x20
-#define CRC_OWNER(n)        ((n) & 1)
+#define CRC_OWNER(n)        0           /* no owner bit any more: each unit can be used by either core */
+#define CRCLEN_ETH32        0x10        /* fixed IEEE 802.3 CRC-32 (any CRCLEN of 16..31) */
 #define CRCST_EQF           0x80
 #define CRCST_EQ            0x40
 #define CRCST_BUSY          0x20

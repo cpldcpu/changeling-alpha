@@ -145,9 +145,12 @@ CFG = {
            ('0x3F34', 'OCRBL', 'R/W', '\\texttt{0x00}', 'Compare value B, low byte'), ('0x3F35', 'OCRBH', 'R/W', '\\texttt{0x00}', 'Compare value B, high byte')],
  'pwm':   [('0x3F38', 'PWMC', 'R/W', '\\texttt{0x00}', 'Channel enables and prescaler'), ('0x3F39', 'PWMTOP', 'R/W', '\\texttt{0x00}', 'Period minus one'),
            ('0x3F3A', 'PWM0', 'R/W', '\\texttt{0x00}', 'High time of channel 0'), ('0x3F3B', 'PWM1', 'R/W', '\\texttt{0x00}', 'High time of channel 1'), ('0x3F3C', 'PWM2', 'R/W', '\\texttt{0x00}', 'High time of channel 2')],
- 'crc':   [('0x3F40', 'CRCCTL', 'R/W', '\\texttt{0x00}', 'Enable, shift direction, bit source, owner'), ('0x3F41', 'CRCLEN', 'R/W', '\\texttt{0x00}', 'Width of the CRC minus one'),
-           ('0x3F42--45', 'CRCPOLY0..3', 'R/W', '\\texttt{0x00}', 'Polynomial, low byte first'), ('0x3F46--49', 'CRCVAL0..3', 'R/W', '\\texttt{0x00}', 'CRC value, low byte first'),
-           ('0x3F4A--4D', 'CRCREF0..3', 'R/W', '\\texttt{0x00}', 'Reference value, low byte first')],
+ 'crc':   [('0x3F40', 'CRCCTL', 'R/W', '\\texttt{0x00}', 'CRC unit 0: enable, shift direction, bit source'), ('0x3F41', 'CRCLEN', 'R/W', '\\texttt{0x00}', 'CRC unit 0: fixed Ethernet CRC-32, width of the CRC minus one'),
+           ('0x3F42--43', 'CRCPOLY0..1', 'R/W', '\\texttt{0x00}', 'CRC unit 0: polynomial, low byte first'), ('0x3F46--49', 'CRCVAL0..3', 'R/W', '\\texttt{0x00}', 'CRC unit 0: CRC value, low byte first'),
+           ('0x3F4A--4B', 'CRCREF0..1', 'R/W', '\\texttt{0x00}', 'CRC unit 0: reference value, low byte first')],
+ 'crc1':  [('0x3F80', 'CRC1CTL', 'R/W', '\\texttt{0x00}', 'CRC unit 1: enable, shift direction, bit source'), ('0x3F81', 'CRC1LEN', 'R/W', '\\texttt{0x00}', 'CRC unit 1: fixed Ethernet CRC-32, width of the CRC minus one'),
+           ('0x3F82--83', 'CRC1POLY0..1', 'R/W', '\\texttt{0x00}', 'CRC unit 1: polynomial, low byte first'), ('0x3F86--89', 'CRC1VAL0..3', 'R/W', '\\texttt{0x00}', 'CRC unit 1: CRC value, low byte first'),
+           ('0x3F8A--8B', 'CRC1REF0..1', 'R/W', '\\texttt{0x00}', 'CRC unit 1: reference value, low byte first')],
  'sys':   [('0x3F50', 'ARB', 'R/W, protected', '\\texttt{0x00}', 'Arbiter mode'), ('0x3F51', 'LCOWN', 'R/W, protected', '\\texttt{0x02}', 'Owner core of each pair of line cells'),
            ('0x3F52', 'DBGSEL', 'R/W', '\\texttt{0x00}', 'Debug pin enable and signal selection'), ('0x3F53', 'ODE', 'R/W', '\\texttt{0x00}', 'Open-drain enable per pin of the bidirectional port'),
            ('0x3F54', 'PCMSK', 'R/W', '\\texttt{0x00}', 'Pin-change mask per pin of the bidirectional port'),
@@ -344,32 +347,46 @@ w('pwm', "\n\n".join([
                'High time of channels 0 to 2 in timer ticks (output is high while counter $<$ \\reg{PWMn})'),
 ]))
 
-w('crc', "\n\n".join([
+def crc_cards(alpha):
+    """Register cards of the CRC unit; the same unit on both variants (two of them on alpha)."""
+    if alpha:
+        srcs = '0 \\reg{CRCIN}, 1 receive cell 0, 2 transmit cell 0, 3 receive cell 1, 4 transmit cell 1 (stuffed bits excluded); other values give no input'
+        fend = 'last bit of a frame of the selected receive cell'
+    else:
+        srcs = '0 \\reg{CRCIN}, 1 receive cell 0, 2 transmit cell 0 (stuffed bits excluded); other values give no input'
+        fend = 'last bit of a frame of receive cell 0'
+    cards = [
     regblock('CRCIN (W) / CRCST (R)', '0x2A', 'W (IN) / R (ST)', '\\texttt{0x00}',
              [("\\texttt{Write}", [(8,"data byte")]), ("\\texttt{Read}", [(1,"EQF"),(1,"EQ"),(1,"BUSY"),(5,None)])],
              [
-                 ("7:0 (W)", "CRCIN", "Write one data byte to feed the CRC unit (processes over 4 cycles); only accepted from owner core"),
-                 ("7 (R)", "EQF", "Latched equality comparison at last frame boundary (\\reg{CRCVAL} == \\reg{CRCREF} at last receive frame bit or last step of \\reg{CRCIN})"),
-                 ("6 (R)", "EQ", "\\reg{CRCVAL} equals \\reg{CRCREF} now (with left shift, compares the low \\reg{CRCLEN}+1 bits)"),
+                 ("7:0 (W)", "CRCIN", "Write one data byte to feed the CRC unit (two bits per clock cycle, four cycles per byte); accepted while \\reg{EN} = 1 and \\reg{CSRC} = 0"),
+                 ("7 (R)", "EQF", "Latched equality comparison at the last frame boundary (" + fend + ", or last step of a \\reg{CRCIN} byte)"),
+                 ("6 (R)", "EQ", "Comparison now: \\reg{CRCVAL0..1} with \\reg{CRCREF0..1} (with left shift only the low \\reg{CRCLEN}+1 bits); with \\reg{ETH32} \\reg{CRCVAL0..3} with \\texttt{0xDEBB20E3}"),
                  ("5 (R)", "BUSY", "1 while a byte written to \\reg{CRCIN} is being processed (4 clock cycles). Read only"),
              ]),
     regblock('CRCCTL', '0x3F40', 'R/W', '\\texttt{0x00}',
-             [("\\textbf{Field}", [(1,"EN"),(1,"RIGHT"),(3,"CSRC"),(1,None),(1,"BUSY"),(1,"OWNER")])],
+             [("\\textbf{Field}", [(1,"EN"),(1,"RIGHT"),(3,"CSRC"),(1,None),(1,"BUSY"),(1,None)])],
              [
                  ("7", "EN", "CRC unit enabled"),
-                 ("6", "RIGHT", "Shift direction: 0 left (towards MSB), 1 right (towards LSB)"),
-                 ("5:3", "CSRC", "Bit source: 0 \\reg{CRCIN}, 1 receive cell 0, 2 transmit cell 0, 3 receive cell 1, 4 transmit cell 1 (stuffed bits excluded)"),
-                 ("1", "BUSY", "Same busy flag as \\reg{CRCST.BUSY} (1 during 4-cycle \\reg{CRCIN} byte processing). Read only"),
-                 ("0", "OWNER", "Core that owns the CRC unit (0 or 1); the other core reads 0 and its writes are ignored"),
+                 ("6", "RIGHT", "Shift direction for \\reg{ETH32} = 0: 0 left (towards MSB), 1 right (towards LSB)"),
+                 ("5:3", "CSRC", "Bit source: " + srcs),
+                 ("1", "BUSY", "Same busy flag as \\reg{CRCST.BUSY}. Read only"),
              ]),
     regblock('CRCLEN', '0x3F41', 'R/W', '\\texttt{0x00}',
-             [("\\textbf{Field}", [(3,None),(5,"width minus one")])],
+             [("\\textbf{Field}", [(3,None),(1,"ETH32"),(4,"width minus one")])],
              [
-                 ("4:0", "CRCLEN", "CRC width minus one (0 to 31, giving widths of 1 to 32 bits)"),
+                 ("4", "ETH32", "Fixed Ethernet CRC-32: polynomial \\texttt{0xEDB88320} (reflected), right shift, 32-bit \\reg{CRCVAL}, residual \\texttt{0xDEBB20E3} for \\reg{EQ}/\\reg{EQF}. \\reg{RIGHT}, \\reg{CRCPOLY} and \\reg{CRCREF} are not used"),
+                 ("3:0", "CRCLEN", "CRC width minus one for \\reg{ETH32} = 0 (0 to 15, giving widths of 1 to 16 bits)"),
              ]),
-    simple_reg('CRCPOLY0..3, CRCVAL0..3, CRCREF0..3', '0x3F42--4D', 'R/W', '\\texttt{0x00}',
-               '\\reg{CRCPOLY} (\\texttt{0x3F42..45}): generator polynomial. \\reg{CRCVAL} (\\texttt{0x3F46..49}): initial/current CRC state. \\reg{CRCREF} (\\texttt{0x3F4A..4D}): expected residual compared against \\reg{CRCVAL} for \\reg{EQ}/\\reg{EQF}'),
-]))
+    simple_reg('CRCPOLY0..1, CRCVAL0..3, CRCREF0..1', '0x3F42--43, 0x3F46--49, 0x3F4A--4B', 'R/W', '\\texttt{0x00}',
+               '\\reg{CRCPOLY} (\\texttt{0x3F42..43}): 16-bit generator polynomial. \\reg{CRCVAL} (\\texttt{0x3F46..49}): initial/current CRC state; a 16-bit CRC uses \\reg{CRCVAL0..1}, \\reg{ETH32} all four bytes. \\reg{CRCREF} (\\texttt{0x3F4A..4B}): expected 16-bit residual. \\texttt{0x3F44..45} and \\texttt{0x3F4C..4D} read 0'),
+    ]
+    if alpha:
+        cards.append(simple_reg('CRC1IN/CRC1ST, CRC1CTL \\ldots\\ CRC1REF1', '0x2B, 0x3F80--8B', 'as unit 0', '\\texttt{0x00}',
+               'CRC unit 1: the same registers as unit 0, with its byte port and status at fast address \\texttt{0x2B} and its configuration block at \\texttt{0x3F80} (\\reg{CRC1CTL} at \\texttt{0x3F80}, \\reg{CRC1LEN} at \\texttt{0x3F81}, \\reg{CRC1POLY0..1}, \\reg{CRC1VAL0..3}, \\reg{CRC1REF0..1} at the same offsets)'))
+    return "\n\n".join(cards)
+
+w('crc', crc_cards(True))
 
 w('host', "\n\n".join([
     regblock('MBSTAT', '0x0C', 'R', '\\texttt{0x40}',
@@ -411,7 +428,9 @@ for blk in ('clock', 'timer', 'pwm', 'crc', 'sys'):
             ap.append('\\midrule')
         ap.append("\\texttt{%s} & \\texttt{%s} & %s & %s & %s \\\\" % (a, n.replace('_', '\\_'), acc, rst, fn))
     ap.append('\\midrule')
-lcblock(0x3F60, 'Receive cell 1', 'R'); ap.append('\\midrule'); lcblock(0x3F70, 'Transmit cell 1', 'T')
+lcblock(0x3F60, 'Receive cell 1', 'R'); ap.append('\\midrule'); lcblock(0x3F70, 'Transmit cell 1', 'T'); ap.append('\\midrule')
+for a, n, acc, rst, fn in CFG['crc1']:
+    ap.append("\\texttt{%s} & \\texttt{%s} & %s & %s & %s \\\\" % (a, n.replace('_', '\\_'), acc, rst, fn))
 ap.append("\\end{longtable}")
 order = sorted(range(len(ap)), key=lambda i: i)   # kept in block order; pair 1 follows the system registers by address
 w('app_cfg', '\n'.join(ap) + '\n')
@@ -420,7 +439,8 @@ ft = ft.replace('\\reg{SPL} & R/W & \\texttt{0x00}', '\\reg{SPL} & R/W & \\textt
 ft = ft.replace('\\reg{SPH} & R/W & \\texttt{0x00}', '\\reg{SPH} & R/W & \\texttt{0x08}/\\texttt{0x04}')
 w('app_fast', ft + '\n')
 w('app_bits', "\\paragraph{Fast I/O registers.}\n\n" + bittab(['LOCK', 'IFRL', 'IFRH', 'LRnSTAT', 'LTnSTAT', 'MBSTAT', 'CORECTL', 'CLKSTAT', 'SREG', 'PINB', 'PORTC'])
-  + "\n\\paragraph{Configuration page} (addresses are offsets from \\texttt{0x3F00}).\n\n" + bittab(['CLKCTL', 'OSCTRIM', 'CLKCDIV', 'CLKPDIV', 'TRINT', 'TRCNTL/H', 'TRTGTL/H', 'TRWIN', 'CLKOUT', 'TCR', 'TCAP', 'OCRAL/H', 'OCRBL/H', 'PWMC', 'PWMTOP', 'PWM0..2', 'CRCCTL', 'CRCLEN', 'CRCPOLY0..3', 'CRCVAL0..3', 'CRCREF0..3', 'ARB', 'LCOWN', 'DBGSEL', 'ODE', 'PCMSK', 'PMCR', 'PMLIM', 'HOSTCTL']))
+  + "\n\\paragraph{Configuration page} (addresses are offsets from \\texttt{0x3F00}).\n\n" + bittab(['CLKCTL', 'OSCTRIM', 'CLKCDIV', 'CLKPDIV', 'TRINT', 'TRCNTL/H', 'TRTGTL/H', 'TRWIN', 'CLKOUT', 'TCR', 'TCAP', 'OCRAL/H', 'OCRBL/H', 'PWMC', 'PWMTOP', 'PWM0..2', 'CRCCTL', 'CRCLEN', 'CRCPOLY0..1', 'CRCVAL0..3', 'CRCREF0..1', 'ARB', 'LCOWN', 'DBGSEL', 'ODE', 'PCMSK', 'PMCR', 'PMLIM', 'HOSTCTL'])
+  + "\n\\noindent CRC unit 1 (\\texttt{0x80} to \\texttt{0x8B}, \\reg{CRC1IN}/\\reg{CRC1ST} at \\texttt{0x2B}) has the bit fields of CRC unit 0.\n")
 
 # ---- instruction table
 I = []
@@ -588,32 +608,7 @@ w('pwm', "\n\n".join(GEN['pwm'].split('\n\n')[:1] + [
                'High time of channels 0 to 2 in ticks (output is high while counter $<$ \\reg{PWMn}). Not buffered: a write takes effect in the current period'),
 ]))
 
-w('crc', "\n\n".join([
-    regblock('CRCIN (W) / CRCST (R)', '0x2A', 'W (IN) / R (ST)', '\\texttt{0x00}',
-             [("\\texttt{Write}", [(8,"data byte")]), ("\\texttt{Read}", [(1,"EQF"),(1,"EQ"),(1,"BUSY"),(5,None)])],
-             [
-                 ("7:0 (W)", "CRCIN", "Write one data byte to feed the CRC unit (two bits per clock cycle, four cycles per byte); accepted while \\reg{EN} = 1 and \\reg{CSRC} = 0"),
-                 ("7 (R)", "EQF", "Latched equality comparison at the last frame boundary (last bit of a frame of receive cell 0, or last step of a \\reg{CRCIN} byte)"),
-                 ("6 (R)", "EQ", "Comparison now: \\reg{CRCVAL0..1} with \\reg{CRCREF0..1} (with left shift only the low \\reg{CRCLEN}+1 bits); with \\reg{ETH32} \\reg{CRCVAL0..3} with \\texttt{0xDEBB20E3}"),
-                 ("5 (R)", "BUSY", "1 while a byte written to \\reg{CRCIN} is being processed (4 clock cycles). Read only"),
-             ]),
-    regblock('CRCCTL', '0x3F40', 'R/W', '\\texttt{0x00}',
-             [("\\textbf{Field}", [(1,"EN"),(1,"RIGHT"),(3,"CSRC"),(1,None),(1,"BUSY"),(1,None)])],
-             [
-                 ("7", "EN", "CRC unit enabled"),
-                 ("6", "RIGHT", "Shift direction for \\reg{ETH32} = 0: 0 left (towards MSB), 1 right (towards LSB)"),
-                 ("5:3", "CSRC", "Bit source: 0 \\reg{CRCIN}, 1 receive cell 0, 2 transmit cell 0 (stuffed bits excluded); other values give no input"),
-                 ("1", "BUSY", "Same busy flag as \\reg{CRCST.BUSY}. Read only"),
-             ]),
-    regblock('CRCLEN', '0x3F41', 'R/W', '\\texttt{0x00}',
-             [("\\textbf{Field}", [(3,None),(1,"ETH32"),(4,"width minus one")])],
-             [
-                 ("4", "ETH32", "Fixed Ethernet CRC-32: polynomial \\texttt{0xEDB88320} (reflected), right shift, 32-bit \\reg{CRCVAL}, residual \\texttt{0xDEBB20E3} for \\reg{EQ}/\\reg{EQF}. \\reg{RIGHT}, \\reg{CRCPOLY} and \\reg{CRCREF} are not used"),
-                 ("3:0", "CRCLEN", "CRC width minus one for \\reg{ETH32} = 0 (0 to 15, giving widths of 1 to 16 bits)"),
-             ]),
-    simple_reg('CRCPOLY0..1, CRCVAL0..3, CRCREF0..1', '0x3F42--43, 0x3F46--49, 0x3F4A--4B', 'R/W', '\\texttt{0x00}',
-               '\\reg{CRCPOLY} (\\texttt{0x3F42..43}): 16-bit generator polynomial. \\reg{CRCVAL} (\\texttt{0x3F46..49}): initial/current CRC state; a 16-bit CRC uses \\reg{CRCVAL0..1}, \\reg{ETH32} all four bytes. \\reg{CRCREF} (\\texttt{0x3F4A..4B}): expected 16-bit residual. \\texttt{0x3F44..45} and \\texttt{0x3F4C..4D} read 0'),
-]))
+w('crc', crc_cards(False))
 
 hparts = GEN['host'].replace('the last byte written by a core', 'the last byte written by the core').split('\n\n')
 w('host', "\n\n".join(hparts[:3] + [
@@ -702,7 +697,7 @@ def ftrow(l):
     if c[1] == '\\reg{SPH}': c[3] = '\\texttt{0x08}'
     del c[4]
     return ' & '.join(c) + ' \\\\'
-ftl = '\n'.join(ftrow(l) for l in ftl.split('\n'))
+ftl = '\n'.join(ftrow(l) for l in ftl.split('\n') if '\\reg{CRC1IN}' not in l).replace('36 of 64 are used', '35 of 64 are used')
 w('app_fast', ftl)
 
 # appendix: configuration page

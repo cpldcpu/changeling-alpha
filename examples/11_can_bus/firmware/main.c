@@ -43,8 +43,6 @@ static void can_crc_init(uint8_t ctl) {
     CRCLEN   = 14u;
     CRCPOLY0 = 0x99u;
     CRCPOLY1 = 0x45u;
-    CRCPOLY2 = 0u;
-    CRCPOLY3 = 0u;
     CRCVAL0  = 0u;
     CRCVAL1  = 0u;
     CRCREF0  = 0u;

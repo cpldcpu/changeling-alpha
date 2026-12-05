@@ -4,6 +4,8 @@ Standalone, pin-level application projects built on top of [`sdk/`](../sdk/READM
 
 Select the target architecture when building (`ARCH=alpha-lite` default on the `alpha-lite` branch, where the silicon is hardened for 60 MHz with `CLKCDIV=1` = 30 MHz core and `06_osc_test`/`07_rgb_pwm` firmware defaults use 30 MHz settings; or `ARCH=alpha` for the full dual-core variant):
 
+On `ARCH=alpha` the shared data memory is 4 KB (`0x0040`–`0x103F`). The default linker region and the stacks stay in the lower 2 KB, so all examples run unchanged; the upper 2 KB (`SRAM_HI_BASE`, `SRAM_HI_SIZE`) is free for buffers. `alpha` also has two CRC units of the `alpha-lite` type: `crc_setup()`/`CRCIN` for unit 0 and `crc1_setup()`/`CRC1IN` for unit 1, so for instance a USB and an Ethernet port can check their frames at the same time.
+
 | Directory | Application | `alpha-lite` (`4×4`, 1 core) | `alpha` (`8×4`, 2 cores) | Peripherals Used |
 |---|---|---|---|---|
 | [00_template/](00_template/README.md) | Starter dual-mode project template (`mbx_printf`, SPI + 1-wire sim/flash, freed `uo_out[0]`, `EV_MBX`) | Single core (`rsingle`) | Core 0 (`rdual`) | Mailbox (`mbx_printf`, `EV_MBX`, `MBDATA`), `PORTC` (`uo_out[0]`, `uo_out[3]`), `uio[0]`, optional `HOSTCTL` |
@@ -21,7 +23,7 @@ Select the target architecture when building (`ARCH=alpha-lite` default on the `
 
 ## Prerequisites
 
-- **Firmware build:** `avr-gcc`, `avr-objcopy`, `avr-size` (`avrtiny` / `attiny40` freestanding target; [`sdk/crt/crt0.S`](../sdk/crt/crt0.S) replaces `avr-libc`) and `python3`.
+- **Firmware build:** `avr-gcc`, `avr-objcopy`, `avr-size` (`avrtiny` / `attiny40` freestanding target; [`sdk/crt/crt0.S`](../sdk/crt/crt0.S) and the small C library in [`sdk/lib/`](../sdk/lib/) replace `avr-libc`) and `python3`.
 - **RTL simulation:** `iverilog` and `vvp` (Icarus Verilog).
 - **Host CLI & programming:** `python3` (`pyserial` for 1-wire UART `chload.py` and `06_osc_test`; `spidev` or `pyftdi` for SPI `chload.py`; `pyusb` for USB examples `01`/`02`/`08`/`09`; stdlib-only for Ethernet examples `03`/`04`).
 

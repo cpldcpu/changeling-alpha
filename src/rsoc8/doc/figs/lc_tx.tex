@@ -1,0 +1,44 @@
+% SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
+% SPDX-License-Identifier: Apache-2.0
+% Transmit cell (datasheet, section Line cells). Styles: lc_style.tex.
+\begin{tikzpicture}[x=1mm,y=1mm]
+  % ---- main path: frame -> bit -> bit with stuffing -> level -> pins
+  \node[lcblk,fill=fillD] (fb) at (16,0)  {Frame buffer};
+  \node[lcblk,fill=fillA] (sq) at (49,0)  {Sequencer};
+  \node[lcblk,fill=fillA] (st) at (80,0)  {Bit stuffer};
+  \node[lcblk,fill=fillA,minimum width=26mm,text width=24mm,minimum height=17mm] (en) at (113,0)
+    {Encode table\\[1pt]{\mdseries 3-bit lookup table}};
+  \node[lcblk,fill=fillA] (os) at (149,0) {Output stage};
+  \lcregl{sq}{LEN}
+  \lcregl{st}{LIM}
+  \lcregl{en}{LCENC}
+  \lcregl{os}{OUTSEL}
+
+  \draw[lcmain] (16,13) -- (fb.north) node[pos=0,above,lcep]{\texttt{LTnDATA}};
+  \draw[lcmain] (fb.east) -- (sq.west) node[midway,above,lcal]{frame};
+  \draw[lcmain] (sq.east) -- (st.west) node[midway,above,lcal]{bit};
+  \draw[lcmain] (st.east) -- (en.west) node[midway,above,lcal]{bit};
+  \draw[lcmain] (en.east) -- (os.west) node[pos=0.3,above,lcal]{level};
+  \draw[lcmain] (155,0 |- os.south) -- (155,-16) node[pos=0.55,right,lcal,align=left]{true,\\ second} node[pos=1,below,lcep]{pins};
+
+  % ---- timing branch: when does the next bit start?
+  \node[lcblk,fill=fillB] (nb) at (49,26)  {Next bit};
+  \node[lcblk,fill=fillB] (tm) at (113,26) {Timer};
+  \node[lcreg,anchor=north east] at (45,19.7) {TRIG};
+  \node[lcreg,anchor=north east] at (109,19.7) {LCB};
+
+  \draw[lcside] (24,26) -- (nb.west) node[midway,above,lcal]{edge} node[pos=0,left,lcep]{clock pin};
+  \draw[lcside] (tm.west) -- (nb.east) node[midway,above,lcal]{expiry};
+  \draw[lcpair] (49,44) -- (nb.north) node[midway,right,lcal,text=accent]{strobe} node[pos=0,above,lcep]{receive cell};
+  \draw[lcmain] (nb.south) -- (sq.north) node[midway,right,lcal]{advance};
+  \draw[lcside] (tm.south) -- (en.north) node[midway,right,lcal]{phase};
+  \draw[lcpair] (tm.north) -- (113,44) node[midway,right,lcal,text=accent]{bit middle} node[pos=1,above,lcep]{receive cell};
+
+  % ---- third input of the table: the level of the output until now
+  \fill (135,0) circle (0.7);
+  \draw[lcside] (135,0) -- (135,-15) -- (120,-15) -- (120,0 |- en.south);
+  \node[lcal,below] at (127.5,-15) {previous output};
+
+  % ---- side output: data bits before stuffing
+  \draw[lcoth] (55,-5.5) -- (55,-16) node[pos=0.6,right,lcal]{data bits} node[pos=1,below,lcep]{CRC unit};
+\end{tikzpicture}

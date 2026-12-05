@@ -74,7 +74,8 @@ Topic & Key Result & Basis \\
 \midrule
 Target & Dual 8-bit RISC protocol emulator, $60\text{\,MHz}$ periph.\ / $30\text{\,MHz}$ core & Draft~0.38 RTL, \texttt{src/rsoc8/rtl/} \\
 Draft 0.38 synth.\ logic & $238\,465\,\mu\text{m}^2$ ($15\,067$ cells, $2\,149$ FFs, $87$ CGs) & Measured (\texttt{yosys}, \texttt{sg13cmos5l}) \\
-Hard macros (current) & $3\times 1024\times 16$ SRAM + \texttt{rpe\_clk\_analog} ($262\,517\,\mu\text{m}^2$ raw) & Measured (PDK LEF \& analog GDS) \\
+Hard macros (Draft 0.38) & $3\times 1024\times 16$ SRAM + \texttt{rpe\_clk\_analog} ($262\,517\,\mu\text{m}^2$ raw) & Measured (PDK LEF \& analog GDS) \\
+4\,KB data + 2 CRC units (current RTL) & Data SRAM $1024\times 32$ in place of $1024\times 16$: macros $323\,027\,\mu\text{m}^2$ raw; logic $+9\,232\,\mu\text{m}^2$ ($+3.9\%$, $+55$ FFs); est.\ $51.8\%$ post-PnR utilization on $8\times 4$\est{}; not hardened yet & Measured (\texttt{yosys} flat, \texttt{sg13cmos5l}), PDK LEF \\
 Hardened TT sign-off & $8\times 4$ tiles ($1.208\,\text{mm}^2$ core); slow $+2.76\text{\,ns}$, hold $+0.15\text{\,ns}$, 0 DRC/LVS & Measured (LibreLane / CI runs) \\
 Tiny Tapeout estimates\est & Current as-is: $8\times 4$ ($32$ tiles); Reduced single-core: $5\times 4$ ($20$ tiles) & Scaled from $1.85\times$ PnR, $\le 50\%$ util \\
 Standalone 8-pad die\est & IHP $130\text{\,nm}$ CUP: $1.27\,\text{mm}^2$ (dual) / $0.87\,\text{mm}^2$ (single); $180\text{\,nm}$ $3.3\text{\,V}$: $2.09$ / $1.42\,\text{mm}^2$ & Sealring + 8 pad islands + 5-metal PnR \\
@@ -107,7 +108,7 @@ Changeling-alpha (\texttt{rsoc8}) replaces fixed hardware serial peripherals wit
 ]
   % Top row: Memories and Clock
   \node[mem,minimum width=2.45cm] (m0) {\textbf{Code SRAM 0}\\$1024\times 16$ ($2\text{\,KB}$)};
-  \node[mem,minimum width=2.45cm,right=0.6cm of m0] (md) {\textbf{Data SRAM}\\$1024\times 16$ ($2\text{\,KB}$)};
+  \node[mem,minimum width=2.45cm,right=0.6cm of m0] (md) {\textbf{Data SRAM}\\$1024\times 32$ ($4\text{\,KB}$)};
   \node[mem,minimum width=2.45cm,right=0.6cm of md] (m1) {\textbf{Code SRAM 1}\\$1024\times 16$ ($2\text{\,KB}$)};
   \node[ana,minimum width=3.0cm,right=1.35cm of m1] (osc) {\textbf{\texttt{rpe\_clk\_analog}}\\60\,MHz CCO + 99\,kHz};
 
@@ -118,7 +119,7 @@ Changeling-alpha (\texttt{rsoc8}) replaces fixed hardware serial peripherals wit
   % Third row: Register bus peripherals (aligned cleanly under dual and clk)
   \node[blk,minimum width=2.65cm,below=0.85cm of dual.south west,anchor=north west] (host) {\textbf{\texttt{rhost}}\\SPI + 1-wire UART\\Mailbox + \reg{HOSTCTL}};
   \node[blk,minimum width=2.85cm,right=0.35cm of host] (lc) {\textbf{Line Cells (\texttt{rlinecells})}\\$2\times$ \texttt{rlc\_rx} + $2\times$ \texttt{rlc\_tx}\\NRZI, stuff, diff, 10BASE-T};
-  \node[blk,minimum width=2.35cm,right=0.35cm of lc] (tim) {\textbf{\texttt{rtimers}+\texttt{revents}}\\Timer, $3\times$ PWM,\\CRC, 16 IRQs};
+  \node[blk,minimum width=2.35cm,right=0.35cm of lc] (tim) {\textbf{\texttt{rtimers}+\texttt{revents}}\\Timer, $3\times$ PWM,\\$2\times$ CRC, 16 IRQs};
   \node[io,minimum width=3.0cm,below=0.85cm of clk] (ports) {\textbf{\texttt{rlcports} (Pins)}\\8\,in, 8\,out, 8\,\texttt{uio}\\pos/neg sync + pin mux};
 
   % Connections
@@ -143,9 +144,9 @@ Changeling-alpha (\texttt{rsoc8}) replaces fixed hardware serial peripherals wit
 
 \begin{itemize}
 \item \textbf{Dual AVR-class cores (\texttt{rdual} + \texttt{rcore8d}):} Two reduced-core AVR processors execute instructions compatible with \texttt{avr-gcc -mmcu=attiny40} ($16$ registers, 2-cycle branch/memory-indirect timing). Core~0 has an $11$-bit program counter ($1\text{\,K}$ own words plus cross-read access into Code~1); Core~1 has a $10$-bit program counter. Both share $2\text{\,KB}$ data SRAM and the peripheral register bus through a deterministic arbiter (\reg{ARB} configurable as round-robin or fixed priority to guarantee deterministic latency for a real-time core). After reset, \reg{CLKCDIV}=1 sets cores to half system speed ($30\text{\,MHz}$ at $60\text{\,MHz}$ system clock) while peripherals run every cycle.
-\item \textbf{Memories:} Three identical IHP single-port SRAM macros (\texttt{RM\_IHPSG13\_1P\_1024x16\_c2\_bm\_bist}): $2\text{\,KB}$ Code~0, $2\text{\,KB}$ Code~1, and $2\text{\,KB}$ shared Data (byte-addressed via the macro's 16-bit bit-write mask \texttt{A\_BM}). BIST ports are tied off; program writes from firmware are guarded by CCP-protected range/write enables in \texttt{rprot}.
+\item \textbf{Memories:} Three IHP single-port SRAM macros: two \texttt{RM\_IHPSG13\_1P\_1024x16\_c2\_bm\_bist} for $2\text{\,KB}$ Code~0 and $2\text{\,KB}$ Code~1, and one \texttt{RM\_IHPSG13\_1P\_1024x32\_c2\_bm\_bist} (the macro of alpha-lite) for $4\text{\,KB}$ shared Data, byte-addressed via the macro's bit-write mask \texttt{A\_BM} (Draft~0.38 had a third $1024\times 16$ and $2\text{\,KB}$ of data). BIST ports are tied off; program writes from firmware are guarded by CCP-protected range/write enables in \texttt{rprot}.
 \item \textbf{Line cells (\texttt{rlinecells} + \texttt{rlcports}):} Two receive/transmit pairs (\texttt{rlc\_rx}, \texttt{rlc\_tx}) offload high-speed serial framing from software: dual-edge ($120\text{\,MS/s}$ at $60\text{\,MHz}$) sampling for $10\text{BASE-T}$, edge timers, NRZI encoding/decoding, USB bit stuffing/unstuffing, differential signaling, open-drain support, and automatic receive-to-transmit repeater/sample-point links.
-\item \textbf{Shared peripherals (\texttt{rtimers}, \texttt{revents}, \texttt{rclock}):} A $16$-bit timer with input capture and two output compares, three hardware PWM channels (\texttt{uo[5..7]}), an autonomous CRC-16/CRC-32 unit fed directly by receive/transmit bit strobes, $16$ vectored event flags (\texttt{WAIT} sleep wakeup and interrupts), and clock mux/trim control for the custom analog macro.
+\item \textbf{Shared peripherals (\texttt{rtimers}, \texttt{revents}, \texttt{rclock}):} A $16$-bit timer with input capture and two output compares, three hardware PWM channels (\texttt{uo[5..7]}), two autonomous CRC units (each a CRC of up to 16 bits or the fixed Ethernet CRC-32, the unit of alpha-lite) fed directly by receive/transmit bit strobes, $16$ vectored event flags (\texttt{WAIT} sleep wakeup and interrupts), and clock mux/trim control for the custom analog macro.
 \item \textbf{Dual-mode host link (\texttt{rhost}):} Because the chip has no non-volatile memory, firmware is loaded at reset through either a 4-pin SPI slave (\texttt{ui[0..2]}, gated \texttt{uo[0]}) or an auto-baud open-drain 1-wire UART on \texttt{uio[7]} (activated while \texttt{CS\_N}=1 via \texttt{BREAK} + \texttt{0x55} sync). Both transports expose full memory/register read-write, chip ID (\texttt{0x9F} $\to$ \texttt{0xCA 0x01}), halt/step/instruction injection, and bidirectional mailbox exchange (\texttt{0x07}/\texttt{0x08}/\texttt{0x0C}). Firmware can lock out either interface after boot via CCP-protected \reg{HOSTCTL} (\texttt{0x3F5A}).
 \end{itemize}
 
@@ -173,20 +174,20 @@ In the shuttle stack, \texttt{TopMetal1} carries shuttle power routing and \text
   % Core die boundary: 1724.16 x 710.64 um
   \draw[thick,draw=ink,fill=fillA!35] (0,0) rectangle (1724.16,710.64);
   % Left logic block label
-  \node[align=center,color=accent] at (345,355) {\textbf{Contiguous Logic Region}\\$\sim 690 \times 703\,\mu\text{m}$\\$28\,251$ stdcells ($40\%$ target density)};
+  \node[align=center,color=accent] at (255,500) {\textbf{Contiguous Logic Region}\\$\sim 515 \times 703\,\mu\text{m}$\\(Draft 0.38: $690\,\mu\text{m}$ wide,\\$28\,251$ stdcells, $40\%$ density)};
   % Top pin band
   \draw[fill=accent,draw=accent] (30,695) rectangle (191,710.64);
   \node[above,font=\scriptsize,color=accent] at (110.5,712) {43 top signal pins ($x = 30..191\,\mu\text{m}$)};
   % Logic strip above macros
-  \draw[dashed,draw=muted] (695,345) -- (1715,345);
+  \draw[dashed,draw=muted] (515,345) -- (1715,345);
   \node[align=center,font=\scriptsize,color=muted] at (1205,525) {Logic \& routing channel above macros\\($\sim 50$--$61\%$ \texttt{Metal3} track utilization)};
 
   % Macros along bottom edge y=3.78
-  \draw[thick,draw=accent,fill=fillB] (700.24,3.78) rectangle ++(236.8,336.46);
-  \node[align=center,font=\scriptsize] at (700.24+118.4,172) {\textbf{m\_code0}\\$1024\times 16$\\$(700.24,\,3.78)$\\FS};
+  \draw[thick,draw=accent,fill=fillB] (520.40,3.78) rectangle ++(236.8,336.46);
+  \node[align=center,font=\scriptsize] at (520.40+118.4,172) {\textbf{m\_code0}\\$1024\times 16$\\$(520.40,\,3.78)$\\FS};
 
-  \draw[thick,draw=accent,fill=fillB] (947.52,3.78) rectangle ++(236.8,336.46);
-  \node[align=center,font=\scriptsize] at (947.52+118.4,172) {\textbf{m\_data}\\$1024\times 16$\\$(947.52,\,3.78)$\\FS};
+  \draw[thick,draw=accent,fill=fillB] (767.68,3.78) rectangle ++(416.64,336.46);
+  \node[align=center,font=\scriptsize] at (767.68+208.32,172) {\textbf{m\_data}\\$1024\times 32$\\$(767.68,\,3.78)$\\FS};
 
   \draw[thick,draw=accent,fill=fillB] (1194.80,3.78) rectangle ++(236.8,336.46);
   \node[align=center,font=\scriptsize] at (1194.80+118.4,172) {\textbf{m\_code1}\\$1024\times 16$\\$(1194.80,\,3.78)$\\FS};
@@ -199,14 +200,14 @@ In the shuttle stack, \texttt{TopMetal1} carries shuttle power routing and \text
   % Dimensions
   \draw[<->,thin,color=muted] (0,-36) -- (1724.16,-36) node[midway,fill=white,font=\scriptsize]{$1724.16\,\mu\text{m}$ ($8$ tiles wide)};
   \draw[<->,thin,color=muted] (-40,0) -- (-40,710.64) node[midway,rotate=90,fill=white,font=\scriptsize]{$710.64\,\mu\text{m}$ ($4$ tiles)};
-  \draw[-{Stealth[length=1.4mm]},thin,color=muted] (942,380) -- (942,342);
-  \node[font=\scriptsize,color=muted,above] at (942,380) {$10.48\,\mu\text{m}$ gaps};
+  \draw[-{Stealth[length=1.4mm]},thin,color=muted] (762,380) -- (762,342);
+  \node[font=\scriptsize,color=muted,above] at (762,380) {$10.48\,\mu\text{m}$ gaps};
 \end{tikzpicture}
-\caption{To-scale $8\times 4$ Tiny Tapeout floorplan (\texttt{src/config.json}). Placing the three SRAMs side-by-side at the bottom right opens a contiguous $690 \times 703\,\mu\text{m}$ standard-cell region beneath all top-edge I/O pins.}
+\caption{To-scale $8\times 4$ Tiny Tapeout floorplan of the current RTL (\texttt{variants/alpha/config.json}, not hardened yet). Placing the three SRAMs side-by-side at the bottom right opens a contiguous $\sim 515 \times 703\,\mu\text{m}$ standard-cell region beneath all top-edge I/O pins. In the hardened Draft~0.38 floorplan the data SRAM was a third $1024\times 16$ macro, the macros started at $x = 700.24$ and the region was $690\,\mu\text{m}$ wide.}
 \label{fig:tt_floorplan}
 \end{figure}
 
-Grouping the three SRAMs side-by-side along the bottom right ($x = 700.24$, $947.52$, and $1194.80\,\mu\text{m}$, flipped \texttt{FS} with pins facing north and $10.48\,\mu\text{m}$ PDN-aligned gaps on the $11.24\,\mu\text{m}$ strap grid, Figure~\ref{fig:tt_floorplan}) placed \texttt{m\_data} symmetrically between both instruction memories and opened a contiguous $690 \times 703\,\mu\text{m}$ logic region directly beneath the $43$ top-edge signal pins. Custom scripts (\texttt{librelane\_plugin\_sram\_pdn.py}) extend power stripes across the macros without violating \texttt{PDN-0179}.
+In the hardened Draft~0.38 run, grouping the three SRAMs side-by-side along the bottom right ($x = 700.24$, $947.52$, and $1194.80\,\mu\text{m}$, flipped \texttt{FS} with pins facing north and $10.48\,\mu\text{m}$ PDN-aligned gaps on the $11.24\,\mu\text{m}$ strap grid, Figure~\ref{fig:tt_floorplan}) placed \texttt{m\_data} symmetrically between both instruction memories and opened a contiguous $690 \times 703\,\mu\text{m}$ logic region directly beneath the $43$ top-edge signal pins. Custom scripts (\texttt{librelane\_plugin\_sram\_pdn.py}) extend power stripes across the macros without violating \texttt{PDN-0179}.
 
 \subsection{Timing closure and two-cycle exception}
 
@@ -330,6 +331,16 @@ Scaling the $238\,465\,\mu\text{m}^2$ synthesis baseline by $1.85\times$ yields 
 \item On \textbf{$8\times 4$ ($32$ tiles, $1.208\,\text{mm}^2$)}, free core area outside raw macros is $945\,483\,\mu\text{m}^2$, giving $\mathbf{46.7\%}$ post-PnR utilization ($48.8\%$ excluding macro halos) --- comfortably inside the empirical routing ceiling.
 \item On \textbf{$6\times 4$ ($24$ tiles, $0.903\,\text{mm}^2$)}, free core drops to $640\,793\,\mu\text{m}^2$ ($598\,628\,\mu\text{m}^2$ excluding halos), pushing post-PnR utilization to $\mathbf{69}$--$\mathbf{74\%}$, which will not route cleanly on \texttt{Metal3}. Hence \textbf{$8\times 4$ is the minimum viable $60\text{\,MHz}$ Tiny Tapeout size}.
 \end{itemize}
+
+\paragraph{Configuration 1b: current RTL with 4\,KB data memory and two CRC units.}
+The data SRAM is a $1024\times 32$ macro ($140\,183\,\mu\text{m}^2$ raw) instead of a $1024\times 16$, and \texttt{rtimers}
+has two CRC units of the alpha-lite type instead of one programmable 32-bit unit. Raw macros grow to
+$323\,027\,\mu\text{m}^2$ ($368\,789\,\mu\text{m}^2$ with halo). A flat \texttt{yosys} run with the \texttt{sg13cmos5l} cells
+measures $+9\,232\,\mu\text{m}^2$ of logic ($+3.9\%$; \texttt{rtimers} $+8\,288\,\mu\text{m}^2$, $+55$ flip-flops in total).
+Applied to the Draft~0.38 baseline this gives $\sim 458\,200\,\mu\text{m}^2$ post-PnR logic and, on $8\times 4$, a
+free core area of $884\,973\,\mu\text{m}^2$, i.e.\ $\mathbf{51.8\%}$ post-PnR utilization ($54.6\%$ excluding halos)\est.
+This is at the upper end of the safe range of about $48$--$52\%$, so the $8\times 4$ run has to confirm routability;
+placement density and the routing settings may need the adjustments that alpha-lite needed.
 
 \paragraph{Configuration 2: Reduced single-core SoC.}
 Removing Core~1 ($-30\,121\,\mu\text{m}^2$), replacing the dual-core arbiter \texttt{rdual} ($18\,827\,\mu\text{m}^2$) with a single-core host/SRAM shim ($\sim 7\,500\,\mu\text{m}^2$), halving the line cells to $1\times\text{RX} + 1\times\text{TX}$ ($-31\,717\,\mu\text{m}^2$), simplifying port/event/protection logic ($\sim -4\,100\,\mu\text{m}^2$), and dropping SPI from \texttt{rhost} while retaining 1-wire-only ($-2\,673\,\mu\text{m}^2$ measured plus $\sim -1\,000\,\mu\text{m}^2$ single-core decode) leaves $\mathbf{\sim 156\,600\,\mu\text{m}^2}$ of synthesis logic ($-34.3\%$), or $\mathbf{\sim 266}$--$\mathbf{290\,\text{k}\mu\text{m}^2}$ post-PnR ($1.70\times$--$1.85\times$). Notice that shared peripherals (\texttt{rtimers}, \texttt{rclock}, \texttt{revents}, \texttt{rlcports}) remain $\sim 43\%$ of the reduced netlist.
