@@ -18,10 +18,10 @@ SIM_DIR         = sim
 
 APP_NAME        = core0
 USE_ETH_10BASET = 1
-ETH_BUF_SZ      = 592
+ETH_BUF_SZ      = 0
 APP_SRCS        = $(FW_DIR)/main_c0.c
-CRT0_FLAGS      = -DCRT0_NO_DATA -DCRT0_NO_BSS
-APP_CFLAGS      = -Ifirmware
+CRT0_FLAGS      = -DCRT0_NO_DATA -DCRT0_NO_BSS -DCRT_STACK_TOP=0x01FF
+APP_CFLAGS      = -Ifirmware -mabsdata
 
 all: hex
 
@@ -30,9 +30,9 @@ include $(SDK_DIR)/mk/changeling.mk
 CORE1_TARGET  = $(BUILD_DIR)/core1
 CORE1_CFLAGS  = -mmcu=attiny40 -Os -Wall -Wextra -ffreestanding -nostdlib \
                 -I$(SDK_DIR)/include -DCORE1 -DCRT0_NO_DATA -DCRT0_NO_BSS \
-                -DCRT_STACK_TOP=0x03BF -Ifirmware
+                -DCRT_STACK_TOP=0x03BF -Ifirmware -mabsdata
 CORE1_LDFLAGS = -Wl,--defsym=__RODATA_PM_OFFSET__=0x4800 \
-                -Wl,--defsym=__DATA_REGION_LENGTH__=0x800 \
+                -Wl,--defsym=__DATA_REGION_LENGTH__=0x1000 \
                 -Wl,--section-start=.data=0x800340
 
 $(CORE1_TARGET).elf: $(CRT0) $(FW_DIR)/main_c1.c $(FW_DIR)/ipc.h | $(BUILD_DIR)

@@ -52,7 +52,7 @@ Core 0's variables and the IPC block sit in `0x0040..0x00BF`, which the reduced 
 | `uio[2]` | Output | `ETH_TD+` | Single-ended 10BASE-T TX via series resistor (`22–33 Ω`) and 1:1 pulse transformer |
 | `uio[3]` | Input | `ETH_RD+` | 10BASE-T RX transformer secondary (biased to the input threshold, `100 Ω` termination) |
 
-Both clocks come from the one 60 MHz input: 5 cycles per USB bit, 6 cycles per 10BASE-T bit.
+Both clocks come from the one 60 MHz input (`clk_use_ext(1, 0)`: 60 MHz peripherals, 30 MHz cores via `CLKCDIV=1`): 5 cycles per USB bit, 6 cycles per 10BASE-T bit.
 
 ---
 
@@ -71,8 +71,8 @@ examples/12_usb_eth_bridge/
 
 | Image | Binary | `.bss` | Code Limit |
 |---|---:|---:|---:|
-| **Core 0** (`main_c0.c` + `usb_fs.S`) | 1789 B | 102 B | 2048 B |
-| **Core 1** (`main_c1.c` + `eth_10baset.S` + `memcmp`/`memset`) | 907 B | 0 B (12 B `.noinit`) | 2048 B |
+| **Core 0** (`main_c0.c` + `usb_fs.S`) | 1795 B | 102 B | 2048 B |
+| **Core 1** (`main_c1.c` + `eth_10baset.S` + `memcmp`/`memset`) | 901 B | 0 B (12 B `.noinit`) | 2048 B |
 
 ### USB Descriptors
 
@@ -113,7 +113,7 @@ The simulation checks:
    - After the filter change, a multicast frame arrives, then 128 bytes (+ ZLP) and 1514 bytes.
 5. **Both directions at once:** a 1000-byte frame from the wire while the host sends 600 bytes.
 
-The USB host model retries NAKs and timeouts like a host controller and fails after three errors in a row. It reports the retries it needed and the device's answer times. The last run needed one retry and the device answered 1.63 to 5.88 bit times after the end of the host's SE0.
+The USB host model retries NAKs and timeouts like a host controller and fails after three errors in a row. It reports the retries it needed and the device's answer times (verified at `CLKCDIV=1` 30 MHz core / 60 MHz peripherals, with the device answering `5.13..13.25` bit times after the end of the host's SE0).
 
 On hardware, with Linux:
 

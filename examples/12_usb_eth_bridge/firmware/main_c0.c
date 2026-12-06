@@ -182,7 +182,7 @@ static void in_send(void) {
 }
 
 int main(void) {
-    clk_use_ext(0u, 0u);                /* 60.000 MHz core and peripheral clock for both cores */
+    clk_use_ext(1u, 0u);                /* 60.000 MHz periph, 30.000 MHz core for both cores */
     lc_set_owner(LCOWN_PAIR(1, 1));     /* Pair 0 -> Core 0 (USB), Pair 1 -> Core 1 (10BASE-T) */
 
     IPC->c1_ready = 0u;

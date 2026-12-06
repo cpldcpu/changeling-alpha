@@ -3283,7 +3283,7 @@ synchronised to the slow clock. \reg{LFPS} and \reg{LFCMP} are static while \reg
 \item \textbf{Wake.} Always-on flip-flops on the source clock in front of the gate: the toggle of K14 through a synchroniser
 sets a flag, \reg{LPSTAT.LF}, until firmware writes 1; the pins through two stages, compared with the last stage of the pin
 synchroniser of the system clock (a difference on a pin of \reg{PCMSK} is a wake until the system clock has taken it over);
-\texttt{CS\_N} through two stages with four cycles of hold (\reg{WKHOST}); \texttt{uio[7]} low (\reg{WKOW}). While the flag or a
+\texttt{CS\_N} through two stages with four cycles of hold (\reg{WKHOST}); \texttt{uio[7]} low or an active one-wire host link transaction with four cycles of hold (\reg{WKOW}). While the flag or a
 difference is present the clock runs. The flag also sets the event flag \reg{TRIM} once. A pin wake sets \reg{PC} when the
 system clock runs again, because the synchroniser chain of the pin-change event is only frozen.
 \item \textbf{STOP is one shot.} \reg{STOP} is cleared in the cycle in which a timer or pin wake is seen, so a wait for an event

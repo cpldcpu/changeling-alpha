@@ -502,8 +502,9 @@ event flag \reg{TRIM}.
 \item \textbf{Wake by a pin.} A change on a pin of \reg{PCMSK} restarts the clock within about 150\,ns (two source clock cycles
 of the synchroniser, the gate, then the pin-change event of the cores).
 \item \textbf{Wake by the host link.} \reg{CS\_N} low keeps the clock running during the host access and four cycles after
-(\reg{WKHOST}); the one-wire link wakes with \reg{WKOW} (a low level on \texttt{uio[7]} for the start bit; the first start bit is
-shortened by the wake time). The clock stops again after the access.
+(\reg{WKHOST}); the one-wire link wakes with \reg{WKOW} on a low level on \texttt{uio[7]} (the first start bit is
+shortened by the wake time) and an active 1-wire host transaction keeps the clock running until it completes, plus four
+cycles after. The clock stops again after the access.
 \item \textbf{One shot.} \reg{STOP} clears itself at a wake by a pin or the timer. Firmware that waits for an event that the
 stopped part cannot generate (the timer, a line cell) is not stuck after the next wake.
 \end{itemize}

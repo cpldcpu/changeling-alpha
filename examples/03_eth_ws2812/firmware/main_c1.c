@@ -3,7 +3,8 @@
  *
  * main_c1.c -- Core 1 firmware for 03_eth_ws2812 (Control Plane + WS2812 TX):
  * Owns Pair 1 (LC_T1 WS2812 on uio[2] at 60.000 MHz) and cooperatively handles
- * control-plane frames (ARP, ICMP Ping, ArtPoll/ArtPollReply) placed at ETH_BUF.
+ * control-plane frames (ARP, ICMP Ping, ArtPoll/ArtPollReply) in ETH_BUF
+ * while streaming zero-copy ArtDmx slots (RGB -> GRB) on the fly.
  */
 
 #include <changeling.h>
@@ -18,6 +19,10 @@ static const uint8_t mymac[6] = {
 static const uint8_t bcmac[6] = { 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu };
 static const uint8_t myip[4]  = { ETH_IP0, ETH_IP1, ETH_IP2, ETH_IP3 };
 static const uint8_t art_id[8]= { 'A', 'r', 't', '-', 'N', 'e', 't', 0 };
+
+static const uint16_t slot_frm[3] = {
+    RX_SLOT0_ADDR, RX_SLOT1_ADDR, RX_SLOT2_ADDR
+};
 
 static void __attribute__((noinline)) cp(uint8_t *d, const uint8_t *s, uint8_t n) {
     while (n--)
@@ -180,6 +185,12 @@ static void __attribute__((noinline)) poll_ctrl(void) {
         handle_ctrl();
 }
 
+static void __attribute__((noinline)) ws_put(uint8_t v) {
+    while (!(LT1STAT & LCS_TXE))
+        poll_ctrl();
+    LT1DATA = v;
+}
+
 int main(void) {
     lc_setup(LC_T1, cfg_ws_t1);
 
@@ -196,7 +207,7 @@ int main(void) {
         uint8_t  b   = IPC->latest_bank;
         uint8_t  got = 0u;
         uint16_t len = 0u;
-        if (b != IPC->write_bank) {
+        if (b < 3u) {
             IPC->busy_bank = b;
             cur_seq = IPC->frame_seq;
             len = IPC->len[b];
@@ -207,14 +218,16 @@ int main(void) {
         if (!got)
             continue;
 
-        if (len) {
-            const volatile uint8_t *p   = b ? IPC->bank[1] : IPC->bank[0];
-            const volatile uint8_t *end = p + len;
-            do {
-                while (!(LT1STAT & LCS_TXE))
-                    poll_ctrl();
-                LT1DATA = *p++;
-            } while (p != end);
+        if (len >= 3u) {
+            const volatile uint8_t *p = (const volatile uint8_t *)(slot_frm[b] + 8u + 60u);
+            while (len >= 3u) {
+                uint8_t r = p[0], g = p[1], bl = p[2];
+                p += 3;
+                len -= 3u;
+                ws_put(g);
+                ws_put(r);
+                ws_put(bl);
+            }
 
             while (LT1STAT & LCS_BUSY)
                 poll_ctrl();

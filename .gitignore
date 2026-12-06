@@ -40,6 +40,12 @@ test/report/*.out
 test/report/*.toc
 test/report/*.fls
 test/report/*.fdb_latexmk
+src/report/*.aux
+src/report/*.log
+src/report/*.out
+src/report/*.toc
+src/report/*.fls
+src/report/*.fdb_latexmk
 runs/
 tt/
 venv/

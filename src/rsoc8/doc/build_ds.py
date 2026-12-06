@@ -271,7 +271,7 @@ w('clock', "\n\n".join([
              [
                  ("7", "STOP", "Stop request. While it is set and every core waits (no event or interrupt that ends a wait is present), the system clock is gated off. Cleared by hardware at the first wake by a pin change or the timer. Writing 1 while a wake is pending does not stop the clock"),
                  ("6", "LFRUN", "Low-frequency timer runs (enables the relaxation oscillator). A 0 resets the timer"),
-                 ("5", "WKOW", "A low level on \\texttt{uio[7]} (one-wire host link) keeps the clock running"),
+                 ("5", "WKOW", "A low level on \\texttt{uio[7]} or an active one-wire host link transaction keeps the clock running, and for 4 clock cycles after it finishes"),
                  ("4", "WKHOST", "\\texttt{CS\\_N} low keeps the clock running, and for 4 clock cycles after it goes high (reset 1)"),
                  ("2:0", "LFPS", "Timer prescaler: $2^{\\mathtt{LFPS}}$ periods of the relaxation oscillator per tick (1 to 128). \\reg{LFPS} and \\reg{LFCMP} must not change while \\reg{LFRUN} = 1"),
              ]),

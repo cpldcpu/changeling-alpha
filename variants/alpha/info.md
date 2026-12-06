@@ -14,7 +14,7 @@ transmit cells) do the bit-level work of a serial protocol in hardware: timing, 
 framing with parity or a ninth bit, start/stop RX framing (`SS`), start and stop conditions of a two-wire bus, half-duplex RX blanking (`HDX`), first-frame CRC skip (`CSKIP`), Active-J/`TP_IDL` end sequences (`EOPJ`), double-buffered variable frame length/`NOSTUFF`, and TX sample-point bus monitoring (`MON`/`ARB`). The firmware configures
 the cells and handles frames, so a new protocol is a new program and a new set of register values.
 A 16-bit timer, three PWM outputs, two CRC units (each a programmable CRC of up to 16 bits or the fixed Ethernet
-CRC-32, fed by software or by any line cell), 16 event flags and a host link complete the chip.
+CRC-32, fed by software or by any line cell), 16 event flags, Stop-mode clock gating (`LPCTL`/`LFCMP`/`LPSTAT` with relaxation-oscillator timer, pin wake, and SPI/1-wire host-link wake), and a host link complete the chip.
 
 The cores are programmed in C with GCC. Programs are loaded through a dual-mode host link: either a 4-pin SPI
 slave (`ui[0]` SCK, `ui[1]` CS\_N, `ui[2]` MOSI, `uo[0]` MISO — freeing `uo[0]` for `PORTC[0]` whenever `CS_N`

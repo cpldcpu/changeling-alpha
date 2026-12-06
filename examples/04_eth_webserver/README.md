@@ -1,9 +1,9 @@
 # 04_eth_webserver — PHY-less 10BASE-T HTTP/1.0 Web Server & Control Node
 
 > [!NOTE]
-> Builds for both **`ARCH=alpha-lite`** (default: single-core `60 MHz` peripherals / `CLKCDIV=1` `30 MHz` core in unified 4 KB SRAM) and **`ARCH=alpha`** (dual-core `8×4` `60 MHz`).
+> Builds for both **`ARCH=alpha-lite`** (default: single-core `60 MHz` peripherals / `CLKCDIV=1` `30 MHz` core in unified 4 KB SRAM) and **`ARCH=alpha`** (dual-core `8×4`, `60 MHz` peripherals / `CLKCDIV=1` `30 MHz` core).
 
-PHY-less **10BASE-T Ethernet tiny web server & hardware control node** running on Changeling-alpha at **60.000 MHz**. Serving both an **HTML5 control dashboard (`/`)** and a **JSON telemetry/control API (`/api`)** over stateless single-segment TCP port `80`, it lets a browser, `curl`, or [`host/web_cli.py`](host/web_cli.py) monitor a live **LM75 I2C temperature sensor** and three digital inputs while adjusting three hardware **PWM channels** and two digital outputs.
+PHY-less **10BASE-T Ethernet tiny web server & hardware control node** running on Changeling-alpha at **60.000 MHz peripherals / 30.000 MHz core** (`clk_use_ext(1, 0)`). Serving both an **HTML5 control dashboard (`/`)** and a **JSON telemetry/control API (`/api`)** over stateless single-segment TCP port `80`, it lets a browser, `curl`, or [`host/web_cli.py`](host/web_cli.py) monitor a live **LM75 I2C temperature sensor** and three digital inputs while adjusting three hardware **PWM channels** and two digital outputs.
 
 ---
 
@@ -54,7 +54,7 @@ Core 0 compiles with zero `.data` and zero `.bss` so `eth_frm` is pinned at `0x0
 | `ui_in[7:5]` | Input | `DIN[2:0]` | Three digital inputs (`PINB[7:5]`, reported in HTML `In: <n>` and JSON `"in": <n>`) |
 
 > [!NOTE]
-> - **Clocking:** Requires a **60.000 MHz** external clock (`clk_use_ext(0, 0)`) for exact 6-cycle 10BASE-T bit timing (`100 ns/bit`).
+> - **Clocking:** Requires a **60.000 MHz** external clock with `clk_use_ext(1, 0)` (**60.000 MHz** peripherals, **30.000 MHz** core via `CLKCDIV=1`) for exact 6-cycle 10BASE-T bit timing (`100 ns/bit`).
 > - **Normal Link Pulses (NLP):** Production builds set `ETH_NLP_OCR=7500` (`7500 × 128 = 960,000` cycles = **16.000 ms** at 60 MHz).
 > - **Default Network Identity & Sensor Address:** MAC `02:C0:FF:EE:00:04`, IPv4 `192.168.4.2`, TCP port `80`, 7-bit LM75 I2C address `0x48` (overrideable via `-DETH_MAC*`, `-DETH_IP*`, `-DHTTP_PORT=...`, `-DLM75_ADDR=...`).
 
@@ -83,8 +83,8 @@ Measured production memory footprint (`avr-gcc -mmcu=attiny40 -Os`, `ETH_NLP_OCR
 
 | Image | Program (`avr-size` / `.bin`) | `.data` | `.bss` | `.noinit` | Code Limit |
 |---|---:|---:|---:|---:|---:|
-| **Core 0** (`main_c0.c` + `eth_10baset.S`) | 1842 B / **1941 B** | 0 B | 0 B | 780 B | 2048 B |
-| **Core 1** (`main_c1.c`) | 1662 B / **1950 B** | 0 B | 3 B | 0 B | 2048 B |
+| **Core 0** (`main_c0.c` + `eth_10baset.S`) | 1810 B / **1893 B** | 0 B | 0 B | 780 B | 2048 B |
+| **Core 1** (`main_c1.c`) | 1678 B / **1966 B** | 0 B | 3 B | 0 B | 2048 B |
 
 ---
 
@@ -106,7 +106,7 @@ make -C examples/04_eth_webserver clean hex ARCH=alpha
 make -C examples/04_eth_webserver sim
 ```
 
-Builds a simulation-tuned image (`ETH_NLP_OCR=25` for 53.3 µs NLP intervals) and runs `tb_eth_webserver.v` (verified `ETH_WEBSERVER SIM PASS` on `alpha-lite` with `CLKCDIV=1` 30 MHz core / 60 MHz peripherals), verifying:
+Builds a simulation-tuned image (`ETH_NLP_OCR=25` for 53.3 µs NLP intervals) and runs `tb_eth_webserver.v` (verified `ETH_WEBSERVER SIM PASS` on both `alpha-lite` and `alpha` with `CLKCDIV=1` 30 MHz core / 60 MHz peripherals), verifying:
 1. Periodic ~100 ns 10BASE-T Normal Link Pulses (`uio[0]`).
 2. Broadcast ARP request & 60 B ARP reply (`02:C0:FF:EE:00:04` / `192.168.4.2`).
 3. ICMP Echo Ping request & reply checksums.

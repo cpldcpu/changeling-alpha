@@ -38,6 +38,7 @@ Setup and hold slack values are post-extraction (`OpenROAD.RCX` + multi-corner `
 | `8d8cac5`..`27ae35a` | Added fixed Ethernet CRC-32 to `rtimers.v`; fixed `Metal3` clock-OR congestion (`sg13cmos5l_or2_2`), `Metal4` macro `ROUTING_OBSTRUCTIONS`, `IRDropReport` false positive, while CI bumped `ttihp27a` to LibreLane `3.1.0.dev8` + PDK `e73adb40` | Reached 0 DRC/LVS/setup; failed `nom_fast_1p32V_m40C` hold (`-0.0508 ns` on `was_ldf1 -> SRAM A_BM[16]`) |
 | `5c7da0c` | Raised `GRT_RESIZER_HOLD_SLACK_MARGIN` to `0.35` (verified locally & CI on `3.1.0.dev8` + PDK `e73adb40`) | **Pass:** 0 DRC/LVS, stdcell util `56.94%`, setup slow `+4.45 ns` / typ `+5.69 ns` / fast `+5.41 ns`, hold fast `+0.102 ns` / typ `+0.287 ns` / slow `+0.579 ns`, all 7 CI checks green |
 | `alpha_lite_lc2` | Line Cell extensions (`HDX`, `CSKIP`, RX `SS`, `EOPJ`, double-buffered `LEN`/`NOSTUFF`, `MON`/`ABRT`/`ARB`), `rlc_lite` SPI/SWD/JTAG master (`LL_SPI`/`LL_LEN`/2-byte RX queue), and 2-bit/step `CRCIN` | **Pass:** 0 lint/DRC/LVS/antenna (`6` diodes), stdcell util `60.27%` (`16,486` cells, `1,605` FFs, `260,962 um^2`), setup slow `+3.124 ns` / typ `+5.400 ns` / fast `+5.213 ns`, hold fast `+0.092 ns` / typ `+0.266 ns` / slow `+0.538 ns`, GL sim `6/6 PASS` |
+| Pending (`alpha-lite` + Stop mode) | Added Stop mode (`g_sys` ICG, `rclk_lf` on `clk_slow`, `WKOW`/`ow_active` hold, and `clk_slow` transition constraints) | RTL regressions pass; needs a fresh `4x4` GDS hardening run for final signoff |
 
 ### Earlier `integration` Baseline (`8x4`, three `1024x16` SRAMs + `rpe_clk_analog`)
 
@@ -56,7 +57,7 @@ in place of the third `1024x16`) and two CRC units of the `alpha-lite` type in `
 `767.68` (`m_data`, `1024x32`) and `1194.80` (`m_code1`), all on the `3.36 + n x 11.24 um` grid with `10.48 um` gaps, and
 takes over two settings that `alpha-lite` needed for the `1024x32` macro: a `Metal4` routing obstruction over it and
 `RUN_IRDROP_REPORT = false` (PSM-0043 false shorts). Yosys with the SG13CMOS5L cells (`syn/syn_top.ys` flow): `rtimers` `31,346 -> 39,634 um^2` (`+26 %`, `+54` flip-flops),
-whole chip logic `233,752 -> 242,984 um^2` (`+3.9 %`, `2,173 -> 2,228` flip-flops); the macro row grows by `180 um`.
+whole chip logic `233,752 -> 242,984 um^2` (`+3.9 %`, `2,173 -> 2,228` flip-flops); the macro row grows by `180 um`. Local LibreLane CTS + post-CTS STA on `alpha` (`review_cts`, including Stop mode `g_sys` + `clk_slow` + `ow_active`) closed `nom_slow_1p08V_125C` cleanly with `0` setup violations (`+1.056 ns`, `fmax 64.04 MHz`, `clk_slow` skew `0.062 ns`) and `0` hold violations (`+0.321 ns`); full routing, RCX extraction, DRC, and LVS remain to be run.
 
 ## 4. Open Technical Items & Timing Boundaries
 

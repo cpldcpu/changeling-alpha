@@ -207,11 +207,10 @@ static void __attribute__((noinline)) handle_frame(uint16_t n) {
 }
 
 int main(void) {
-#ifdef CHANGELING_ALPHA_LITE
     clk_use_ext(1, 0);                      /* 60.000 MHz periph, 30.000 MHz core (CLKCDIV=1) */
+#ifdef CHANGELING_ALPHA_LITE
     web_init();
 #else
-    clk_use_ext(0, 0);                      /* 60.000 MHz core and peripheral clock */
     arb_set(ARB_CORE0);                     /* Deterministic bus priority for 10BASE-T RX */
     lc_set_owner(0);                        /* Core 0 owns Pair 0 (Pair 1 unused) */
 

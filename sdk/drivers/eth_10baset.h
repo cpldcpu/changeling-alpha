@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * eth_10baset.h -- Shared 10BASE-T half-duplex Ethernet driver for Changeling-alpha.
- * Requires 60.000 MHz peripheral and core clock (one line cell pair + one CRC unit + Timer 0 for NLPs).
+ * Requires 60.000 MHz peripheral clock and 30.000 MHz core clock (CLKCDIV=1; one line cell pair + one CRC unit + Timer 0 for NLPs).
  *
  * Configuration macros (may be passed via -D or changeling.mk):
  *   ETH_PAIR          line cell pair: 0 = LC_R0/LC_T0 (default), 1 = LC_R1/LC_T1 (alpha)

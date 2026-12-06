@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: (c) 2026 Tim S. B. (GitHub: cpldcpu)
  * SPDX-License-Identifier: Apache-2.0
  *
- * eth_10baset.S -- Cycle-exact 10BASE-T byte loops + idle NLP generator for Changeling-alpha (60 MHz).
+ * eth_10baset.S -- Cycle-exact 10BASE-T byte loops + idle NLP generator for Changeling-alpha (60 MHz periph / 30 MHz core, CLKCDIV=1).
  * Uses only caller-saved registers (r20..r27, r30..r31) and assumes r17 == 0 (crt0 __zero_reg__).
  * Line cell pair and CRC unit: ETH_PAIR, ETH_CRC_UNIT (eth_10baset.h).
  */
@@ -9,11 +9,7 @@
 #include <eth_10baset.h>
 
 #ifndef ETH_NLP_NOPS
-#ifdef CHANGELING_ALPHA_LITE
 #define ETH_NLP_NOPS    1
-#else
-#define ETH_NLP_NOPS    4
-#endif
 #endif
 
         .section .noinit, "aw", @nobits
