@@ -28,9 +28,9 @@ module tb_clk;
         .ref_host(ref_host), .ref_pin(ref_pin), .ref_evt(ref_evt), .trim_evt(trim_evt),
         .smp_evt(2'b00), .acc_evt(2'b00), .tx_strobe(2'b00), .core_cen(2'b00), .bus_hold(1'b0),
         .cko_en(cko_en), .cko(cko), .dbg_en(dbg_en), .dbg(dbg),
-        .sleep_ok(sleep_ok), .pins(pins), .pc_prev(pc_prev), .pc_mask(pc_mask), .cs_n(cs_n));
+        .sleep_ok(sleep_ok), .pins(pins), .pc_prev(pc_prev), .pc_mask(pc_mask), .cs_n(cs_n), .ow_active(ow_active));
     // stop mode: inputs of the block; the pin synchroniser of rlcports (three stages on the system clock) is modelled here
-    reg sleep_ok = 0, cs_n = 1; reg [7:0] pins = 0, pc_mask = 0, ps1 = 0, ps2 = 0, pc_prev = 0;
+    reg sleep_ok = 0, cs_n = 1, ow_active = 0; reg [7:0] pins = 0, pc_mask = 0, ps1 = 0, ps2 = 0, pc_prev = 0;
     always @(posedge clk or negedge rst_n) if (!rst_n) begin ps1 <= 0; ps2 <= 0; pc_prev <= 0; end else begin ps1 <= pins; ps2 <= ps1; pc_prev <= ps2; end
     integer n_gap = 0; real last_gap = 0, t_last2 = 0;
     always @(posedge clk) begin
@@ -277,6 +277,22 @@ module tb_clk;
         if (n_clk != n0) fail("host wake with WKHOST clear");
         pc_mask = 8'h10; pins = 8'h11; #200000; cycles(10); cs_n = 1; pc_mask = 8'h00;
         expect_rd(9'h12B, 8'hFF, 8'h00, "STOP cleared, WKHOST clear");
+        // 16d. 1-wire host link: WKOW keeps the clock running on uio[7] low and while ow_active is high (plus hold cycles)
+        pins = 8'h80; ow_active = 0; cycles(5);
+        n_gap = 0; wr(9'h12B, 8'hA0, 1); #1000000; n0 = n_clk; #5000000;
+        if (n_clk != n0) fail("clock running during stop (wkow test)");
+        pins = 8'h00; #200000; n0 = n_clk; #1000000;
+        if (n_clk - n0 < 50) fail("clock does not wake with uio[7] low under WKOW");
+        if (n_gap != 1) fail("wkow wake gap");
+        ow_active = 1; pins = 8'h80; #200000; n0 = n_clk; #1000000;
+        if (n_clk - n0 < 50) fail("clock stops while ow_active is high under WKOW");
+        ow_active = 0; #1000000; n0 = n_clk; #5000000;
+        if (n_clk != n0) fail("clock does not stop after ow_active clears");
+        pins = 8'h00; #200000; expect_rd(9'h12B, 8'h80, 8'h80, "wkow wake leaves STOP set");
+        // WKOW = 0: neither uio[7] low nor ow_active wakes the clock; a PCMSK pin wakes it
+        wr(9'h12B, 8'h00, 1); wr(9'h12B, 8'h80, 1); #1000000; n0 = n_clk; #5000000;
+        if (n_clk != n0) fail("wkow wake with WKOW clear");
+        pc_mask = 8'h10; pins = 8'h10; #200000; cycles(10); pins = 8'h00; pc_mask = 8'h00;
         wr(9'h12B, 8'h10, 1); sleep_ok = 0; cycles(100);
         // ---- shortest phases of the system clock over the whole run
         $display("shortest high phase %0.0f ps, shortest low phase %0.0f ps, %0d clock cycles", min_hi, min_lo, n_clk);

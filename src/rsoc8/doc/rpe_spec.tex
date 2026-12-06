@@ -3005,7 +3005,7 @@ Field & Reset & Meaning \\
 \reg{CLKOUT} & 0 & Clock output enable, and divider: source clock divided by $2^{\mathtt{DIV}+1}$ \\
 \reg{STOP} & 0 & Stop request (rule K13). Cleared by hardware at a wake by a pin or the timer \\
 \reg{LFRUN} & 0 & The low-frequency timer runs (rule K14); enables the relaxation oscillator \\
-\reg{WKOW} & 0 & A low level on \texttt{uio[7]} keeps the clock running (rule K15) \\
+\reg{WKOW} & 0 & A low level on \texttt{uio[7]} or an active one-wire host link transaction keeps the clock running, and for four more cycles (rule K15) \\
 \reg{WKHOST} & 1 & \texttt{CS\_N} low keeps the clock running, and for four more cycles (rule K15) \\
 \reg{LFPS} & 0 & Prescaler of the low-frequency timer: $2^{\mathtt{LFPS}}$ periods of the relaxation oscillator per tick \\
 \reg{LFCMP} & 0 & Compare value of the timer: wake after $(\mathtt{LFCMP}+1)\cdot 2^{\mathtt{LFPS}}$ periods, repeated \\

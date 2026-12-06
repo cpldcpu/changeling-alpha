@@ -120,9 +120,9 @@ module rpe_core (
         .inj_cmd(inj_cmd), .inj_core(inj_core), .inj_word(inj_word), .inj_busy(inj_busy), .inj_fail(inj_fail));
 
     // ---------------------------------------------------------------- host link, program protection
-    wire miso, miso_oe, ow_oe, mbx;
+    wire miso, miso_oe, ow_oe, ow_active, mbx;
     rhost host (.clk(clk), .rst_n(rst_sys_n), .sck(in_pins[0]), .cs_n(in_pins[1]), .mosi(in_pins[2]),
-        .miso(miso), .miso_oe(miso_oe), .ow_in(uio_in[7]), .ow_oe(ow_oe),
+        .miso(miso), .miso_oe(miso_oe), .ow_in(uio_in[7]), .ow_oe(ow_oe), .ow_active(ow_active),
         .h_acc(h_acc), .h_we(h_we), .h_core(h_core), .h_addr(h_addr), .h_wdata(h_wdata), .h_rdata(h_rdata),
         .h_quiet(h_quiet), .inj_cmd(inj_cmd), .inj_core(inj_core), .inj_word(inj_word), .inj_busy(inj_busy),
         .inj_fail(inj_fail), .rst_core_n(rst_c), .halt_req(halt_req), .brk_clr(brk_clr), .brk_flag(brk_flag),
@@ -172,7 +172,7 @@ module rpe_core (
         .ref_host(in_pins[0]), .ref_pin(in_pins[4]), .ref_evt(ref_evt), .trim_evt(trim_evt),
         .smp_evt(smp_evt), .acc_evt(acc_evt), .tx_strobe(txs), .core_cen(core_cen), .bus_hold(bus_hold),
         .cko_en(cko_en), .cko(cko), .dbg_en(dbg_en), .dbg(dbg),
-        .sleep_ok(sleep_ok), .pins(uio_in), .pc_prev(pc_prev), .pc_mask(pc_mask), .cs_n(in_pins[1]));
+        .sleep_ok(sleep_ok), .pins(uio_in), .pc_prev(pc_prev), .pc_mask(pc_mask), .cs_n(in_pins[1]), .ow_active(ow_active));
 endmodule
 
 module rpe_chip (

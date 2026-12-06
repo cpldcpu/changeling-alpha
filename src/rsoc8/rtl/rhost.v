@@ -33,6 +33,7 @@ module rhost (
     output           miso_oe,        // high while SPI CS_N is active (frees uo_out[0] otherwise)
     input            ow_in,          // 1-wire host link input (uio_in[7])
     output reg       ow_oe,          // 1-wire open-drain pull-down enable on uio[7]
+    output           ow_active,      // 1-wire PHY or multi-byte command active (keeps Stop-mode clock running)
 
     // host access port of rdual
     output reg       h_acc,
@@ -110,6 +111,10 @@ module rhost (
     reg       c_rst, c_core, err, rd_pend, rd_ref, mb_rxf, mb_txe, take, take_n;
     reg [1:0] c_halt;
     reg [7:0] mb_rx, mb_tx;
+    assign ow_active = ~sel & ~ow_dis & (
+        (ow_st != OW_IDLE && ow_st != OW_RX_IDLE) ||
+        ow_rx_stb || ow_tx_start || (slot != 3'd0) || rd_pend
+    );
     assign halt_req = c_halt;
     assign h_core   = c_core;
     assign inj_core = c_core;

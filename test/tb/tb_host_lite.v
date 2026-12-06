@@ -16,7 +16,7 @@ module tb_host;
     reg [7:0] mem [0:65535]; reg [7:0] rdq; wire [7:0] h_rdata = rdq;
     reg quiet = 0, busy = 0, fail = 0, brk = 0, en = 0, wt = 0; reg [10:0] pc = 0;
     reg [8:0] io_addr = 0; reg io_host = 0, io_re = 0, io_we = 0; reg [7:0] io_wdata = 0; wire [7:0] io_rdata;
-    rhost dut (.clk(clk), .rst_n(rst_n), .sck(sck), .cs_n(cs_n), .mosi(mosi), .miso(miso), .miso_oe(), .ow_in(1'b1), .ow_oe(),
+    rhost dut (.clk(clk), .rst_n(rst_n), .sck(sck), .cs_n(cs_n), .mosi(mosi), .miso(miso), .miso_oe(), .ow_in(1'b1), .ow_oe(), .ow_active(),
         .h_acc(h_acc), .h_we(h_we), .h_addr(h_addr), .h_wdata(h_wdata), .h_rdata(h_rdata), .h_quiet(quiet),
         .inj_cmd(inj_cmd), .inj_word(inj_word), .inj_busy(busy), .inj_fail(fail), .rst_core_n(rst_core_n),
         .halt_req(halt_req), .brk_clr(brk_clr), .brk_flag(brk), .core_en(en), .core_wait(wt), .pc(pc),

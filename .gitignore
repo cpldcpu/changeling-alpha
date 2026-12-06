@@ -21,6 +21,12 @@ test/formal/build
 __pycache__/
 *.vvp
 # LaTeX
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+docs/*.fls
+docs/*.fdb_latexmk
 src/rsoc8/doc/*.aux
 src/rsoc8/doc/*.log
 src/rsoc8/doc/*.out

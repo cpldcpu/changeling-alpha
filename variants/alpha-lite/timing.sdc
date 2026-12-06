@@ -15,6 +15,7 @@ set_clock_uncertainty $::env(CLOCK_UNCERTAINTY_CONSTRAINT) [get_clocks clk_osc]
 set_clock_transition $::env(CLOCK_TRANSITION_CONSTRAINT) [get_clocks clk_osc]
 create_clock -name clk_slow -period 11900 [get_pins chip.u.osc.u_analog/clk_slow]
 set_clock_uncertainty $::env(CLOCK_UNCERTAINTY_CONSTRAINT) [get_clocks clk_slow]
+set_clock_transition $::env(CLOCK_TRANSITION_CONSTRAINT) [get_clocks clk_slow]
 set_clock_groups -asynchronous -group [get_clocks clk] -group [get_clocks clk_osc] -group [get_clocks clk_slow]
 set_false_path -through [get_pins {chip.u.osc.u_analog/en_ring chip.u.osc.u_analog/en_relax chip.u.osc.u_analog/trim0 chip.u.osc.u_analog/trim1 chip.u.osc.u_analog/trim2 chip.u.osc.u_analog/trim3 chip.u.osc.u_analog/trim4 chip.u.osc.u_analog/trim5 chip.u.osc.u_analog/trim6 chip.u.osc.u_analog/trim7}]
 
