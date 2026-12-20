@@ -29,6 +29,7 @@ static inline void lc_setup(uint8_t cell, const uint8_t *cfg) {
         "st    %a2, %4"
         : "=&r"(tmp), "+z"(src), "+x"(dst), "+r"(n)
         : "r"(ctrl)
+        : "memory"
     );
 }
 

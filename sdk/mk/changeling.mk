@@ -27,6 +27,7 @@ ETH_NLP_OCR     ?= 7500
 ETH_PAIR        ?= 0
 ETH_CRC_UNIT    ?= 0
 USE_MBX_PRINTF  ?= 0
+MBX_PRINTF_FLAGS ?=
 USE_INTERRUPTS  ?= 0
 
 AVR_CC        ?= avr-gcc
@@ -93,6 +94,7 @@ endif
 
 ifeq ($(USE_MBX_PRINTF),1)
 DRV_SRCS   += $(SDK_DIR)/drivers/mbx_printf.c
+DRV_DEFS   += $(MBX_PRINTF_FLAGS)
 endif
 
 ifeq ($(USE_INTERRUPTS),1)

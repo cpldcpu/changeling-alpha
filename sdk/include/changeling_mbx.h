@@ -6,7 +6,9 @@
  * The inline I/O primitives (`mbx_putc`, `mbx_puts`, `mbx_getc`, ...) are
  * always available via `#include <changeling.h>`. Set `USE_MBX_PRINTF = 1`
  * in your project Makefile to link `sdk/drivers/mbx_printf.c` (`mbx_printf`,
- * `mbx_vprintf`, `mbx_put_u16`, `mbx_put_hex`).
+ * `mbx_vprintf`, `mbx_put_u16`, `mbx_put_hex`), optionally trimmed via
+ * `MBX_PRINTF_FLAGS` (`MBX_PRINTF_MINIMAL=1`, `MBX_PRINTF_HEX`, `MBX_PRINTF_SIGNED`,
+ * `MBX_PRINTF_WIDTH`, `MBX_PRINTF_STR`, `MBX_PRINTF_CHAR`, `MBX_PRINTF_VPRINTF`).
  */
 
 #ifndef CHANGELING_MBX_H

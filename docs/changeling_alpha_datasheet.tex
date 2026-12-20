@@ -748,9 +748,9 @@ core while the other core ran an SPI master.
 
 Four locks give mutual exclusion. A core takes lock $n$ by setting bit $n$ of \reg{LOCK} and then reads the bit:
 it is one if the core holds the lock. Clearing the bit releases it. The header file has \texttt{lock\_try},
-\texttt{lock\_take} and \texttt{lock\_release}. The four software flags \reg{SW0} to \reg{SW3} are event flags that
-either core sets and clears with a single-bit instruction; the other core can wait for them or take an
-interrupt. Section~\ref{sec:ex2c} has an example.
+\texttt{lock\_take} and \texttt{lock\_release}. The four software flags \reg{SW0} to \reg{SW3} are level-triggered event flags that
+either core sets and clears with a single-bit instruction (\texttt{sbi}/\texttt{cbi}, leaving the other \reg{SW} bits untouched); the other core can wait for them or take an
+interrupt (because they are level-triggered and not auto-cleared on interrupt entry, an \reg{SWn} interrupt handler clears its bit before returning). Section~\ref{sec:ex2c} has an example.
 
 \input{\dsgen/twocore.tex}
 \fi
@@ -770,7 +770,6 @@ transmit cell does not follow \reg{PORT}.
 
 \input{\dsgen/ports.tex}
 
-\noindent Pin positions in \reg{PINB} and \reg{PORTC} are provisional (section~\ref{sec:pins}).
 \noindent Pin positions in \reg{PINB} and \reg{PORTC} are fixed for the Tiny Tapeout top module (\nolinkurl{tt_um_cpldcpu_changeling_alpha}, section~\ref{sec:pins}).
 
 \section{Events, wait and time base}\label{sec:events}
@@ -1972,8 +1971,7 @@ avr-objcopy -O binary app.elf app.bin
 \end{lstlisting}
 \fi
 
-For new applications, the freestanding SDK in \texttt{sdk/} provides \texttt{changeling.h} (which legacy \texttt{src/rsoc8/fw/rpe.h} now delegates to), startup code \texttt{sdk/crt/crt0.S} with optional 16-entry interrupt vectors (\texttt{USE\_INTERRUPTS=1}), opt-in \texttt{mbx\_printf} (\texttt{USE\_MBX\_PRINTF=1}), shared Make rules (\texttt{sdk/mk/changeling.mk}), and the dual-mode programmer \texttt{sdk/tools/chload.py}.
-For new applications, the freestanding SDK in \texttt{sdk/} provides \nolinkurl{changeling.h} (which legacy \nolinkurl{src/rsoc8/fw/rpe.h} wraps), startup code \nolinkurl{sdk/crt/crt0.S} with optional 16-entry interrupt vectors (\nolinkurl{USE_INTERRUPTS=1}), opt-in \nolinkurl{mbx_printf} (\nolinkurl{USE_MBX_PRINTF=1}), shared Make rules (\nolinkurl{sdk/mk/changeling.mk}), and the dual-mode programmer \nolinkurl{sdk/tools/chload.py}.
+For new applications, the freestanding SDK in \texttt{sdk/} provides \nolinkurl{changeling.h} (which legacy \nolinkurl{src/rsoc8/fw/rpe.h} wraps), startup code \nolinkurl{sdk/crt/crt0.S} with optional 16-entry interrupt vectors (\nolinkurl{USE_INTERRUPTS=1}), opt-in \nolinkurl{mbx_printf} (\nolinkurl{USE_MBX_PRINTF=1}, compile-time trimmable via \nolinkurl{MBX_PRINTF_FLAGS} / \nolinkurl{MBX_PRINTF_MINIMAL=1}), shared Make rules (\nolinkurl{sdk/mk/changeling.mk}), and the dual-mode programmer \nolinkurl{sdk/tools/chload.py}.
 
 Rules for code on this core: a function gets its arguments in six registers, which is three arguments of up to 16 bit, and further arguments on the stack; protected registers are
 written with \texttt{prot\_write(REG\_*, value)} (or \texttt{PROT\_WRITE} in legacy mode); \iflite the core waits for events with \texttt{wait\_for} or \texttt{SLEEP} instead of polling where it can\else a core waits for events with \texttt{wait\_for} and does not poll
@@ -2093,7 +2091,7 @@ The design package contains complete, simulated firmware for: a USB low-speed HI
 (\texttt{fw16\_spis.c}, \texttt{fw18\_i2cs.c}), a bridge from the host link mailbox to UART (\texttt{fwu\_mbx.c}) and
 from UART to WS2812 (\texttt{fwu\_ws.c}).
 \iflite
-The application projects in \texttt{examples/} build on top of the shared SDK drivers (\texttt{sdk/drivers/}) and include C/ASM firmware, host tools, and pin-level SPI and 1-wire simulations. All except \texttt{03\_eth\_ws2812}, which needs two cores, build for this variant (\texttt{ARCH=alpha-lite}):
+The application projects in \texttt{examples/} build on top of the shared SDK drivers (\texttt{sdk/drivers/}) and include C/ASM firmware, host tools, and pin-level SPI and 1-wire simulations. All except the dual-core examples (\texttt{03\_eth\_ws2812}, \texttt{12\_usb\_eth\_bridge}, \texttt{18\_dual\_sync}, and \texttt{19\_dual\_xmem}) build for this variant (\texttt{ARCH=alpha-lite}):
 \begin{itemize}
 \item \texttt{00\_template}: starter application with \texttt{mbx\_printf}, \texttt{EV\_MBX}, and freed \texttt{uo\_out[0]} output;
 \item \texttt{01\_microwire}: USB low-speed to WS2812 bridge (Little-Wire compatible), WS2812 on the lite cell;
@@ -2105,7 +2103,9 @@ The application projects in \texttt{examples/} build on top of the shared SDK dr
 \item \texttt{08\_usb\_swd}, \texttt{09\_usb\_jtag}: USB full-speed CMSIS-DAP SWD probe and DirtyJTAG probe, SWD/JTAG on the lite cell in SPI mode;
 \item \texttt{10\_ps2\_host}: PS/2 keyboard host; \texttt{11\_can\_bus}: 250\,kbit/s CAN 2.0A node on pair 0;
 \item \texttt{13\_i2c\_slave}: I2C slave on pair 0 (100 and 400\,kHz); \texttt{14\_i2c\_master}: I2C master with the bytes shifted by the lite cell;
-\item \texttt{15\_i2c\_temp\_alert}: temperature sensor with ALERT, the chip waits with the clock stopped; \texttt{16\_low\_power}: stop mode with the low-frequency timer; \texttt{17\_ws2812\_led}: WS2812 LED emulation with forwarding on pair 0.
+\item \texttt{15\_i2c\_temp\_alert}: temperature sensor with ALERT, the chip waits with the clock stopped; \texttt{16\_low\_power}: stop mode with the low-frequency timer; \texttt{17\_ws2812\_led}: WS2812 LED emulation with forwarding on pair 0;
+\item \texttt{18\_dual\_sync}: dual-core synchronization and Timer~0 latency benchmark (\reg{CORECTL}, \reg{LOCK}, \reg{SW0}--\reg{SW3}, \texttt{WAIT}, \texttt{ISR(VEC\_SW2)}, SPSC ring); \texttt{19\_dual\_xmem}: cross-core code memory access, \reg{PMCR}/\reg{PMLIM} write protection, \reg{ARB} bus contention, and victim stall benchmark;
+\item \texttt{20\_lin\_slave}: LIN 2.x auto-baud slave node on pair 0 (half-duplex, Timer~0 \reg{TCAP}, RGB PWM); \texttt{21\_dmx512\_fixture}: DMX512-A 250\,kbaud 3-channel RGB dimmer receiver (streaming 512-slot state machine, \texttt{LCS\_FERR} break detect).
 \end{itemize}
 \else
 The standalone application projects in \texttt{examples/} build on top of the shared SDK drivers (\texttt{sdk/drivers/}) and include C/ASM firmware, host tools, and pin-level SPI and 1-wire simulations:
@@ -2120,7 +2120,9 @@ The standalone application projects in \texttt{examples/} build on top of the sh
 \item \texttt{07\_rgb\_pwm}: interrupt-driven 3-channel RGB PWM with \texttt{sleep()} between timer and pin-change IRQs;
 \item \texttt{08\_usb\_swd}, \texttt{09\_usb\_jtag}: USB full-speed CMSIS-DAP SWD probe and DirtyJTAG probe; \texttt{10\_ps2\_host}: PS/2 keyboard host; \texttt{11\_can\_bus}: 250\,kbit/s CAN 2.0A node; \texttt{12\_usb\_eth\_bridge}: USB full-speed CDC-ECM network adapter bridged to 10BASE-T (two cores, 4\,KB data memory);
 \item \texttt{13\_i2c\_slave}: I2C slave on pair 0 (100 and 400\,kHz); \texttt{14\_i2c\_master}: I2C master with the bytes shifted by the full cells of pair 1;
-\item \texttt{15\_i2c\_temp\_alert}: temperature sensor with ALERT, the chip waits with the clock stopped; \texttt{16\_low\_power}: stop mode with the low-frequency timer; \texttt{17\_ws2812\_led}: WS2812 LED emulation with forwarding on pair 0.
+\item \texttt{15\_i2c\_temp\_alert}: temperature sensor with ALERT, the chip waits with the clock stopped; \texttt{16\_low\_power}: stop mode with the low-frequency timer; \texttt{17\_ws2812\_led}: WS2812 LED emulation with forwarding on pair 0;
+\item \texttt{18\_dual\_sync}: dual-core synchronization and Timer~0 latency benchmark (\reg{CORECTL}, \reg{LOCK}, \reg{SW0}--\reg{SW3}, \texttt{WAIT}, \texttt{ISR(VEC\_SW2)}, SPSC ring); \texttt{19\_dual\_xmem}: cross-core code memory access, \reg{PMCR}/\reg{PMLIM} write protection, \reg{ARB} bus contention, and victim stall benchmark;
+\item \texttt{20\_lin\_slave}: LIN 2.x auto-baud slave node on pair 0 (half-duplex, Timer~0 \reg{TCAP}, RGB PWM); \texttt{21\_dmx512\_fixture}: DMX512-A 250\,kbaud 3-channel RGB dimmer receiver (streaming 512-slot state machine, \texttt{LCS\_FERR} break detect).
 \end{itemize}
 \fi
 The RTL regression suite in \texttt{src/rsoc8/fw/} also contains standalone protocol images for USB low-speed HID (\texttt{fwusb.c}, \texttt{usb\_stack.S}), I2C-to-USB sensor bridging (\texttt{fwsens\_c1.c}), 10BASE-T ARP/ping (\texttt{fweth.c}), SPI/I2C slaves (\texttt{fw16\_spis.c}, \texttt{fw18\_i2cs.c}), and UART mailbox/WS2812 bridges (\texttt{fwu\_mbx.c}, \texttt{fwu\_ws.c}).
